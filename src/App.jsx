@@ -242,7 +242,7 @@ function chargerMembresMuziki() {
     const parsed = raw ? JSON.parse(raw) : [];
     const liste = Array.isArray(parsed) ? parsed : [];
     const nomsExistants = new Set(
-      liste.map((m) => String(m?.nomComplet || ${m?.prenom || ""} ).trim().toLowerCase())
+        liste.map((m) => String(m?.nomComplet || [m?.prenom, m?.nom].filter(Boolean).join(" ")).trim().toLowerCase())
     );
     const merged = [...liste];
     for (const item of baseMembres) {
@@ -270,11 +270,11 @@ function obtenirNomAssociationMuziki() {
 function formaterMontantMuziki(montant, deviseCode) {
   const val = Number(montant || 0).toLocaleString("fr-FR");
   const code = String(deviseCode || "EUR").toUpperCase();
-  if (code === "EUR") return ${val} ;
-  if (code === "USD") return ${val} $;
-  if (code === "CDF") return ${val} FC;
-  if (code === "XAF") return ${val} FCFA;
-  return ${val} import { useState, useEffect } from 'react';
+  if (code === "EUR") return `${val} `;
+  if (code === "USD") return `${val} `$;
+  if (code === "CDF") return `${val} `FC;
+  if (code === "XAF") return `${val} `FCFA;
+  return `${val} `import { useState, useEffect } from 'react';
 import axios from 'axios';
 
 const API =
@@ -578,7 +578,7 @@ const MuzikiTresorierEncaissementPanel = ({
                 style={{ padding: "6px 8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
               >
                 {(membres || []).map((m, i) => {
-                  const label = m?.nomComplet || ${m?.prenom || ""} .trim() || Membre ;
+        liste.map((m) => String(m?.nomComplet || [m?.prenom, m?.nom].filter(Boolean).join(" ")).trim().toLowerCase())
                   return <option key={m?.id ?? i} value={label}>{label}</option>;
                 })}
               </select>
@@ -4880,7 +4880,7 @@ const MuzikiTresorierEncaissementPanel = ({
                 style={{ padding: "6px 8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
               >
                 {(membres || []).map((m, i) => {
-                  const label = m?.nomComplet || ${m?.prenom || ""} .trim() || Membre ;
+        liste.map((m) => String(m?.nomComplet || [m?.prenom, m?.nom].filter(Boolean).join(" ")).trim().toLowerCase())
                   return <option key={m?.id ?? i} value={label}>{label}</option>;
                 })}
               </select>
