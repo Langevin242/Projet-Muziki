@@ -1,11 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const API =
-  (typeof import.meta !== 'undefined' &&
-    import.meta.env &&
-    import.meta.env.VITE_API_URL) ||
-  'http://localhost:8000';
+const API = ((typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || 'https://projet-muziki.onrender.com').replace(/\/+$/, '');
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 2000;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
