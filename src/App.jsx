@@ -1,3 +1,5 @@
+﻿import { CurrencyProvider } from "./context/CurrencyContext";
+import CheckoutCurrencyBox from "./components/CheckoutCurrencyBox";
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
@@ -176,7 +178,7 @@ const notifierErreurApi = (err, messageHttpParDefaut, showToast) => {
 function calculerAbsencesRepetees(listeAbsences) {
   const compteur = {};
   for (const a of listeAbsences || []) {
-    const cle = (a.nom_membre || '').trim();
+            const cle = String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase();
     if (!cle) continue;
     compteur[cle] = (compteur[cle] || 0) + 1;
   }
@@ -207,7 +209,24 @@ function genererBadgeNumerique(membre) {
 
 export default function App() {
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
-  const [membres, setMembres] = useState([]);
+  const [membresLocaux, setMembresLocaux] = useState(() => {
+    try {
+      const raw = localStorage.getItem('muziki_membres_locaux');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [membres, setMembres] = useState(() => {
+    try {
+      const raw = localStorage.getItem('muziki_membres_locaux');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const [overridesMembres, setOverridesMembres] = useState(() => chargerOverridesMembres());
   const [dashboard, setDashboard] = useState(null);
   const [docs, setDocs] = useState([]);
@@ -256,6 +275,16 @@ export default function App() {
   ]);
 
   const [moisParMembre, setMoisParMembre] = useState({});
+  const [encaissementModal, setEncaissementModal] = useState(null);
+  const [deviseDefaut, setDeviseDefaut] = useState(() => {
+    try {
+      return localStorage.getItem('muziki_devise_defaut') || 'EUR';
+    } catch {
+      return 'EUR';
+    }
+  });
+  const [deviseInscription, setDeviseInscription] = useState('EUR');
+  const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]'); } catch { return []; } });
 
   const [banqueReliee, setBanqueReliee] = useState(false);
   const [banqueNom, setBanqueNom] = useState('Rawbank / EquityBCDC');
@@ -489,7 +518,27 @@ export default function App() {
         axios.get(`${API}/api/absences`),
       ]);
 
-      const membresActifs = appliquerFiltreEtOverrides(rMembres.data || []);
+      let locauxActuels = [];
+      try {
+        const rawLoc = localStorage.getItem('muziki_membres_locaux');
+        locauxActuels = rawLoc ? JSON.parse(rawLoc) : [];
+        if (!Array.isArray(locauxActuels)) locauxActuels = [];
+      } catch {
+        locauxActuels = [];
+      }
+      const distantsFiltres = appliquerFiltreEtOverrides(rMembres.data || []);
+      const locauxFiltres = appliquerFiltreEtOverrides(locauxActuels);
+      const clesExistantes = new Set(
+                        distantsFiltres.map((m) => String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase())
+      );
+      const locauxAajouter = locauxFiltres.filter((m) => {
+                        const cle = String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase();
+        const nomDejaPresent = distantsFiltres.some(
+          (d) => (d.nom || '').trim().toLowerCase() === (m.nom || '').trim().toLowerCase()
+        );
+        return !clesExistantes.has(cle) && !nomDejaPresent;
+      });
+      const membresActifs = [...distantsFiltres, ...locauxAajouter];
 
       setMembres(membresActifs);
       setDashboard(rDash.data || null);
@@ -587,9 +636,9 @@ export default function App() {
       return `Bonjour ${membre.nom}, vous etes convié(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
     }
     if (motifMessageContact === 'suivi_pret') {
-      return `Bonjour ${membre.nom}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} CDF.`;
+      return `Bonjour ${membre.nom}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} ${deviseDefaut}.`;
     }
-    return `Bonjour ${membre.nom}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} CDF). Merci pour votre regularite.`;
+    return `Bonjour ${membre.nom}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}). Merci pour votre regularite.`;
   };
 
   const nettoyerTelephonePourLien = (tel) => (tel || '').replace(/[^\d+]/g, '');
@@ -643,7 +692,7 @@ export default function App() {
       showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Mouvement +${COTISATION_MENSUELLE.toLocaleString()} CDF (${modePaiement}) : ${nomMembre}`
+          `Mouvement +${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut} (${modePaiement}) : ${nomMembre}`
         );
       }
       chargerDonnees();
@@ -670,7 +719,7 @@ export default function App() {
 
     if (totalDetteMembre > 0 && !alerteDetteConfirmee) {
       showToast(
-        `Alerte : ${actionMotif.nom} a ${totalDetteMembre.toLocaleString()} CDF de pret/dette. Confirmez la case d alerte.`
+        `Alerte : ${actionMotif.nom} a ${totalDetteMembre.toLocaleString()} ${deviseDefaut} de pret/dette. Confirmez la case d alerte.`
       );
       return;
     }
@@ -678,7 +727,7 @@ export default function App() {
     const motifObj = MOTIFS_RETRAIT.find((m) => m.value === motifRetraitChoisi) || MOTIFS_RETRAIT[0];
     const mentionDette =
       totalDetteMembre > 0
-        ? ` [ALERTE DETTE: ${totalDetteMembre.toLocaleString()} CDF sur ${pretsMembre.length} pret(s)]`
+        ? ` [ALERTE DETTE: ${totalDetteMembre.toLocaleString()} ${deviseDefaut} sur ${pretsMembre.length} pret(s)]`
         : '';
     const justificationTexte = detailRetrait.trim()
       ? `${motifObj.label} — ${detailRetrait.trim()}${mentionDette}`
@@ -748,11 +797,11 @@ export default function App() {
         motif: depMotif,
         montant: mt,
       });
-      tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} CDF pour "${depMotif}"`);
+      tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${depMotif}"`);
       showToast('Depense enregistree');
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Debit / Depense -${Number(mt).toLocaleString()} CDF (${depMotif})`
+          `Debit / Depense -${Number(mt).toLocaleString()} ${deviseDefaut} (${depMotif})`
         );
       }
       setDepMotif('');
@@ -773,11 +822,11 @@ export default function App() {
         montant: mt,
         motif: pretMotif,
       });
-      tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} CDF (${pretMotif})`);
+      tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} ${deviseDefaut} (${pretMotif})`);
       showToast('Pret / dette enregistre');
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Pret / dette enregistre : ${pretNom} (${Number(mt).toLocaleString()} CDF)`
+          `Pret / dette enregistre : ${pretNom} (${Number(mt).toLocaleString()} ${deviseDefaut})`
         );
       }
       setPretNom('');
@@ -822,6 +871,33 @@ export default function App() {
         noms_enfants: nomsEnfants,
         nom_pere: nomPere,
         nom_mere: nomMere,
+        devise: deviseInscription,
+      });
+      const nouveauMembreObjet = {
+        id: 'local-' + Date.now(),
+        nom: nom.trim(),
+        telephone: telephone.trim(),
+        email: email.trim(),
+        adresse: adresse.trim(),
+        nom_conjoint: nomConjoint.trim(),
+        noms_enfants: nomsEnfants.trim(),
+        nom_pere: nomPere.trim(),
+        nom_mere: nomMere.trim(),
+        devise: deviseInscription,
+        statut: 'retard',
+      };
+      setMembresLocaux((prev) => {
+        const maj = [...prev, nouveauMembreObjet];
+        try {
+          localStorage.setItem('muziki_membres_locaux', JSON.stringify(maj));
+        } catch {}
+        return maj;
+      });
+      setMembres((prev) => {
+        const existe = prev.some(
+          (m) => (m.nom || '').trim().toLowerCase() === nouveauMembreObjet.nom.toLowerCase()
+        );
+        return existe ? prev : [...prev, nouveauMembreObjet];
       });
       tracerAudit('MEMBRE', `Nouveau membre ajouté : ${nom}`);
       showToast('Membre ajoute');
@@ -833,6 +909,7 @@ export default function App() {
       setNomsEnfants('');
       setNomPere('');
       setNomMere('');
+      setDeviseInscription('EUR');
       chargerDonnees();
     } catch (err) {
       notifierErreurApi(err, 'Erreur ajout membre', showToast);
@@ -946,8 +1023,8 @@ export default function App() {
         `Voici votre etat financier transparent au sein de Muziki :`,
         `- Statut cotisation : ${(membre.statut || 'retard').toUpperCase()}`,
         `- Mois cotises (${moisListe.length}) : ${moisListe.length > 0 ? moisListe.join(', ') : 'Aucun'}`,
-        `- Cotisations totales versees : ${totalCotise.toLocaleString()} CDF`,
-        `- Prets / dettes en cours (${pretsMembre.length}) : ${totalDetteMembre.toLocaleString()} CDF`,
+        `- Cotisations totales versees : ${totalCotise.toLocaleString()} ${deviseDefaut}`,
+        `- Prets / dettes en cours (${pretsMembre.length}) : ${totalDetteMembre.toLocaleString()} ${deviseDefaut}`,
         '',
         `Cordialement,`,
         `La Tresorerie - Muziki`,
@@ -964,7 +1041,7 @@ export default function App() {
   };
 
   const exporterCsvTransparence = () => {
-    const entetes = ['Membre', 'Statut', 'Nb Mois Cotises', 'Mois Cotises', 'Total Cotise (CDF)', 'Prets En Cours (CDF)'];
+    const entetes = ['Membre', 'Statut', 'Nb Mois Cotises', 'Mois Cotises', 'Total Cotise (${deviseDefaut})', 'Prets En Cours (${deviseDefaut})'];
     const lignes = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const totCot = getTotalCotiseMembre(m, idx);
@@ -1048,7 +1125,7 @@ export default function App() {
     const lignesMembres = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const tot = getTotalCotiseMembre(m, idx);
-      return `• ${m.nom} : ${tot.toLocaleString()} CDF (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
+      return `• ${m.nom} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
     });
 
     return [
@@ -1057,13 +1134,13 @@ export default function App() {
       `Banque reliee : ${banqueReliee ? `OUI (${banqueNom || 'Compte actif'})` : 'Non'}`,
       '',
       `*SYNTHESE TRESORERIE*`,
-      `- Solde du compte : ${soldeCompte.toLocaleString()} CDF`,
-      `- Projection 30j (Radar IA) : ${projection30j.toLocaleString()} CDF (Indice ${scoreSanteFinanciere}/100)`,
+      `- Solde du compte : ${soldeCompte.toLocaleString()} ${deviseDefaut}`,
+      `- Projection 30j (Radar IA) : ${projection30j.toLocaleString()} ${deviseDefaut} (Indice ${scoreSanteFinanciere}/100)`,
       `- Taux de recouvrement : ${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})`,
-      `- Total cotisations membres : ${totalCotisationsGlobales.toLocaleString()} CDF`,
-      `- Prets / dettes en cours (${prets.length}) : ${totalPretsEnCours.toLocaleString()} CDF`,
-      `- Reste net hors prets : ${resteNetEstime.toLocaleString()} CDF`,
-      `- Depenses enregistrees (${depenses.length}) : ${totalDepensesEnCours.toLocaleString()} CDF`,
+      `- Total cotisations membres : ${totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}`,
+      `- Prets / dettes en cours (${prets.length}) : ${totalPretsEnCours.toLocaleString()} ${deviseDefaut}`,
+      `- Reste net hors prets : ${resteNetEstime.toLocaleString()} ${deviseDefaut}`,
+      `- Depenses enregistrees (${depenses.length}) : ${totalDepensesEnCours.toLocaleString()} ${deviseDefaut}`,
       '',
       `*DETAIL COTISATIONS PAR MEMBRE*`,
       ...(lignesMembres.length > 0 ? lignesMembres : ['Aucun membre enregistre']),
@@ -1356,7 +1433,7 @@ export default function App() {
                 </span>
               </div>
               <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
-                Projection 30j : <strong>{projection30j.toLocaleString()} CDF</strong> • API :{' '}
+                Projection 30j : <strong>{projection30j.toLocaleString()} ${deviseDefaut}</strong> • API :{' '}
                 <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
               </p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -1492,7 +1569,7 @@ export default function App() {
                       Solde du compte
                     </p>
                     <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
-                      {soldeCompte.toLocaleString()} CDF
+                      {soldeCompte.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0 }}>
@@ -1519,7 +1596,7 @@ export default function App() {
                       Projection 30j
                     </p>
                     <p style={{ fontSize: '15px', fontWeight: '800', margin: '3px 0 0 0', color: '#047857' }}>
-                      {projection30j.toLocaleString()} CDF
+                      {projection30j.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
                 </div>
@@ -1530,7 +1607,7 @@ export default function App() {
                   </p>
                   <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
                     Taux de recouvrement actuel : <strong>{tauxRecouvrementPct}%</strong> • Prets en cours :{' '}
-                    <strong>{totalPretsEnCours.toLocaleString()} CDF</strong> • Documents publies :{' '}
+                    <strong>{totalPretsEnCours.toLocaleString()} ${deviseDefaut}</strong> • Documents publies :{' '}
                     <strong>{docs.length}</strong>.
                   </p>
                   <button
@@ -1810,10 +1887,10 @@ export default function App() {
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: '13px', fontWeight: '700' }}>
-                    Solde estime a 30 jours : {projection30j.toLocaleString()} CDF
+                    Solde estime a 30 jours : {projection30j.toLocaleString()} ${deviseDefaut}
                   </p>
                   <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
-                    Base sur {membres.length} membres ({COTISATION_MENSUELLE.toLocaleString()} CDF/mois) et {tauxRecouvrementPct}% de recouvrement.
+                    Base sur {membres.length} membres ({COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}/mois) et {tauxRecouvrementPct}% de recouvrement.
                   </p>
                 </div>
 
@@ -1824,7 +1901,7 @@ export default function App() {
                   </p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569', marginBottom: '4px' }}>
                     <span>Recouvrement simule : <strong>{simRecouvrementPct}%</strong></span>
-                    <span>Ajustement : <strong>{Number(simAjustementCaisse || 0).toLocaleString()} CDF</strong></span>
+                    <span>Ajustement : <strong>{Number(simAjustementCaisse || 0).toLocaleString()} ${deviseDefaut}</strong></span>
                   </div>
                   <input
                     type="range"
@@ -1836,13 +1913,13 @@ export default function App() {
                   />
                   <input
                     type="number"
-                    placeholder="Ajustement ponctuel (+/- CDF)"
+                    placeholder="Ajustement ponctuel (+/- ${deviseDefaut})"
                     value={simAjustementCaisse}
                     onChange={(e) => setSimAjustementCaisse(e.target.value)}
                     style={{ ...inputStyle, marginBottom: '8px', fontSize: '13px', padding: '8px 10px' }}
                   />
                   <p style={{ margin: 0, fontSize: '12px', fontWeight: '800', color: '#047857' }}>
-                    Scenario simule a 30j : {projectionSimulee30j.toLocaleString()} CDF
+                    Scenario simule a 30j : {projectionSimulee30j.toLocaleString()} ${deviseDefaut}
                   </p>
                 </div>
 
@@ -1881,7 +1958,7 @@ export default function App() {
                       SOLDE DU COMPTE
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {soldeCompte.toLocaleString()} CDF
+                      {soldeCompte.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
@@ -1889,7 +1966,7 @@ export default function App() {
                       RESTE NET HORS PRETS
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {resteNetEstime.toLocaleString()} CDF
+                      {resteNetEstime.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
                 </div>
@@ -1900,7 +1977,7 @@ export default function App() {
                       PRETS / DETTES ACTIFS
                     </p>
                     <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#b45309' }}>
-                      {totalPretsEnCours.toLocaleString()} CDF ({prets.length})
+                      {totalPretsEnCours.toLocaleString()} ${deviseDefaut} ({prets.length})
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
@@ -1908,7 +1985,7 @@ export default function App() {
                       DEPENSES TOTALES
                     </p>
                     <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#dc2626' }}>
-                      {totalDepensesEnCours.toLocaleString()} CDF ({depenses.length})
+                      {totalDepensesEnCours.toLocaleString()} ${deviseDefaut} ({depenses.length})
                     </p>
                   </div>
                 </div>
@@ -2014,7 +2091,7 @@ export default function App() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => validerPaiement(m.id, m.nom, 'especes')}
+                            onClick={() => setEncaissementModal({ membreId: m.id, membreNom: m.nom, montant: String(COTISATION_MENSUELLE), annee: String(new Date().getFullYear()), mode: 'especes' })}
                             style={{
                               padding: '4px 9px',
                               borderRadius: '6px',
@@ -2067,7 +2144,7 @@ export default function App() {
                       SOLDE TEMPS REEL
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {soldeCompte.toLocaleString()} CDF
+                      {soldeCompte.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
@@ -2075,7 +2152,7 @@ export default function App() {
                       TOTAL COTISATIONS
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {totalCotisationsGlobales.toLocaleString()} CDF
+                      {totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
                 </div>
@@ -2180,7 +2257,7 @@ export default function App() {
                                   color: estAJour ? '#047857' : '#c2410c',
                                 }}
                               >
-                                {totalMembre.toLocaleString()} CDF
+                                {totalMembre.toLocaleString()} ${deviseDefaut}
                               </td>
                             </tr>
                           );
@@ -2319,7 +2396,7 @@ export default function App() {
                               margin: '2px 0 0 0',
                             }}
                           >
-                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {totalMembre.toLocaleString()} CDF
+                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {totalMembre.toLocaleString()} ${deviseDefaut}
                           </p>
                           <p style={{ fontSize: '11px', color: '#475569', margin: '2px 0 0 0' }}>
                             Mois cotises ({moisMembre.length}) :{' '}
@@ -2345,7 +2422,7 @@ export default function App() {
                             Contacter
                           </button>
                           <button
-                            onClick={() => validerPaiement(m.id, m.nom, 'especes')}
+                            onClick={() => setEncaissementModal({ membreId: m.id, membreNom: m.nom, montant: String(COTISATION_MENSUELLE), annee: String(new Date().getFullYear()), mode: 'especes' })}
                             style={{
                               padding: '6px 9px',
                               borderRadius: '7px',
@@ -2413,7 +2490,7 @@ export default function App() {
             {sousPage === 'prets' && (
               <>
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
-                  Prets et dettes en cours ({prets.length}) — Total : {Number(totalPretsEnCours).toLocaleString()} CDF
+                  Prets et dettes en cours ({prets.length}) — Total : {Number(totalPretsEnCours).toLocaleString()} ${deviseDefaut}
                 </h3>
                 {prets.length === 0 ? (
                   <div style={cardStyle}>
@@ -2425,7 +2502,7 @@ export default function App() {
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <strong>{p.nom_membre}</strong>
                         <span style={{ fontWeight: '700', color: '#b45309' }}>
-                          {Number(p.montant).toLocaleString()} CDF
+                          {Number(p.montant).toLocaleString()} ${deviseDefaut}
                         </span>
                       </div>
                       <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
@@ -2447,7 +2524,7 @@ export default function App() {
                     required
                   />
                   <input
-                    placeholder="Montant (CDF)"
+                    placeholder="Montant (${deviseDefaut})"
                     type="number"
                     value={pretMontant}
                     onChange={(e) => setPretMontant(e.target.value)}
@@ -2468,7 +2545,7 @@ export default function App() {
 
                 <form onSubmit={ajouterDepense} style={cardStyle}>
                   <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
-                    Enregistrer une depense ({Number(totalDepensesEnCours).toLocaleString()} CDF)
+                    Enregistrer une depense ({Number(totalDepensesEnCours).toLocaleString()} ${deviseDefaut})
                   </p>
                   <input
                     placeholder="Motif"
@@ -2478,7 +2555,7 @@ export default function App() {
                     required
                   />
                   <input
-                    placeholder="Montant (CDF)"
+                    placeholder="Montant (${deviseDefaut})"
                     type="number"
                     value={depMontant}
                     onChange={(e) => setDepMontant(e.target.value)}
@@ -2495,7 +2572,7 @@ export default function App() {
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '13px', fontWeight: '600' }}>{d.motif}</span>
                       <span style={{ fontSize: '13px', fontWeight: '700', color: '#dc2626' }}>
-                        -{Number(d.montant).toLocaleString()} CDF
+                        -{Number(d.montant).toLocaleString()} ${deviseDefaut}
                       </span>
                     </div>
                   </div>
@@ -2559,7 +2636,7 @@ export default function App() {
                       onClick={() => {
                         chargerDonnees();
                         ajouterNotificationBanque(
-                          `Verification manuelle : solde ${soldeCompte.toLocaleString()} CDF.`
+                          `Verification manuelle : solde ${soldeCompte.toLocaleString()} ${deviseDefaut}.`
                         );
                         showToast('Mouvements synchronises');
                       }}
@@ -2888,7 +2965,7 @@ export default function App() {
                                 }}
                               >
                                 {m.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}
-                                {detteM > 0 ? ` • Dette : ${detteM.toLocaleString()} CDF` : ''}
+                                {detteM > 0 ? ` • Dette : ${detteM.toLocaleString()} ${deviseDefaut}` : ''}
                               </p>
                               {(m.telephone || m.email) && (
                                 <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0 0' }}>
@@ -2971,7 +3048,7 @@ export default function App() {
                         >
                           <strong>{r.nom}</strong> — <span>{r.motif}</span>
                           {r.detail ? ` (${r.detail})` : ''}
-                          {r.detteMontant > 0 ? ` — Dette tracee : ${Number(r.detteMontant).toLocaleString()} CDF` : ''} •{' '}
+                          {r.detteMontant > 0 ? ` — Dette tracee : ${Number(r.detteMontant).toLocaleString()} ${deviseDefaut}` : ''} •{' '}
                           <span style={{ color: '#64748b' }}>Retire le {r.date} (archive 2 ans)</span>
                         </div>
                       ))}
@@ -3830,7 +3907,7 @@ export default function App() {
             </p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
               Cotisations totales versees :{' '}
-              <strong>{(etatFinancierMembre._totalCotise || 0).toLocaleString()} CDF</strong>
+              <strong>{(etatFinancierMembre._totalCotise || 0).toLocaleString()} ${deviseDefaut}</strong>
             </p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
               Mois cotises :{' '}
@@ -3842,7 +3919,7 @@ export default function App() {
             </p>
             <p style={{ margin: '4px 0 14px 0', fontSize: '13px' }}>
               Prets / dettes en cours :{' '}
-              <strong>{getTotalPretsDuMembre(etatFinancierMembre.nom).toLocaleString()} CDF</strong>
+              <strong>{getTotalPretsDuMembre(etatFinancierMembre.nom).toLocaleString()} ${deviseDefaut}</strong>
             </p>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
@@ -3957,14 +4034,14 @@ export default function App() {
                 }}
               >
                 <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: '800', color: '#991b1b' }}>
-                  ALERTE : PRET / DETTE EN COURS ({totalDetteMembreRetrait.toLocaleString()} CDF)
+                  ALERTE : PRET / DETTE EN COURS ({totalDetteMembreRetrait.toLocaleString()} ${deviseDefaut})
                 </p>
                 <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#7f1d1d', lineHeight: 1.4 }}>
                   Ce membre a {pretsMembreRetrait.length} engagement(s) financier(s) non soldé(s) :
                 </p>
                 {pretsMembreRetrait.map((p, idxP) => (
                   <p key={p.id || idxP} style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#991b1b' }}>
-                    • {Number(p.montant || 0).toLocaleString()} CDF — {p.motif || 'Pret / dette'}
+                    • {Number(p.montant || 0).toLocaleString()} ${deviseDefaut} — {p.motif || 'Pret / dette'}
                   </p>
                 ))}
                 <label
@@ -4069,6 +4146,125 @@ export default function App() {
           Support ({SUPPORT_EMAIL})
         </button>
       </footer>
-    </div>
+    
+      {encaissementModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              ...cardStyle,
+              width: '100%',
+              maxWidth: '380px',
+              backgroundColor: '#ffffff',
+              margin: 0,
+            }}
+          >
+            <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '15px', color: '#1e293b' }}>
+              Encaisser - {encaissementModal.membreNom}
+            </p>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+              Somme encaissee
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={encaissementModal.montant}
+              onChange={(e) =>
+                setEncaissementModal((prev) => ({ ...prev, montant: e.target.value }))
+              }
+              style={{ ...inputStyle, marginBottom: '10px' }}
+            />
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+              Annee de cotisation
+            </label>
+            <input
+              type="number"
+              min="2000"
+              max="2100"
+              value={encaissementModal.annee}
+              onChange={(e) =>
+                setEncaissementModal((prev) => ({ ...prev, annee: e.target.value }))
+              }
+              style={{ ...inputStyle, marginBottom: '14px' }}
+            />
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setEncaissementModal(null)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const montantNum = Number(encaissementModal.montant);
+                  if (!montantNum || montantNum <= 0) {
+                    showToast('Entrez une somme valide');
+                    return;
+                  }
+                  const anneeNum = Number(encaissementModal.annee) || new Date().getFullYear();
+                  const nouvelleLigne = {
+                    id: Date.now(),
+                    membreId: encaissementModal.membreId,
+                    membreNom: encaissementModal.membreNom,
+                    montant: montantNum,
+                    annee: anneeNum,
+                    mode: encaissementModal.mode || 'especes',
+                    date: new Date().toISOString(),
+                  };
+                  setHistoriqueCotisations((prev) => {
+                    const maj = [...prev, nouvelleLigne];
+                    try {
+                      localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj));
+                    } catch {}
+                    return maj;
+                  });
+                  validerPaiement(
+                    encaissementModal.membreId,
+                    encaissementModal.membreNom,
+                    encaissementModal.mode || 'especes'
+                  );
+                  showToast('Encaissement valide (' + montantNum.toLocaleString() + ' - ' + anneeNum + ')');
+                  setEncaissementModal(null);
+                }}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#10b981',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                Valider l&apos;encaissement
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+</div>
   );
 }
