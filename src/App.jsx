@@ -285,6 +285,9 @@ export default function App() {
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
   const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]'); } catch { return []; } });
+  const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_notifications_membres') || '[]'); } catch { return []; } });
+  const [membreAutoId, setMembreAutoId] = useState('');
+  const [modeAuto, setModeAuto] = useState('virement');
 
   const [banqueReliee, setBanqueReliee] = useState(false);
   const [banqueNom, setBanqueNom] = useState('Rawbank / EquityBCDC');
@@ -676,6 +679,35 @@ export default function App() {
     }
   };
 
+
+  const envoyerNotificationsPaiement = (nomMembre, montantNum, anneeNum, modePaiement) => {
+    const labelMode = String(modePaiement || 'especes').toUpperCase();
+    const mtTexte = Number(montantNum || COTISATION_MENSUELLE).toLocaleString() + ' ' + deviseDefaut;
+    const msgTresorier = 'Tresorier : paiement ' + labelMode + ' de ' + mtTexte + ' (' + anneeNum + ') recu pour ' + nomMembre + '.';
+    const msgMembre = 'Bonjour ' + nomMembre + ', votre cotisation de ' + mtTexte + ' (' + anneeNum + ') via ' + labelMode + ' est confirmee par la tresorerie Muziki.';
+    if (typeof ajouterNotificationBanque === 'function') {
+      ajouterNotificationBanque(msgTresorier);
+    }
+    setNotificationsMembres((prev) => {
+      const maj = [{ id: Date.now() + Math.random(), membreNom: nomMembre, mode: labelMode, montant: montantNum, annee: anneeNum, message: msgMembre, date: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }, ...prev].slice(0, 40);
+      try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(maj)); } catch {}
+      return maj;
+    });
+    showToast('Notif Tresorier & Membre (' + nomMembre + ' - ' + labelMode + ')');
+  };
+
+  const declencherPaiementAutomatique = async (membreId, nomMembre, modePaiement, montantSaisi, anneeSaisie) => {
+    const montantNum = Number(montantSaisi) > 0 ? Number(montantSaisi) : Number(COTISATION_MENSUELLE);
+    const anneeNum = Number(anneeSaisie) || new Date().getFullYear();
+    const nouvelleLigne = { id: Date.now(), membreId, membreNom: nomMembre, montant: montantNum, annee: anneeNum, mode: modePaiement, automatique: true, date: new Date().toISOString() };
+    setHistoriqueCotisations((prev) => {
+      const maj = [...prev, nouvelleLigne];
+      try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj)); } catch {}
+      return maj;
+    });
+    await validerPaiement(membreId, nomMembre, modePaiement);
+    envoyerNotificationsPaiement(nomMembre, montantNum, anneeNum, modePaiement);
+  };
   const validerPaiement = async (id, nomMembre, modePaiement) => {
     if (!verifierAccesEcriture()) return;
     try {
@@ -2051,6 +2083,7 @@ export default function App() {
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
                     Membres en retard ({membresNonAJour.length})
                   </p>
+                  <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m) => (<option key={m.id} value={m.id}>{m.nom}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun membre en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif membre :</strong> {notificationsMembres[0].message}</div>)}</div>
                   {membresNonAJour.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '12px', color: '#059669', fontWeight: '600' }}>
                       Aucun membre en retard : caisse a jour.
@@ -4172,6 +4205,8 @@ export default function App() {
             <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '15px', color: '#1e293b' }}>
               Encaisser - {encaissementModal.membreNom}
             </p>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Mode de reglement</label>
+            <select value={encaissementModal.mode || 'especes'} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, mode: e.target.value }))} style={{ ...inputStyle, marginBottom: '10px' }}><option value='especes'>Especes</option><option value='cheque'>Cheque</option></select>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
               Somme encaissee
             </label>
@@ -4246,6 +4281,7 @@ export default function App() {
                     encaissementModal.mode || 'especes'
                   );
                   showToast('Encaissement valide (' + montantNum.toLocaleString() + ' - ' + anneeNum + ')');
+                  envoyerNotificationsPaiement(encaissementModal.membreNom, montantNum, anneeNum, encaissementModal.mode || 'especes');
                   setEncaissementModal(null);
                 }}
                 style={{
