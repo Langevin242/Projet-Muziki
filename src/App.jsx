@@ -1,5 +1,4 @@
-﻿import { CurrencyProvider } from "./context/CurrencyContext";
-import CheckoutCurrencyBox from "./components/CheckoutCurrencyBox";
+﻿import CheckoutCurrencyBox from "./components/CheckoutCurrencyBox";
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
