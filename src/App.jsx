@@ -178,7 +178,7 @@ const notifierErreurApi = (err, messageHttpParDefaut, showToast) => {
 function calculerAbsencesRepetees(listeAbsences) {
   const compteur = {};
   for (const a of listeAbsences || []) {
-            const cle = String(membreSelectionne?.id || '').trim() + '::' + String(resoudreNomMembreTransparent(m, idx, overridesMembres) || '').trim().toLowerCase();
+            const cle = String(membreSelectionne?.id || '').trim() + '::' + String(membreSelectionne?.nom || '').trim().toLowerCase();
     if (!cle) continue;
     compteur[cle] = (compteur[cle] || 0) + 1;
   }
@@ -511,7 +511,7 @@ export default function App() {
           const statut = (membreSelectionne?.statut || '').trim().toLowerCase();
           if (STATUTS_RETIRES.includes(statut)) return false;
           if (idsRetires.has(String(membreSelectionne?.id))) return false;
-          if (nomsRetires.has((resoudreNomMembreTransparent(m, idx, overridesMembres) || '').trim().toLowerCase())) return false;
+          if (nomsRetires.has((membreSelectionne?.nom || '').trim().toLowerCase())) return false;
           return true;
         })
         .map((m) => {
@@ -543,9 +543,9 @@ export default function App() {
                         distantsFiltres.map((m) => String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase())
       );
       const locauxAajouter = locauxFiltres.filter((m) => {
-                        const cle = String(membreSelectionne?.id || '').trim() + '::' + String(resoudreNomMembreTransparent(m, idx, overridesMembres) || '').trim().toLowerCase();
+                        const cle = String(membreSelectionne?.id || '').trim() + '::' + String(membreSelectionne?.nom || '').trim().toLowerCase();
         const nomDejaPresent = distantsFiltres.some(
-          (d) => (d.nom || '').trim().toLowerCase() === (resoudreNomMembreTransparent(m, idx, overridesMembres) || '').trim().toLowerCase()
+          (d) => (d.nom || '').trim().toLowerCase() === (membreSelectionne?.nom || '').trim().toLowerCase()
         );
         return !clesExistantes.has(cle) && !nomDejaPresent;
       });
@@ -829,7 +829,7 @@ export default function App() {
       prev.filter(
         (m) =>
           String(membreSelectionne?.id) !== String(actionMotif.id) &&
-          (resoudreNomMembreTransparent(m, idx, overridesMembres) || '').trim().toLowerCase() !== (actionMotif.nom || '').trim().toLowerCase()
+          (membreSelectionne?.nom || '').trim().toLowerCase() !== (actionMotif.nom || '').trim().toLowerCase()
       )
     );
 
@@ -1101,7 +1101,7 @@ export default function App() {
       const totCot = getTotalCotiseMembre(m, idx);
       const totPret = getTotalPretsDuMembre(membreSelectionne?.nom);
       return [
-        `"${(resoudreNomMembreTransparent(m, idx, overridesMembres) || '').replace(/"/g, '""')}"`,
+        `"${(membreSelectionne?.nom || '').replace(/"/g, '""')}"`,
         `"${membreSelectionne?.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}"`,
         mois.length,
         `"${mois.join(' ')}"`,
@@ -1168,7 +1168,7 @@ export default function App() {
   const comptesRendus = docs.filter((d) => d.type_doc === 'compte_rendu');
 
   const membresFiltresTresorerie = membres.filter((m) => {
-    const matchNom = (resoudreNomMembreTransparent(m, idx, overridesMembres) || '').toLowerCase().includes(recherche.toLowerCase());
+    const matchNom = (membreSelectionne?.nom || '').toLowerCase().includes(recherche.toLowerCase());
     if (!matchNom) return false;
     if (filtreStatut === 'paye') return membreSelectionne?.statut === 'paye';
     if (filtreStatut === 'retard') return membreSelectionne?.statut !== 'paye';
@@ -1179,7 +1179,7 @@ export default function App() {
     const lignesMembres = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const tot = getTotalCotiseMembre(m, idx);
-      return `• ${resoudreNomMembreTransparent(m, idx, overridesMembres)} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
+      return `• ${membreSelectionne?.nom} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
     });
 
     return [
@@ -2114,7 +2114,7 @@ export default function App() {
                   ) : (
                     membresNonAJour.map((m) => (
                       <div
-                        key={m?.id ?? idx}
+                        key={membreSelectionne?.id}
                         style={{
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -2127,7 +2127,7 @@ export default function App() {
                           fontSize: '12px',
                         }}
                       >
-                        <span style={{ fontWeight: '700', color: '#9a3412' }}>{resoudreNomMembreTransparent(m, idx, overridesMembres)}</span>
+                        <span style={{ fontWeight: '700', color: '#9a3412' }}>{membreSelectionne?.nom}</span>
                         <div style={{ display: 'flex', gap: '5px' }}>
                           <button
                             type="button"
@@ -2365,13 +2365,13 @@ export default function App() {
                           const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
                           return (
                             <tr
-                              key={m?.id ?? idx}
+                              key={membreSelectionne?.id}
                               style={{
                                 backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
                                 borderBottom: '1px solid #e2e8f0',
                               }}
                             >
-                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{resoudreNomMembreTransparent(m, idx, overridesMembres)}</td>
+                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{membreSelectionne?.nom}</td>
                               <td style={{ padding: '7px 8px', color: '#334155' }}>
                                 {moisMembre.length > 0
                                   ? `${moisMembre.length} (${moisMembre.join(', ')})`
@@ -2450,7 +2450,7 @@ export default function App() {
                           const totalMembre = getTotalCotiseMembre(m, idx);
                           const moisAffiches = filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise];
                           return (
-                            <tr key={m?.id ?? idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                            <tr key={membreSelectionne?.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                               <td
                                 style={{
                                   padding: '6px',
@@ -2461,7 +2461,7 @@ export default function App() {
                                   left: 0,
                                 }}
                               >
-                                {resoudreNomMembreTransparent(m, idx, overridesMembres)}
+                                {membreSelectionne?.nom}
                               </td>
                               {moisAffiches.map((mois) => {
                                 const payeMois = moisMembre.includes(mois);
@@ -2505,7 +2505,7 @@ export default function App() {
                   const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
                   return (
                     <div
-                      key={m?.id ?? idx}
+                      key={membreSelectionne?.id}
                       style={{
                         ...cardStyle,
                         borderLeft: `5px solid ${estAJour ? '#10b981' : '#f97316'}`,
@@ -2515,7 +2515,7 @@ export default function App() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                         <div>
-                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{resoudreNomMembreTransparent(m, idx, overridesMembres)}</p>
+                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{membreSelectionne?.nom}</p>
                           <p
                             style={{
                               fontSize: '12px',
@@ -3077,13 +3077,13 @@ export default function App() {
                       const detteM = getTotalPretsDuMembre(membreSelectionne?.nom);
                       return (
                         <div
-                          key={m?.id ?? idx}
+                          key={membreSelectionne?.id}
                           onClick={() => setMembreSelectionne(m)}
                           style={{ ...cardStyle, padding: '13px', cursor: 'pointer' }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                             <div>
-                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{resoudreNomMembreTransparent(m, idx, overridesMembres)}</p>
+                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{membreSelectionne?.nom}</p>
                               <p
                                 style={{
                                   fontSize: '12px',
