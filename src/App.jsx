@@ -288,9 +288,9 @@ function getNomMembreSafe(m, idx = 0, overrides = null) {
 
 
 
-function estModuleRestreintDevise() {
+function masquerDeviseRole() {
   try {
-    const candidates = [
+    const vals = [
       typeof vue !== "undefined" ? vue : "",
       typeof role !== "undefined" ? role : "",
       typeof roleActif !== "undefined" ? roleActif : "",
@@ -303,19 +303,22 @@ function estModuleRestreintDevise() {
       typeof pageActuelle !== "undefined" ? pageActuelle : ""
     ].map((x) => String(x || "").toLowerCase());
 
-    if (candidates.some((v) => v.includes("tresor") || v.includes("president") || v.includes("secret"))) {
+    if (vals.some((v) => v.includes("tresor") || v.includes("president") || v.includes("secret"))) {
       return true;
     }
     if (typeof window !== "undefined") {
-      const h = String(window.location.hash || "").toLowerCase();
-      const p = String(window.location.pathname || "").toLowerCase();
-      if (h.includes("tresor") || h.includes("president") || h.includes("secret") || p.includes("tresor") || p.includes("president") || p.includes("secret")) {
+      const loc = (String(window.location.hash || "") + " " + String(window.location.pathname || "")).toLowerCase();
+      if (loc.includes("tresor") || loc.includes("president") || loc.includes("secret")) {
         return true;
       }
     }
     if (typeof document !== "undefined" && document.body) {
-      const t = String(document.body.innerText || "").toLowerCase();
-      if (t.includes("muziki - tresorier") || t.includes("muziki - president") || t.includes("muziki - secretaire")) {
+      const bodyTxt = String(document.body.innerText || "").toLowerCase();
+      if (
+        bodyTxt.includes("muziki - tresorier") ||
+        bodyTxt.includes("muziki - president") ||
+        bodyTxt.includes("muziki - secretaire")
+      ) {
         return true;
       }
     }
@@ -759,12 +762,12 @@ export default function App() {
     if (!membre) return '';
     const detteM = getTotalPretsDuMembre(membre.nom);
     if (motifMessageContact === 'convocation_reunion') {
-      return `Bonjour ${membre.nom}, vous etes convié(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
+      return `Bonjour ${(membre.nom) || "membre"}, vous etes convié(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
     }
     if (motifMessageContact === 'suivi_pret') {
-      return `Bonjour ${membre.nom}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} ${deviseDefaut}.`;
+      return `Bonjour ${(membre.nom) || "membre"}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} ${deviseDefaut}.`;
     }
-    return `Bonjour ${membre.nom}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}). Merci pour votre regularite.`;
+    return `Bonjour ${(membre.nom) || "membre"}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}). Merci pour votre regularite.`;
   };
 
   const nettoyerTelephonePourLien = (tel) => (tel || '').replace(/[^\d+]/g, '');
@@ -1187,7 +1190,7 @@ export default function App() {
     const sujet = encodeURIComponent(`Muziki - Etat financier de ${membre.nom}`);
     const corps = encodeURIComponent(
       [
-        `Bonjour ${membre.nom},`,
+        `Bonjour ${(membre.nom) || "membre"},`,
         '',
         `Voici votre etat financier transparent au sein de Muziki :`,
         `- Statut cotisation : ${(membre.statut || 'retard').toUpperCase()}`,
@@ -1691,7 +1694,7 @@ export default function App() {
             >
               Accueil
             </button>
-          <div style={{ padding: '12px 14px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}><div>{!estModuleRestreintDevise() && (<div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a' }}>Devise de l'application</div>)}<div style={{ fontSize: '11px', color: '#475569' }}>Choisie au demarrage pour toute la tresorerie et les membres</div></div><select value={deviseDefaut || 'EUR'} onChange={(e) => changerDeviseAccueil(e.target.value)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #94a3b8', backgroundColor: '#ffffff', color: '#0f172a', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}><option value='EUR'>EUR ()</option><option value='CDF'>CDF (FC)</option><option value='USD'>USD ($)</option><option value='XAF'>XAF (FCFA)</option></select></div>
+          <div style={{ padding: '12px 14px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}><div><div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a' }}>Devise de l'application</div>{!masquerDeviseRole() && (<div style={{ fontSize: '11px', color: '#475569' }}>Choisie au demarrage pour toute la tresorerie et les membres</div>)}</div><select value={deviseDefaut || 'EUR'} onChange={(e) => changerDeviseAccueil(e.target.value)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #94a3b8', backgroundColor: '#ffffff', color: '#0f172a', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}><option value='EUR'>EUR ()</option><option value='CDF'>CDF (FC)</option><option value='USD'>USD ($)</option><option value='XAF'>XAF (FCFA)</option></select></div>
           </div>
 
           <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
