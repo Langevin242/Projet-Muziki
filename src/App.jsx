@@ -5820,10 +5820,12 @@ export default function App() {
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
 
 
-/* MUZIKI_MOTIFS_ENCAISSER_TCD_BI */
+
+
+/* MUZIKI_TRESORERIE_MOBILE_DIAGRAMS */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_MOTIFS_TCD_BI__) return;
-  window.__MUZIKI_MOTIFS_TCD_BI__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_TRESORERIE_MOBILE_DIAGRAMS__) return;
+  window.__MUZIKI_TRESORERIE_MOBILE_DIAGRAMS__ = true;
 
   const MONTHLY_EXPECTED_EUR = 25;
 
@@ -5854,6 +5856,13 @@ export default function App() {
     "Karl Koubemba"
   ];
 
+  function isTresorerieScreen() {
+    const bodyTxt = (document.body && document.body.innerText) || "";
+    const hasTresorerieHeader = /muzikis*-s*tresorerie/i.test(bodyTxt) || /recouvrement temps reel/i.test(bodyTxt) || /solde du compte/i.test(bodyTxt);
+    const isHomeOnly = /bienvenue sur muziki/i.test(bodyTxt) && !/recouvrement temps reel/i.test(bodyTxt) && !/solde du compte/i.test(bodyTxt);
+    return hasTresorerieHeader && !isHomeOnly;
+  }
+
   function getNowStamp() {
     const now = new Date();
     const dateStr = now.toLocaleDateString("fr-FR", {
@@ -5867,8 +5876,7 @@ export default function App() {
       minute: "2-digit",
       second: "2-digit"
     });
-    const isoStamp = now.toISOString();
-    return { dateStr, timeStr, isoStamp, fullLabel: dateStr + " a " + timeStr };
+    return { dateStr, timeStr, isoStamp: now.toISOString(), fullLabel: dateStr + " a " + timeStr };
   }
 
   function setNativeInputValue(input, val) {
@@ -5892,10 +5900,10 @@ export default function App() {
 
       const wrap = document.createElement("div");
       wrap.className = "muziki-motif-dropdown-wrap";
-      wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin:6px 0;";
+      wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin:6px 0;width:100%;";
 
       const sel = document.createElement("select");
-      sel.style.cssText = "width:100%;padding:10px 12px;border-radius:10px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:14px;";
+      sel.style.cssText = "width:100%;padding:11px 14px;border-radius:14px;border:1.5px solid #e2e8f0;background:linear-gradient(135deg,#ffffff,#f8fafc);color:#0f172a;font-size:14px;font-weight:600;box-shadow:0 4px 12px rgba(15,23,42,0.06);outline:none;";
 
       const ph = document.createElement("option");
       ph.value = "";
@@ -5942,8 +5950,8 @@ export default function App() {
       const t = (el.textContent || "").trim();
       return /^Encaissers*-/i.test(t) && el.children.length <= 2;
     });
-
     if (!modalTitle) return;
+
     const container = modalTitle.closest("div[style*='position: fixed'], div[class*='modal'], form") || modalTitle.parentElement;
     if (!container) return;
 
@@ -5952,22 +5960,12 @@ export default function App() {
     if (!dtBox) {
       dtBox = document.createElement("div");
       dtBox.id = "muziki-encaisser-auto-dt";
-      dtBox.style.cssText = "margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;color:#14532d;font-size:12px;font-weight:700;";
+      dtBox.style.cssText = "margin:8px 0 12px;padding:11px 14px;border-radius:14px;background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #6ee7b7;color:#0f172a;font-size:12px;font-weight:700;text-align:center;";
       modalTitle.insertAdjacentElement("afterend", dtBox);
     }
     dtBox.dataset.isoTimestamp = stamp.isoStamp;
     dtBox.dataset.formattedDateTime = stamp.fullLabel;
-    dtBox.textContent = "Date et heure automatiques : " + stamp.fullLabel + " (Montant mensuel attendu : " + MONTHLY_EXPECTED_EUR + " EUR)";
-
-    // Mettre a jour le montant mensuel attendu de 20 EUR -> 25 EUR dans les notifications / libelles
-    const allNodes = Array.from(container.querySelectorAll("div, p, span, label"));
-    allNodes.forEach((n) => {
-      if (n.children.length === 0 && n.textContent) {
-        if (/20s*EUR/i.test(n.textContent)) {
-          n.textContent = n.textContent.replace(/20s*EUR/gi, MONTHLY_EXPECTED_EUR + " EUR");
-        }
-      }
-    });
+    dtBox.textContent = "Enregistre auto : " + stamp.fullLabel + " · Base : " + MONTHLY_EXPECTED_EUR + " EUR/mois";
   }
 
   function applyExpectedMonthly25() {
@@ -5988,42 +5986,74 @@ export default function App() {
   function buildPivotTableHtml(mode) {
     if (mode === "par_motif") {
       const rows = MOTIFS_LIST.filter((m) => !m.startsWith("Autre motif"))
-        .map((m) => "<tr><td style='padding:6px 8px;border-bottom:1px solid #e2e8f0;'>" + m + "</td><td style='padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>0</td><td style='padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>0 EUR</td></tr>")
+        .map((m) => "<tr><td style='padding:7px 10px;border-bottom:1px solid #f1f5f9;font-weight:600;color:#0f172a;'>" + m + "</td><td style='padding:7px 10px;border-bottom:1px solid #f1f5f9;text-align:right;color:#7c3aed;font-weight:700;'>0</td><td style='padding:7px 10px;border-bottom:1px solid #f1f5f9;text-align:right;color:#059669;font-weight:700;'>0 EUR</td></tr>")
         .join("");
-      return "<table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='background:#f1f5f9;'><th style='padding:6px 8px;text-align:left;'>Motif</th><th style='padding:6px 8px;text-align:right;'>Dossiers</th><th style='padding:6px 8px;text-align:right;'>Montant</th></tr></thead><tbody>" + rows + "</tbody></table>";
+      return "<div style='overflow-x:auto;border-radius:12px;border:1px solid #e2e8f0;background:#fff;'><table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='background:linear-gradient(90deg,#fdf2f8,#eff6ff);color:#0f172a;'><th style='padding:8px 10px;text-align:left;'>Motif</th><th style='padding:8px 10px;text-align:right;'>Cas</th><th style='padding:8px 10px;text-align:right;'>Total</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
     }
     if (mode === "mensuel_25") {
       const expectedTotal = MEMBERS_12.length * MONTHLY_EXPECTED_EUR;
-      return "<div style='font-size:12px;line-height:1.5;'><strong>Cotisation mensuelle attendue :</strong> " + MONTHLY_EXPECTED_EUR + " EUR / membre<br/><strong>Effectif :</strong> " + MEMBERS_12.length + " membres<br/><strong>Objectif mensuel theorique :</strong> " + expectedTotal + " EUR</div>";
+      return "<div style='padding:12px;border-radius:12px;background:linear-gradient(135deg,#fffbeb,#fdf2f8);border:1px solid #fde68a;font-size:12px;line-height:1.65;color:#0f172a;text-align:center;'><div><strong>Cotisation mensuelle :</strong> <span style='color:#db2777;font-weight:800;'>25 EUR / membre</span></div><div><strong>Membres actifs :</strong> <span style='color:#2563eb;font-weight:800;'>" + MEMBERS_12.length + "</span></div><div><strong>Objectif mensuel :</strong> <span style='color:#059669;font-weight:800;'>" + expectedTotal + " EUR</span></div></div>";
     }
     const memberRows = MEMBERS_12
-      .map((name) => "<tr><td style='padding:5px 8px;border-bottom:1px solid #e2e8f0;'>" + name + "</td><td style='padding:5px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>" + MONTHLY_EXPECTED_EUR + " EUR</td><td style='padding:5px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>0 EUR</td></tr>")
+      .map((name) => "<tr><td style='padding:6px 10px;border-bottom:1px solid #f1f5f9;font-weight:600;color:#0f172a;'>" + name + "</td><td style='padding:6px 10px;border-bottom:1px solid #f1f5f9;text-align:right;color:#2563eb;font-weight:700;'>25 EUR</td><td style='padding:6px 10px;border-bottom:1px solid #f1f5f9;text-align:right;color:#059669;font-weight:700;'>0 EUR</td></tr>")
       .join("");
-    return "<table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='background:#f1f5f9;'><th style='padding:5px 8px;text-align:left;'>Membre</th><th style='padding:5px 8px;text-align:right;'>Attendu/mois</th><th style='padding:5px 8px;text-align:right;'>Encaisse</th></tr></thead><tbody>" + memberRows + "</tbody></table>";
+    return "<div style='overflow-x:auto;border-radius:12px;border:1px solid #e2e8f0;background:#fff;'><table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='background:linear-gradient(90deg,#eff6ff,#f0fdf4);color:#0f172a;'><th style='padding:8px 10px;text-align:left;'>Membre</th><th style='padding:8px 10px;text-align:right;'>Attendu</th><th style='padding:8px 10px;text-align:right;'>Paye</th></tr></thead><tbody>" + memberRows + "</tbody></table></div>";
   }
 
-  function buildPowerBiHtml(view) {
-    if (view === "motifs_bi") {
-      return "<div style='font-size:12px;line-height:1.5;'><strong>Power BI — Analyse des motifs :</strong> Suivi comparatif <em>Voiture en panne</em>, <em>Perte d'emploi</em>, <em>Parent malade</em> et dettes actives.</div>";
+  function buildTrendDiagramHtml(diag) {
+    if (diag === "neon_bars") {
+      return "<div style='padding:12px;border-radius:14px;background:linear-gradient(135deg,#0f172a,#1e1b4b);color:#ffffff;font-size:12px;'>" +
+        "<div style='font-weight:800;margin-bottom:10px;text-align:center;color:#f472b6;'>Flux Mensuels · Base 25 EUR</div>" +
+        "<div style='display:flex;align-items:flex-end;justify-content:space-around;gap:8px;height:78px;padding:6px 4px;'>" +
+        "<div style='display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;'><div style='width:100%;max-width:26px;height:42px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#38bdf8,#2563eb);'></div><span style='font-size:10px;color:#cbd5e1;'>S1</span></div>" +
+        "<div style='display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;'><div style='width:100%;max-width:26px;height:58px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#a855f7,#ec4899);'></div><span style='font-size:10px;color:#cbd5e1;'>S2</span></div>" +
+        "<div style='display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;'><div style='width:100%;max-width:26px;height:36px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#fbbf24,#f97316);'></div><span style='font-size:10px;color:#cbd5e1;'>S3</span></div>" +
+        "<div style='display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;'><div style='width:100%;max-width:26px;height:68px;border-radius:8px 8px 3px 3px;background:linear-gradient(180deg,#34d399,#10b981);'></div><span style='font-size:10px;color:#cbd5e1;'>S4</span></div>" +
+        "</div></div>";
     }
-    if (view === "dax_json") {
-      return "<div style='font-size:11px;font-family:monospace;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;overflow-x:auto;'>CotisationAttendueMensuelle = COUNTROWS(Membres) * 25</div>";
+    if (diag === "vivid_donut") {
+      return "<div style='padding:12px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;'>" +
+        "<div style='width:74px;height:74px;border-radius:999px;background:conic-gradient(#ff2a85 0% 32%, #00d2ff 32% 62%, #ffbe0b 62% 84%, #06d6a0 84% 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(255,42,133,0.22);'>" +
+        "<div style='width:42px;height:42px;border-radius:999px;background:#ffffff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:11px;color:#0f172a;'>25</div></div>" +
+        "<div style='display:flex;flex-wrap:wrap;justify-content:center;gap:6px;font-size:11px;'>" +
+        "<span style='padding:2px 8px;border-radius:999px;background:#fdf2f8;color:#db2777;font-weight:700;'>● Panne auto</span>" +
+        "<span style='padding:2px 8px;border-radius:999px;background:#eff6ff;color:#0284c7;font-weight:700;'>● Emploi</span>" +
+        "<span style='padding:2px 8px;border-radius:999px;background:#fefce8;color:#ca8a04;font-weight:700;'>● Parent malade</span>" +
+        "<span style='padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#059669;font-weight:700;'>● Cotis 25</span>" +
+        "</div></div>";
     }
-    return "<div style='font-size:12px;line-height:1.5;'><strong>Power BI — KPI Cotisations :</strong> Base mensuelle de <strong>25 EUR</strong> par membre (" + (MEMBERS_12.length * MONTHLY_EXPECTED_EUR) + " EUR/mois) · Taux de recouvrement en temps reel.</div>";
+    if (diag === "pulse_wave") {
+      return "<div style='padding:12px;border-radius:14px;background:linear-gradient(135deg,#fff1f2,#eef2ff);border:1px solid #e0e7ff;font-size:12px;'>" +
+        "<div style='font-weight:800;text-align:center;margin-bottom:8px;color:#4338ca;'>Dynamique Recouvrement (25 EUR)</div>" +
+        "<svg viewBox='0 0 240 64' style='width:100%;height:64px;display:block;'>" +
+        "<defs><linearGradient id='muzikiGradLine' x1='0%' y1='0%' x2='100%' y2='0%'><stop offset='0%' stop-color='#ec4899'/><stop offset='50%' stop-color='#8b5cf6'/><stop offset='100%' stop-color='#06b6d4'/></linearGradient></defs>" +
+        "<path d='M 6 52 Q 55 46, 85 32 T 155 24 T 234 10' fill='none' stroke='url(#muzikiGradLine)' stroke-width='4' stroke-linecap='round'/>" +
+        "<circle cx='85' cy='32' r='4.5' fill='#ec4899'/><circle cx='155' cy='24' r='4.5' fill='#8b5cf6'/><circle cx='234' cy='10' r='5' fill='#06b6d4'/>" +
+        "</svg></div>";
+    }
+    if (diag === "gauge_25") {
+      return "<div style='padding:12px;border-radius:14px;background:#ffffff;border:1px solid #e2e8f0;font-size:12px;'>" +
+        "<div style='display:flex;justify-content:space-between;font-weight:800;margin-bottom:6px;'><span style='color:#0f172a;'>Objectif 25 EUR / mois</span><span style='color:#ec4899;'>300 EUR / 12m</span></div>" +
+        "<div style='height:12px;width:100%;border-radius:999px;background:#f1f5f9;overflow:hidden;padding:2px;'>" +
+        "<div style='height:100%;width:68%;border-radius:999px;background:linear-gradient(90deg,#f97316,#ec4899,#8b5cf6);'></div>" +
+        "</div>" +
+        "<div style='margin-top:8px;display:flex;justify-content:space-between;font-size:11px;color:#475569;'><span>0 EUR</span><span>Cible 25 EUR/pers</span><span>100%</span></div></div>";
+    }
+    return "<div style='padding:12px;border-radius:14px;background:linear-gradient(135deg,#f0f9ff,#fefce8);border:1px solid #bae6fd;font-size:12px;'>" +
+      "<div style='font-weight:800;text-align:center;margin-bottom:8px;color:#0369a1;'>Comparatif Cible 25 EUR vs Reel</div>" +
+      "<div style='display:flex;flex-direction:column;gap:8px;'>" +
+      "<div><div style='display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:3px;'><span>Attendu (25 EUR/mois)</span><span>100%</span></div><div style='height:10px;border-radius:999px;background:#e0f2fe;overflow:hidden;'><div style='width:100%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8);border-radius:999px;'></div></div></div>" +
+      "<div><div style='display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-bottom:3px;'><span>Encaisse</span><span>0%</span></div><div style='height:10px;border-radius:999px;background:#dcfce7;overflow:hidden;'><div style='width:12%;height:100%;background:linear-gradient(90deg,#10b981,#a3e635);border-radius:999px;'></div></div></div>" +
+      "</div></div>";
   }
 
-  function buildDiagramHtml(diag) {
-    if (diag === "pie_motifs") {
-      return "<div style='display:flex;align-items:center;gap:12px;font-size:12px;'><div style='width:54px;height:54px;border-radius:999px;background:conic-gradient(#2563eb 0% 35%, #16a34a 35% 65%, #f59e0b 65% 85%, #ef4444 85% 100%);flex-shrink:0;'></div><div><div><strong>Repartition des motifs</strong></div><div>Voiture en panne · Perte d'emploi · Parent malade</div></div></div>";
+  function syncTresorerieMenus() {
+    const existing = document.getElementById("muziki-tcd-bi-suite");
+    if (!isTresorerieScreen()) {
+      if (existing) existing.remove();
+      return;
     }
-    if (diag === "trend_25") {
-      return "<div style='font-size:12px;'><div style='font-weight:700;margin-bottom:6px;'>Courbe objectif mensuel (25 EUR / membre)</div><div style='display:flex;align-items:flex-end;gap:6px;height:56px;padding:6px;background:#f8fafc;border-radius:8px;'><div style='flex:1;height:35%;background:#93c5fd;border-radius:4px 4px 0 0;'></div><div style='flex:1;height:55%;background:#60a5fa;border-radius:4px 4px 0 0;'></div><div style='flex:1;height:75%;background:#3b82f6;border-radius:4px 4px 0 0;'></div><div style='flex:1;height:100%;background:#1d4ed8;border-radius:4px 4px 0 0;'></div></div></div>";
-    }
-    return "<div style='font-size:12px;'><div style='font-weight:700;margin-bottom:6px;'>Diagramme encaissements (Objectif 25 EUR/mois)</div><div style='display:flex;flex-direction:column;gap:4px;'><div><span style='display:inline-block;width:90px;'>Attendu (25 EUR)</span><span style='display:inline-block;height:8px;width:75%;background:#0f172a;border-radius:4px;'></span></div><div><span style='display:inline-block;width:90px;'>Encaisse</span><span style='display:inline-block;height:8px;width:15%;background:#16a34a;border-radius:4px;'></span></div></div></div>";
-  }
-
-  function ensurePivotAndBiDropdowns() {
-    if (!document.body || document.getElementById("muziki-tcd-bi-suite")) return;
+    if (existing) return;
 
     const anchor = Array.from(document.querySelectorAll("button")).find((b) =>
       /export csv|sauvegarde json|whatsapp/i.test((b.textContent || "").trim())
@@ -6033,24 +6063,26 @@ export default function App() {
 
     const suite = document.createElement("div");
     suite.id = "muziki-tcd-bi-suite";
-    suite.style.cssText = "margin:14px 0;padding:14px;border-radius:14px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 2px 10px rgba(15,23,42,0.05);display:flex;flex-direction:column;gap:12px;";
+    suite.style.cssText = "width:100%;max-width:560px;margin:16px auto;padding:16px 14px;border-radius:20px;background:linear-gradient(180deg,#ffffff 0%,#f8fafc 100%);border:1px solid #e2e8f0;box-shadow:0 12px 30px rgba(15,23,42,0.08);display:flex;flex-direction:column;align-items:center;gap:14px;box-sizing:border-box;";
 
-    const title = document.createElement("div");
-    title.style.cssText = "font-weight:800;font-size:14px;color:#0f172a;";
-    title.textContent = "Tableaux croises dynamiques, Power BI & Diagrammes (Base : 25 EUR / mois)";
-    suite.appendChild(title);
+    const badge = document.createElement("div");
+    badge.style.cssText = "padding:5px 12px;border-radius:999px;background:linear-gradient(90deg,#ec4899,#8b5cf6,#06b6d4);color:#ffffff;font-size:11px;font-weight:800;letter-spacing:0.3px;text-align:center;";
+    badge.textContent = "TRESORERIE MOBILE · COTISATION 25 EUR/MOIS";
+    suite.appendChild(badge);
 
-    const grid = document.createElement("div");
-    grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;";
+    const stack = document.createElement("div");
+    stack.style.cssText = "width:100%;max-width:440px;margin:0 auto;display:flex;flex-direction:column;align-items:stretch;gap:14px;";
 
-    // 1. Menu deroulant Tableau croise dynamique
+    // 1. Menu deroulant Tableau croise dynamique (sans Power BI)
     const tcdCard = document.createElement("div");
-    tcdCard.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;";
+    tcdCard.style.cssText = "width:100%;border:1px solid #e2e8f0;border-radius:16px;padding:12px;background:#ffffff;box-shadow:0 4px 14px rgba(15,23,42,0.04);box-sizing:border-box;";
+
     const tcdLbl = document.createElement("label");
     tcdLbl.textContent = "Tableau croise dynamique";
-    tcdLbl.style.cssText = "display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#1e293b;";
+    tcdLbl.style.cssText = "display:block;font-size:13px;font-weight:800;margin-bottom:8px;color:#0f172a;text-align:center;";
+
     const tcdSel = document.createElement("select");
-    tcdSel.style.cssText = "width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;margin-bottom:8px;";
+    tcdSel.style.cssText = "width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #c4b5fd;background:#faf5ff;color:#3b0764;font-size:13px;font-weight:700;margin-bottom:10px;text-align:center;cursor:pointer;";
     [
       { v: "par_membre", l: "TCD par membre (25 EUR/mois)" },
       { v: "par_motif", l: "TCD par motif" },
@@ -6061,73 +6093,53 @@ export default function App() {
       op.textContent = o.l;
       tcdSel.appendChild(op);
     });
+
     const tcdOut = document.createElement("div");
     tcdOut.innerHTML = buildPivotTableHtml(tcdSel.value);
     tcdSel.addEventListener("change", () => {
       tcdOut.innerHTML = buildPivotTableHtml(tcdSel.value);
     });
+
     tcdCard.appendChild(tcdLbl);
     tcdCard.appendChild(tcdSel);
     tcdCard.appendChild(tcdOut);
 
-    // 2. Menu deroulant Power BI
-    const biCard = document.createElement("div");
-    biCard.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;";
-    const biLbl = document.createElement("label");
-    biLbl.textContent = "Power BI";
-    biLbl.style.cssText = "display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#1e293b;";
-    const biSel = document.createElement("select");
-    biSel.style.cssText = "width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;margin-bottom:8px;";
-    [
-      { v: "kpi_25", l: "Power BI — Cotisations (25 EUR)" },
-      { v: "motifs_bi", l: "Power BI — Motifs & Imprevus" },
-      { v: "dax_json", l: "Power BI — Mesure DAX (25 EUR)" }
-    ].forEach((o) => {
-      const op = document.createElement("option");
-      op.value = o.v;
-      op.textContent = o.l;
-      biSel.appendChild(op);
-    });
-    const biOut = document.createElement("div");
-    biOut.innerHTML = buildPowerBiHtml(biSel.value);
-    biSel.addEventListener("change", () => {
-      biOut.innerHTML = buildPowerBiHtml(biSel.value);
-    });
-    biCard.appendChild(biLbl);
-    biCard.appendChild(biSel);
-    biCard.appendChild(biOut);
-
-    // 3. Menu deroulant Diagrammes
+    // 2. Menu deroulant Diagrammes (couleurs vives, design tendance)
     const diagCard = document.createElement("div");
-    diagCard.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;";
+    diagCard.style.cssText = "width:100%;border:1px solid #e2e8f0;border-radius:16px;padding:12px;background:#ffffff;box-shadow:0 4px 14px rgba(15,23,42,0.04);box-sizing:border-box;";
+
     const diagLbl = document.createElement("label");
     diagLbl.textContent = "Diagrammes";
-    diagLbl.style.cssText = "display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#1e293b;";
+    diagLbl.style.cssText = "display:block;font-size:13px;font-weight:800;margin-bottom:8px;color:#0f172a;text-align:center;";
+
     const diagSel = document.createElement("select");
-    diagSel.style.cssText = "width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;margin-bottom:8px;";
+    diagSel.style.cssText = "width:100%;padding:10px 12px;border-radius:12px;border:1.5px solid #f9a8d4;background:#fdf2f8;color:#831843;font-size:13px;font-weight:700;margin-bottom:10px;text-align:center;cursor:pointer;";
     [
-      { v: "bar_25", l: "Diagramme barres (Base 25 EUR)" },
-      { v: "pie_motifs", l: "Diagramme circulaire motifs" },
-      { v: "trend_25", l: "Diagramme progression (25 EUR)" }
+      { v: "neon_bars", l: "Barres Neon — Hebdo (25 EUR)" },
+      { v: "vivid_donut", l: "Anneau Pop — Motifs & Cotisations" },
+      { v: "pulse_wave", l: "Courbe Fluide — Recouvrement" },
+      { v: "gauge_25", l: "Jauge Progression — Objectif 25 EUR" },
+      { v: "compare_25", l: "Comparatif — Attendu vs Encaisse" }
     ].forEach((o) => {
       const op = document.createElement("option");
       op.value = o.v;
       op.textContent = o.l;
       diagSel.appendChild(op);
     });
+
     const diagOut = document.createElement("div");
-    diagOut.innerHTML = buildDiagramHtml(diagSel.value);
+    diagOut.innerHTML = buildTrendDiagramHtml(diagSel.value);
     diagSel.addEventListener("change", () => {
-      diagOut.innerHTML = buildDiagramHtml(diagSel.value);
+      diagOut.innerHTML = buildTrendDiagramHtml(diagSel.value);
     });
+
     diagCard.appendChild(diagLbl);
     diagCard.appendChild(diagSel);
     diagCard.appendChild(diagOut);
 
-    grid.appendChild(tcdCard);
-    grid.appendChild(biCard);
-    grid.appendChild(diagCard);
-    suite.appendChild(grid);
+    stack.appendChild(tcdCard);
+    stack.appendChild(diagCard);
+    suite.appendChild(stack);
 
     if (anchor && anchor.parentElement) {
       anchor.parentElement.insertAdjacentElement("afterend", suite);
@@ -6154,7 +6166,7 @@ export default function App() {
     upgradeMotifInputsToSelects();
     injectAutoDateTimeInEncaisserModal();
     applyExpectedMonthly25();
-    ensurePivotAndBiDropdowns();
+    syncTresorerieMenus();
   }
 
   if (document.readyState === "loading") {
@@ -6162,6 +6174,6 @@ export default function App() {
   } else {
     tickAll();
   }
-  setInterval(tickAll, 700);
+  setInterval(tickAll, 600);
 })();
-/* END_MUZIKI_MOTIFS_ENCAISSER_TCD_BI */
+/* END_MUZIKI_TRESORERIE_MOBILE_DIAGRAMS */
