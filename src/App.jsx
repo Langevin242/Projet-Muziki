@@ -13,7 +13,6 @@
         if (k) keysToRemove.push(k);
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
-      localStorage.removeItem("muziki_demo_mode");
       localStorage.setItem("muziki_blank_mode", "1");
       window.location.reload();
     } catch {}
@@ -46,26 +45,37 @@
     };
   }
 
-  const amountRegex = /^-?\d[\d\s]*\s*\$?(EUR|FCFA|XAF|XOF|USD|CAD|CHF)$/i;
-  const currRegex = /(EUR|FCFA|XAF|XOF|USD|CAD|CHF)$/i;
+  const amountWithCountRegex = /^-?\d[\d\s]*\s*\$?(EUR|FCFA|XAF|XOF|USD|CAD|CHF)(\s*\(\d+\))?$/i;
+  const currRegex = /(EUR|FCFA|XAF|XOF|USD|CAD|CHF)/i;
+  const hasCountRegex = /\(\d+\)$/; 
   const lateRegex = /^Membres en retard\s*\(\d+\)$/i;
   const predRegex = /^Solde estime a 30 jours\s*:/i;
+  const rateRegex = /^RECOUVREMENT TEMPS REEL$/i;
+  const rateValRegex = /^\d+%\s*\(\d+\/\d+\)$/;
 
   function zeroDomAmounts() {
     if (!isBlankMode() || !document.body) return;
-    const nodes = document.querySelectorAll("div, p, span, strong, h1, h2, h3, h4");
+    const nodes = document.querySelectorAll("div, p, span, strong, h1, h2, h3, h4, a");
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
       if (el.children.length === 0 && el.textContent) {
         const txt = el.textContent.trim();
-        if (amountRegex.test(txt)) {
+        if (amountWithCountRegex.test(txt)) {
           const currMatch = txt.match(currRegex);
           const curr = currMatch ? currMatch[1].toUpperCase() : "EUR";
-          el.textContent = "0 " + curr;
+          const suffix = hasCountRegex.test(txt) ? " (0)" : "";
+          const nextVal = "0 " + curr + suffix;
+          if (el.textContent !== nextVal) el.textContent = nextVal;
         } else if (lateRegex.test(txt)) {
-          el.textContent = "Membres en retard (0)";
+          if (el.textContent !== "Membres en retard (0)") el.textContent = "Membres en retard (0)";
         } else if (predRegex.test(txt)) {
-          el.textContent = "Solde estime a 30 jours : 0";
+          if (el.textContent !== "Solde estime a 30 jours : 0") el.textContent = "Solde estime a 30 jours : 0";
+        } else if (rateValRegex.test(txt)) {
+          if (el.textContent !== "0% (0/0)") el.textContent = "0% (0/0)";
+        } else if (txt === "Les Amis de Kinsoundi") {
+          el.textContent = "Mon Association";
+        } else if (txt.includes("Bonjour undefined")) {
+          el.textContent = txt.replace(/Bonjour undefined/g, "Bonjour Membre");
         }
       }
     }
@@ -81,7 +91,7 @@
     const btn = document.createElement("button");
     btn.id = "muziki-zero-btn";
     btn.type = "button";
-    btn.textContent = isBlankMode() ? "Mode vierge (0) par defaut" : "Remettre à 0";
+    btn.textContent = "Mode vierge (0)";
     btn.style.cssText = "padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;margin-left:6px;";
     btn.addEventListener("click", () => {
       if (confirm("Remettre toutes les sommes et donnees a 0 ?")) {
