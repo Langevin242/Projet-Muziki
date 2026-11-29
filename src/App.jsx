@@ -264,6 +264,28 @@ function resoudreNomMembreTransparent(m, idx = 0, overrides = null) {
   return propre || ("Membre #" + (Number(idx) + 1));
 }
 
+
+function getNomMembreSafe(m, idx = 0, overrides = null) {
+  const n = idx + 1;
+  if (typeof m === "string") return m.trim() || ("Membre #" + n);
+  if (!m || typeof m !== "object") return "Membre #" + n;
+  const obj = m.membre || m.user || m.data || m;
+  const id = obj.id ?? m.id ?? "";
+  const ov = (overrides && typeof overrides === "object" && id !== "" && overrides[String(id)]) || {};
+  const list = [
+    ov.nom, ov.name, ov.nom_complet,
+    obj.nom, obj.name, obj.nom_complet, obj.nomComplet, obj.fullName, obj.displayName, obj.pseudo,
+    m.nom, m.name, m.nom_complet, m.membreNom,
+    [obj.prenom || m.prenom, obj.nom_famille || obj.nomFamille || m.nom_famille || m.nomFamille].filter(Boolean).join(" "),
+    obj.email || m.email,
+    obj.telephone || m.telephone
+  ];
+  for (const val of list) {
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return "Membre #" + n;
+}
+
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
@@ -1235,7 +1257,7 @@ export default function App() {
     const lignesMembres = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const tot = getTotalCotiseMembre(m, idx);
-      return `• ${membreSelectionne?.nom} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
+      return `• ${getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
     });
 
     return [
@@ -2329,7 +2351,7 @@ export default function App() {
                   ) : (
                     membresNonAJour.map((m) => (
                       <div
-                        key={membreSelectionne?.id}
+                        key={m?.id ?? idx}
                         style={{
                           display: 'flex',
                           justifyContent: 'space-between',
@@ -2342,7 +2364,7 @@ export default function App() {
                           fontSize: '12px',
                         }}
                       >
-                        <span style={{ fontWeight: '700', color: '#9a3412' }}>{membreSelectionne?.nom}</span>
+                        <span style={{ fontWeight: '700', color: '#9a3412' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</span>
                         <div style={{ display: 'flex', gap: '5px' }}>
                           <button
                             type="button"
@@ -2580,13 +2602,13 @@ export default function App() {
                           const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
                           return (
                             <tr
-                              key={membreSelectionne?.id}
+                              key={m?.id ?? idx}
                               style={{
                                 backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
                                 borderBottom: '1px solid #e2e8f0',
                               }}
                             >
-                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{membreSelectionne?.nom}</td>
+                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</td>
                               <td style={{ padding: '7px 8px', color: '#334155' }}>
                                 {moisMembre.length > 0
                                   ? `${moisMembre.length} (${moisMembre.join(', ')})`
@@ -2665,7 +2687,7 @@ export default function App() {
                           const totalMembre = getTotalCotiseMembre(m, idx);
                           const moisAffiches = filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise];
                           return (
-                            <tr key={membreSelectionne?.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                            <tr key={m?.id ?? idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
                               <td
                                 style={{
                                   padding: '6px',
@@ -2676,7 +2698,7 @@ export default function App() {
                                   left: 0,
                                 }}
                               >
-                                {membreSelectionne?.nom}
+                                {getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}
                               </td>
                               {moisAffiches.map((mois) => {
                                 const payeMois = moisMembre.includes(mois);
@@ -2720,7 +2742,7 @@ export default function App() {
                   const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
                   return (
                     <div
-                      key={membreSelectionne?.id}
+                      key={m?.id ?? idx}
                       style={{
                         ...cardStyle,
                         borderLeft: `5px solid ${estAJour ? '#10b981' : '#f97316'}`,
@@ -2730,7 +2752,7 @@ export default function App() {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                         <div>
-                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{membreSelectionne?.nom}</p>
+                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
                           <p
                             style={{
                               fontSize: '12px',
@@ -3292,13 +3314,13 @@ export default function App() {
                       const detteM = getTotalPretsDuMembre(membreSelectionne?.nom);
                       return (
                         <div
-                          key={membreSelectionne?.id}
+                          key={m?.id ?? idx}
                           onClick={() => setMembreSelectionne(m)}
                           style={{ ...cardStyle, padding: '13px', cursor: 'pointer' }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                             <div>
-                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{membreSelectionne?.nom}</p>
+                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
                               <p
                                 style={{
                                   fontSize: '12px',
