@@ -6469,95 +6469,107 @@ export default function App() {
 })();
 /* END_MUZIKI_ENCAISSER_MODAL_FIX */
 
-/* MUZIKI_HIDE_REMOVED_MEMBERS */
+/* MUZIKI_HIDE_ARCHIVED_CARDS */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_HIDE_REMOVED_MEMBERS__) return;
-  window.__MUZIKI_HIDE_REMOVED_MEMBERS__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_HIDE_ARCHIVED_CARDS__) return;
+  window.__MUZIKI_HIDE_ARCHIVED_CARDS__ = true;
 
-  const REMOVED_KEY = "muziki_membres_retires_liste";
-  let pendingMemberLabel = "";
+  const EXTRA_REMOVED_KEY = "muziki_membres_retires_liste";
+  let lastClickedName = "";
 
   function norm(s) {
-    return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+    return String(s || "").toLowerCase().replace(/[^a-zàâäéèêëîïôöùûüç0-9 ]+/gi, " ").replace(/\s+/g, " ").trim();
   }
 
-  function getRemovedSet() {
-    const set = new Set();
+  function collectArchivedNames() {
+    const names = new Set();
+
     try {
-      const raw = localStorage.getItem(REMOVED_KEY);
+      const raw = localStorage.getItem(EXTRA_REMOVED_KEY);
       const arr = raw ? JSON.parse(raw) : [];
       if (Array.isArray(arr)) {
         arr.forEach((item) => {
           const n = norm(item && item.nom ? item.nom : item);
-          if (n) set.add(n);
+          if (n) names.add(n);
         });
       }
     } catch (e) {}
 
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || k === REMOVED_KEY) continue;
-        if (/membre|retire|removed|archive|radiation/i.test(k)) {
-          const parsed = JSON.parse(localStorage.getItem(k) || "null");
-          if (Array.isArray(parsed)) {
-            parsed.forEach((m) => {
-              if (!m || typeof m !== "object") return;
-              const flag = m.retire === true || m.removed === true || m.actif === false || m.statut === "retire" || m.status === "removed";
-              if (flag) {
-                const full = norm(((m.prenom || "") + " " + (m.nom || "") + " " + (m.name || "")));
-                const last = norm(m.nom || m.name || "");
-                if (full) set.add(full);
-                if (last) set.add(last);
-              }
-            });
-          }
-        }
+    const allEls = Array.from(document.querySelectorAll("div, li, p, span, strong"));
+    allEls.forEach((el) => {
+      if (el.children.length > 2) return;
+      const txt = (el.textContent || "").trim();
+      if (txt.indexOf("Retire le") !== -1 || txt.indexOf("archive 2 ans") !== -1) {
+        const beforeDash = txt.split(/[—–-]/)[0] || "";
+        const cleaned = norm(beforeDash);
+        if (cleaned) names.add(cleaned);
       }
-    } catch (e) {}
+    });
 
-    return set;
+    return names;
   }
 
-  function addRemovedMember(name, motif) {
-    const clean = norm(name);
-    if (!clean) return;
-    try {
-      const raw = localStorage.getItem(REMOVED_KEY);
-      const list = raw ? JSON.parse(raw) : [];
-      const safe = Array.isArray(list) ? list : [];
-      if (!safe.some((x) => norm(x && x.nom ? x.nom : x) === clean)) {
-        safe.push({ nom: String(name || "").trim(), motif: String(motif || "").trim(), date: new Date().toISOString() });
-        localStorage.setItem(REMOVED_KEY, JSON.stringify(safe));
+  function findMemberCardContainer(btn) {
+    let cur = btn.parentElement;
+    let best = cur;
+    for (let depth = 0; depth < 5 && cur; depth++) {
+      const txt = cur.textContent || "";
+      const retireCount = (txt.match(/Retirer\s*\(motif\)/gi) || []).length;
+      if (retireCount === 1) {
+        best = cur;
+      } else if (retireCount > 1) {
+        break;
       }
-    } catch (e) {}
+      cur = cur.parentElement;
+    }
+    return best;
   }
 
-  function extractCardMemberName(card) {
+  function extractCardName(card) {
     if (!card) return "";
-    const firstEl = card.querySelector("h1, h2, h3, h4, strong, div, span, p");
-    const raw = firstEl ? (firstEl.textContent || "") : (card.textContent || "");
-    return raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
+    const heading = card.querySelector("h1, h2, h3, h4, strong, b");
+    const raw = heading ? (heading.textContent || "") : ((card.textContent || "").split(/[\r\n]+/)[0] || "");
+    return norm(raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, ""));
   }
 
-  function applyRemovedMembersFilter() {
+  function syncHiddenArchivedCards() {
     if (!document.body) return;
-    const removed = getRemovedSet();
-    if (removed.size === 0) return;
+    const archived = collectArchivedNames();
+    if (archived.size === 0) return;
 
     const buttons = Array.from(document.querySelectorAll("button"));
     buttons.forEach((btn) => {
-      const txt = (btn.textContent || "").trim();
-      if (/^Retirer(\s*\(motif\))?$/i.test(txt)) {
-        const card = btn.closest("div");
-        if (!card) return;
-        const memberName = extractCardMemberName(card);
-        const parts = memberName.split(" ");
-        const lastName = norm(parts[parts.length - 1] || memberName);
-        const isMatch = removed.has(norm(memberName)) || (lastName && removed.has(lastName));
-        if (isMatch) {
-          card.style.setProperty("display", "none", "important");
+      const label = (btn.textContent || "").trim();
+      if (!/^Retirer(\s*\(motif\))?$/i.test(label)) return;
+
+      const card = findMemberCardContainer(btn);
+      if (!card) return;
+      if (card.textContent && card.textContent.indexOf("Archives ex-membres") !== -1) return;
+
+      const cardName = extractCardName(card);
+      if (!cardName) return;
+
+      let matched = false;
+      archived.forEach((archName) => {
+        if (!archName) return;
+        const archTokens = archName.split(" ").filter(Boolean);
+        const cardTokens = cardName.split(" ").filter(Boolean);
+        const lastArch = archTokens[archTokens.length - 1] || "";
+        const lastCard = cardTokens[cardTokens.length - 1] || "";
+        if (
+          cardName === archName ||
+          (lastArch && lastCard && lastArch === lastCard) ||
+          cardName.indexOf(archName) !== -1 ||
+          archName.indexOf(cardName) !== -1
+        ) {
+          matched = true;
         }
+      });
+
+      if (matched) {
+        card.style.setProperty("display", "none", "important");
+      } else {
+        card.style.removeProperty("display");
       }
     });
   }
@@ -6568,24 +6580,30 @@ export default function App() {
     const label = (btn.textContent || "").trim().toLowerCase();
 
     if (label.indexOf("retirer") !== -1) {
-      const card = btn.closest("div");
-      if (card) {
-        const extracted = extractCardMemberName(card);
-        if (extracted) pendingMemberLabel = extracted;
-      }
+      const card = findMemberCardContainer(btn);
+      const n = extractCardName(card);
+      if (n) lastClickedName = n;
     }
 
-    if (pendingMemberLabel && (label.indexOf("valider") !== -1 || label.indexOf("confirmer") !== -1 || label.indexOf("enregistrer") !== -1 || label.indexOf("retirer") !== -1)) {
-      addRemovedMember(pendingMemberLabel, "");
-      setTimeout(applyRemovedMembersFilter, 40);
+    if (lastClickedName && (label.indexOf("valider") !== -1 || label.indexOf("confirmer") !== -1 || label.indexOf("enregistrer") !== -1)) {
+      try {
+        const raw = localStorage.getItem(EXTRA_REMOVED_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        const list = Array.isArray(arr) ? arr : [];
+        if (!list.some((x) => norm(x && x.nom ? x.nom : x) === lastClickedName)) {
+          list.push({ nom: lastClickedName, date: new Date().toISOString() });
+          localStorage.setItem(EXTRA_REMOVED_KEY, JSON.stringify(list));
+        }
+      } catch (e) {}
+      setTimeout(syncHiddenArchivedCards, 50);
     }
   }, true);
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", applyRemovedMembersFilter);
+    document.addEventListener("DOMContentLoaded", syncHiddenArchivedCards);
   } else {
-    applyRemovedMembersFilter();
+    syncHiddenArchivedCards();
   }
-  setInterval(applyRemovedMembersFilter, 350);
+  setInterval(syncHiddenArchivedCards, 350);
 })();
-/* END_MUZIKI_HIDE_REMOVED_MEMBERS */
+/* END_MUZIKI_HIDE_ARCHIVED_CARDS */
