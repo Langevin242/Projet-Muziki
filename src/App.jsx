@@ -241,6 +241,29 @@ function nomMembreDurci(m, idx = 0, overrides = null) {
   return "Membre #" + (Number(idx) + 1);
 }
 
+
+
+function resoudreNomMembreTransparent(m, idx = 0, overrides = null) {
+  if (!m || typeof m !== "object") return "Membre #" + (Number(idx) + 1);
+  const idStr = m.id !== undefined && m.id !== null ? String(m.id).trim() : "";
+  const ov = (overrides && typeof overrides === "object" && idStr && overrides[idStr] && typeof overrides[idStr] === "object")
+    ? overrides[idStr]
+    : null;
+  const candidat = (ov && (ov.nom || ov.name || ov.nom_complet))
+    || m.nom
+    || m.name
+    || m.nom_complet
+    || m.nomComplet
+    || m.fullName
+    || m.displayName
+    || m.pseudo
+    || [m.prenom, m.nom_famille || m.nomFamille].filter((x) => typeof x === "string" && x.trim()).join(" ")
+    || m.email
+    || "";
+  const propre = String(candidat || "").trim();
+  return propre || ("Membre #" + (Number(idx) + 1));
+}
+
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
@@ -1335,7 +1358,166 @@ export default function App() {
 
   const texteNonAJour =
     membresNonAJour.length > 0
-      ? `Membres non a jour (${membresNonAJour.length}) : ${membresNonAJour.map((m) => m.nom).join(', ')}`
+      ? `Membres non a jour (${membresNonAJour.length}) : ${membresNonAJour.map((m, idx) => {
+                      const nomM = resoudreNomMembreTransparent(m, idx, overridesMembres);
+                      const anneeCourante = String(new Date().getFullYear());
+                      const montantDefaut = String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20);
+                      return (
+                        <div
+                          key={m?.id ?? idx}
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            backgroundColor: '#fff7ed',
+                            border: '1px solid #fed7aa',
+                            marginBottom: '6px',
+                            fontSize: '12px',
+                          }}
+                        >
+                          <span style={{ fontWeight: '700', color: '#9a3412' }}>{nomM}</span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (typeof ouvrirModaleEditionMembre === 'function') {
+                                  ouvrirModaleEditionMembre({ ...m, nom: nomM });
+                                }
+                                if (typeof setJournalAudit === 'function') {
+                                  setJournalAudit((prev) => [{
+                                    id: 'mod-cot-' + Date.now(),
+                                    heure: new Date().toLocaleTimeString(),
+                                    categorie: 'CORRECTION_PROFIL',
+                                    detail: 'Correction profil/cotisation pour ' + nomM,
+                                  }, ...(prev || [])]);
+                                }
+                              }}
+                              style={{
+                                padding: '4px 8px',
+                                borderRadius: '6px',
+                                border: '1px solid #94a3b8',
+                                backgroundColor: '#f8fafc',
+                                color: '#0f172a',
+                                fontSize: '11px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Modifier profil
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => ouvrirModaleContactMembre(m, e)}
+                              style={{
+                                padding: '4px 8px',
+                                borderRadius: '6px',
+                                border: '1px solid #cbd5e1',
+                                backgroundColor: '#ffffff',
+                                color: '#1e293b',
+                                fontSize: '11px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Contacter
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEncaissementModal({
+                                  membreId: m?.id ?? null,
+                                  membreNom: nomM,
+                                  montant: montantDefaut,
+                                  annee: anneeCourante,
+                                  mode: 'especes',
+                                })
+                              }
+                              style={{
+                                padding: '4px 9px',
+                                borderRadius: '6px',
+                                border: 'none',
+                                backgroundColor: '#10b981',
+                                color: '#ffffff',
+                                fontSize: '11px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Encaisser
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const mt = Number(montantDefaut) || 20;
+                                const refVir = 'VIR-' + Date.now().toString().slice(-6);
+                                const dateJour = new Date().toISOString().slice(0, 10);
+                                const mvt = {
+                                  id: 'vir-' + Date.now(),
+                                  membreId: m?.id ?? null,
+                                  membreNom: nomM,
+                                  montant: mt,
+                                  devise: deviseDefaut || 'EUR',
+                                  mode: 'virement',
+                                  annee: anneeCourante,
+                                  date: dateJour,
+                                  reference: refVir,
+                                  confirmationMembre: 'Confirme automatiquement au membre',
+                                };
+                                if (typeof setHistoriqueCotisations === 'function') {
+                                  setHistoriqueCotisations((prev) => {
+                                    const next = [mvt, ...(prev || [])];
+                                    try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(next)); } catch {}
+                                    return next;
+                                  });
+                                }
+                                if (typeof setNotificationsMembres === 'function') {
+                                  setNotificationsMembres((prev) => {
+                                    const next = [{
+                                      id: 'conf-vir-' + Date.now(),
+                                      membreNom: nomM,
+                                      message: 'Confirmation automatique : votre virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') est bien encaisse.',
+                                      date: new Date().toLocaleString(),
+                                    }, ...(prev || [])];
+                                    try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(next)); } catch {}
+                                    return next;
+                                  });
+                                }
+                                if (typeof ajouterNotificationBanque === 'function') {
+                                  ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' encaisse pour ' + nomM + ' (' + refVir + ').');
+                                }
+                                if (typeof setJournalAudit === 'function') {
+                                  setJournalAudit((prev) => [{
+                                    id: 'aud-vir-' + Date.now(),
+                                    heure: new Date().toLocaleTimeString(),
+                                    categorie: 'VIREMENT_ENCAISSE',
+                                    detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.',
+                                  }, ...(prev || [])]);
+                                }
+                                if (typeof showToast === 'function') {
+                                  showToast('Virement encaisse & membre confirme : ' + nomM);
+                                }
+                              }}
+                              style={{
+                                padding: '4px 9px',
+                                borderRadius: '6px',
+                                border: 'none',
+                                backgroundColor: '#1d4ed8',
+                                color: '#ffffff',
+                                fontSize: '11px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Virement → Encaisser
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    }).join(', ')}`
       : 'Tous les membres sont a jour';
 
   const texteAbsencesDeux =
