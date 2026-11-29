@@ -6178,296 +6178,7 @@ export default function App() {
 })();
 /* END_MUZIKI_TRESORERIE_MOBILE_DIAGRAMS */
 
-/* MUZIKI_ENCAISSER_MODAL_FIX */
-(function () {
-  if (typeof window === "undefined" || window.__MUZIKI_ENCAISSER_MODAL_FIX__) return;
-  window.__MUZIKI_ENCAISSER_MODAL_FIX__ = true;
 
-  const DEFAULT_AMOUNT = 25;
-  const INSCRIPTION_KEY = "muziki_fiche_inscription_montants";
-  const MEMBERS_12 = [
-    "Alfred Mbandza",
-    "Brice Mbandza",
-    "Brice Matingou",
-    "Arnaud Nzoungou",
-    "Dalin Basimba",
-    "Hilaire Mbemba",
-    "Jacque Mousikanda",
-    "Gheotry Malonga",
-    "Tchitche Ngoma",
-    "Kembela Bihemi",
-    "Rock Vounzi",
-    "Karl Koubemba"
-  ];
-
-  let currentMemberName = "Brice Mbandza";
-  let currentStamp = formatStamp(new Date());
-
-  function pad2(n) {
-    return n < 10 ? "0" + String(n) : String(n);
-  }
-
-  function formatStamp(d) {
-    const dt = d || new Date();
-    const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-    const mois = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
-    const j = jours[dt.getDay()] || "";
-    const num = pad2(dt.getDate());
-    const m = mois[dt.getMonth()] || "";
-    const y = dt.getFullYear();
-    const hh = pad2(dt.getHours());
-    const mm = pad2(dt.getMinutes());
-    const ss = pad2(dt.getSeconds());
-    return j + " " + num + " " + m + " " + y + " a " + hh + "h" + mm + ":" + ss;
-  }
-
-  function parseAmount(raw) {
-    const cleaned = String(raw || "").replace(/[^0-9.,]/g, "").replace(",", ".");
-    const n = Number(cleaned);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }
-
-  function getInscriptionMap() {
-    try {
-      const raw = localStorage.getItem(INSCRIPTION_KEY);
-      const obj = raw ? JSON.parse(raw) : {};
-      return obj && typeof obj === "object" ? obj : {};
-    } catch (e) {
-      return {};
-    }
-  }
-
-  function setInscriptionAmount(memberName, amount) {
-    const num = parseAmount(amount);
-    if (!num) return;
-    try {
-      const map = getInscriptionMap();
-      if (memberName) map[String(memberName).trim().toLowerCase()] = num;
-      map.__default = num;
-      localStorage.setItem(INSCRIPTION_KEY, JSON.stringify(map));
-    } catch (e) {}
-  }
-
-  function resolveAmountForMember(memberName) {
-    const map = getInscriptionMap();
-    const clean = String(memberName || "").trim().toLowerCase();
-    if (clean && Number(map[clean]) > 0) return Number(map[clean]);
-
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || k === INSCRIPTION_KEY) continue;
-        if (/inscription|adhesion|membre|cotisation|fiche/i.test(k)) {
-          const parsed = JSON.parse(localStorage.getItem(k) || "null");
-          if (Array.isArray(parsed)) {
-            const found = parsed.find((item) => {
-              if (!item || typeof item !== "object") return false;
-              const full = ((item.prenom || "") + " " + (item.nom || "") + " " + (item.name || "") + " " + (item.fullName || "")).trim().toLowerCase();
-              return clean && full && (full === clean || full.indexOf(clean) !== -1 || clean.indexOf(full) !== -1);
-            });
-            if (found) {
-              const cand = found.cotisation || found.montant_cotisation || found.montantInscription || found.montant_inscription || found.montant || found.amount || found.mensualite;
-              const n = parseAmount(cand);
-              if (n) return n;
-            }
-          }
-        }
-      }
-    } catch (e) {}
-
-    const inputs = Array.from(document.querySelectorAll("input, select"));
-    for (let i = 0; i < inputs.length; i++) {
-      const el = inputs[i];
-      const lbl = el.labels && el.labels[0] ? el.labels[0].textContent : "";
-      const meta = (lbl || el.placeholder || el.name || el.id || "").toLowerCase();
-      if (/inscription|cotisation|adhesion|mensuel/.test(meta) && !/encaissee|somme encaissee/.test(meta)) {
-        const n = parseAmount(el.value);
-        if (n) {
-          setInscriptionAmount(memberName, n);
-          return n;
-        }
-      }
-    }
-
-    if (Number(map.__default) > 0) return Number(map.__default);
-    return DEFAULT_AMOUNT;
-  }
-
-  function setReactValue(input, nextVal) {
-    if (!input) return;
-    const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
-    if (descriptor && typeof descriptor.set === "function") {
-      descriptor.set.call(input, String(nextVal));
-    } else {
-      input.value = String(nextVal);
-    }
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  }
-
-  function findEncaisserModal() {
-    const candidates = Array.from(document.querySelectorAll("div, section, form"));
-    for (let i = 0; i < candidates.length; i++) {
-      const el = candidates[i];
-      const txt = el.textContent || "";
-      if (txt.indexOf("Encaisser -") !== -1 && txt.indexOf("Somme encaissee") !== -1 && txt.indexOf("Valider l'encaissement") !== -1) {
-        const hasValidateBtn = Array.from(el.querySelectorAll("button")).some((b) => /valider l'encaissement/i.test((b.textContent || "").trim()));
-        if (hasValidateBtn) return el;
-      }
-    }
-    return null;
-  }
-
-  function syncModalAndNotif() {
-    if (!document.body) return;
-    const modal = findEncaisserModal();
-    if (modal) {
-      const expectedAmount = resolveAmountForMember(currentMemberName);
-      const isFromInscription = expectedAmount !== DEFAULT_AMOUNT;
-
-      const titleNode = Array.from(modal.querySelectorAll("h1, h2, h3, h4, div, p, span, strong")).find((n) => {
-        const t = (n.textContent || "").trim();
-        return /^Encaisser\s*-/i.test(t) && n.children.length <= 2;
-      });
-      if (titleNode && currentMemberName && titleNode.children.length === 0) {
-        const desiredTitle = "Encaisser - " + currentMemberName;
-        if ((titleNode.textContent || "").trim() !== desiredTitle) {
-          titleNode.textContent = desiredTitle;
-        }
-      }
-
-      let infoBar = modal.querySelector("#muziki-modal-auto-info");
-      if (!infoBar && titleNode) {
-        infoBar = document.createElement("div");
-        infoBar.id = "muziki-modal-auto-info";
-        infoBar.style.cssText = "margin:8px 0 12px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #86efac;color:#0f172a;font-size:12px;font-weight:700;line-height:1.45;";
-        titleNode.insertAdjacentElement("afterend", infoBar);
-      }
-      if (infoBar) {
-        infoBar.textContent =
-          "Date & heure auto : " + currentStamp +
-          " · " + (isFromInscription ? "Fiche d'inscription : " : "Defaut : ") + expectedAmount + " EUR";
-      }
-
-      const numInputs = Array.from(modal.querySelectorAll("input"));
-      const sommeInput = numInputs.find((inp) => {
-        const v = String(inp.value || "").trim();
-        return v !== "2026" && !/^20[0-9]{2}$/.test(v);
-      });
-      if (sommeInput && sommeInput.dataset.manualEdit !== "1") {
-        const vNum = parseAmount(sommeInput.value);
-        if (!sommeInput.dataset.init25 || vNum === 2000 || vNum === 20 || vNum === 200) {
-          setReactValue(sommeInput, expectedAmount);
-          sommeInput.dataset.init25 = "1";
-        }
-      }
-    }
-
-    const allTextEls = Array.from(document.querySelectorAll("div, p, span, strong, li, label"));
-    for (let i = 0; i < allTextEls.length; i++) {
-      const el = allTextEls[i];
-      if (el.children.length === 0 && el.textContent) {
-        let txt = el.textContent;
-        const original = txt;
-        if (/Bonjour\s+undefined/i.test(txt)) {
-          txt = txt.replace(/Bonjour\s+undefined/gi, "Bonjour " + currentMemberName);
-        }
-        if (/cotisation de 20 EUR/i.test(txt)) {
-          const amt = resolveAmountForMember(currentMemberName);
-          txt = txt.replace(/cotisation de 20 EUR/gi, "cotisation de " + amt + " EUR");
-        }
-        if (txt !== original) {
-          el.textContent = txt;
-        }
-      }
-    }
-  }
-
-  document.addEventListener("click", (ev) => {
-    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
-    if (!btn) return;
-    const label = (btn.textContent || "").trim().toLowerCase();
-
-    if (label.indexOf("encaisser") !== -1 || label.indexOf("declencher") !== -1 || label.indexOf("déclencher") !== -1) {
-      currentStamp = formatStamp(new Date());
-      const row = btn.closest("div, li, tr, section");
-      if (row) {
-        const sel = row.querySelector("select");
-        if (sel && sel.options && sel.selectedIndex >= 0) {
-          const optTxt = (sel.options[sel.selectedIndex].text || "").trim();
-          if (optTxt) currentMemberName = optTxt;
-        } else {
-          const rowTxt = row.textContent || "";
-          const found12 = MEMBERS_12.find((m) => {
-            const parts = m.split(" ");
-            const last = parts[parts.length - 1] || m;
-            return rowTxt.indexOf(m) !== -1 || new RegExp("\\b" + last + "\\b", "i").test(rowTxt);
-          });
-          if (found12) {
-            currentMemberName = found12;
-          } else {
-            const firstLine = rowTxt.replace(/Contacter|Encaisser/gi, "").trim().split(/[\r\n]+/)[0] || "";
-            const cleaned = firstLine.trim();
-            if (cleaned && cleaned.length < 50) currentMemberName = cleaned;
-          }
-        }
-      }
-
-      if (label.indexOf("valider l'encaissement") !== -1) {
-        const modal = findEncaisserModal();
-        const inputs = modal ? Array.from(modal.querySelectorAll("input")) : [];
-        const sommeInp = inputs.find((inp) => !/^20[0-9]{2}$/.test(String(inp.value || "").trim()));
-        const paidAmount = sommeInp ? parseAmount(sommeInp.value) : resolveAmountForMember(currentMemberName);
-        try {
-          const logs = JSON.parse(localStorage.getItem("muziki_journal_encaissements") || "[]");
-          logs.unshift({
-            membre: currentMemberName,
-            montant: paidAmount || DEFAULT_AMOUNT,
-            dateHeure: currentStamp,
-            iso: new Date().toISOString()
-          });
-          localStorage.setItem("muziki_journal_encaissements", JSON.stringify(logs.slice(0, 200)));
-        } catch (e) {}
-      }
-
-      setTimeout(syncModalAndNotif, 60);
-    }
-  }, true);
-
-  document.addEventListener("change", (ev) => {
-    const sel = ev.target;
-    if (sel && sel.tagName === "SELECT" && sel.options && sel.selectedIndex >= 0) {
-      const txt = (sel.options[sel.selectedIndex].text || "").trim();
-      if (MEMBERS_12.indexOf(txt) !== -1) {
-        currentMemberName = txt;
-      }
-    }
-  }, true);
-
-  document.addEventListener("input", (ev) => {
-    const el = ev.target;
-    if (!el || el.tagName !== "INPUT") return;
-    const modal = findEncaisserModal();
-    if (modal && modal.contains(el)) {
-      el.dataset.manualEdit = "1";
-    } else {
-      const lbl = el.labels && el.labels[0] ? el.labels[0].textContent : "";
-      const meta = (lbl || el.placeholder || el.name || el.id || "").toLowerCase();
-      if (/inscription|cotisation|adhesion|mensuel/.test(meta)) {
-        const n = parseAmount(el.value);
-        if (n) setInscriptionAmount(currentMemberName, n);
-      }
-    }
-  }, true);
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", syncModalAndNotif);
-  } else {
-    syncModalAndNotif();
-  }
-  setInterval(syncModalAndNotif, 500);
-})();
-/* END_MUZIKI_ENCAISSER_MODAL_FIX */
 
 /* MUZIKI_HIDE_ARCHIVED_CARDS */
 (function () {
@@ -7001,3 +6712,213 @@ export default function App() {
   }, true);
 })();
 /* END_MUZIKI_PRESERVE_MEMBER_EDIT */
+
+/* MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE__) return;
+  window.__MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE__ = true;
+
+  const STORE_HORODATES = "muziki_encaissements_horodates";
+  const STORE_JOURNAL = "muziki_journal_encaissements";
+  let lastModalSignature = "";
+  let currentStampObj = buildDateTimeParts(new Date());
+
+  function pad2(n) {
+    return n < 10 ? "0" + String(n) : String(n);
+  }
+
+  function buildDateTimeParts(d) {
+    const dt = d || new Date();
+    const joursSemaine = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+    const moisNoms = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
+    const jourSemaine = joursSemaine[dt.getDay()] || "";
+    const jourNum = pad2(dt.getDate());
+    const moisNom = moisNoms[dt.getMonth()] || "";
+    const moisNum = pad2(dt.getMonth() + 1);
+    const annee = dt.getFullYear();
+    const heures = pad2(dt.getHours());
+    const minutes = pad2(dt.getMinutes());
+    const secondes = pad2(dt.getSeconds());
+    const heureFmt = heures + "h" + minutes + ":" + secondes;
+    const resume = jourSemaine + " " + jourNum + " " + moisNom + " " + annee + " a " + heureFmt;
+    return {
+      jourSemaine: jourSemaine,
+      jour: jourNum,
+      mois: moisNom,
+      moisNum: moisNum,
+      annee: annee,
+      heure: heureFmt,
+      resume: resume,
+      iso: dt.toISOString()
+    };
+  }
+
+  function setInputValueReactSafe(input, val) {
+    if (!input) return;
+    const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+    const desc = proto ? Object.getOwnPropertyDescriptor(proto, "value") : null;
+    if (desc && typeof desc.set === "function") {
+      desc.set.call(input, String(val));
+    } else {
+      input.value = String(val);
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function findEncaisserContainer() {
+    const all = Array.from(document.querySelectorAll("div, section, form"));
+    for (let i = 0; i < all.length; i++) {
+      const el = all[i];
+      const t = el.textContent || "";
+      if (t.indexOf("Encaisser -") !== -1 && t.indexOf("Somme encaissee") !== -1) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function findSommeEncaisseeInput(modal) {
+    if (!modal) return null;
+    const labels = Array.from(modal.querySelectorAll("label, div, p, span"));
+    const targetLbl = labels.find((l) => {
+      const txt = (l.textContent || "").trim().toLowerCase();
+      return txt === "somme encaissee" || txt === "somme encaisse" || txt.indexOf("somme encaiss") === 0;
+    });
+    if (targetLbl) {
+      const direct = targetLbl.querySelector("input");
+      if (direct) return direct;
+      let sib = targetLbl.nextElementSibling;
+      while (sib) {
+        if (sib.tagName === "INPUT") return sib;
+        const nested = sib.querySelector ? sib.querySelector("input") : null;
+        if (nested) return nested;
+        sib = sib.nextElementSibling;
+      }
+      if (targetLbl.parentElement) {
+        const parentInp = targetLbl.parentElement.querySelector("input");
+        if (parentInp) return parentInp;
+      }
+    }
+    const inputs = Array.from(modal.querySelectorAll("input"));
+    return inputs.find((inp) => !/^20[0-9]{2}$/.test(String(inp.value || "").trim())) || null;
+  }
+
+  function persistAutoDateTime(stamp, montant) {
+    try {
+      const hRaw = localStorage.getItem(STORE_HORODATES);
+      const hList = hRaw ? JSON.parse(hRaw) : [];
+      const safeH = Array.isArray(hList) ? hList : [];
+      safeH.unshift({
+        jour: stamp.jour,
+        jourSemaine: stamp.jourSemaine,
+        mois: stamp.mois,
+        moisNum: stamp.moisNum,
+        annee: stamp.annee,
+        heure: stamp.heure,
+        horodatage: stamp.resume,
+        montant: montant != null ? montant : 0,
+        iso: stamp.iso
+      });
+      localStorage.setItem(STORE_HORODATES, JSON.stringify(safeH.slice(0, 200)));
+    } catch (e) {}
+
+    try {
+      const jRaw = localStorage.getItem(STORE_JOURNAL);
+      const jList = jRaw ? JSON.parse(jRaw) : [];
+      const safeJ = Array.isArray(jList) ? jList : [];
+      safeJ.unshift({
+        jour: stamp.jour,
+        mois: stamp.mois,
+        heure: stamp.heure,
+        dateHeure: stamp.resume,
+        montant: montant != null ? montant : 0,
+        iso: stamp.iso
+      });
+      localStorage.setItem(STORE_JOURNAL, JSON.stringify(safeJ.slice(0, 200)));
+    } catch (e) {}
+  }
+
+  function syncEncaisserZeroAndAutoStamp() {
+    if (!document.body) return;
+    const modal = findEncaisserContainer();
+    if (!modal) {
+      lastModalSignature = "";
+      return;
+    }
+
+    const sig = (modal.textContent || "").slice(0, 120);
+    if (sig !== lastModalSignature) {
+      lastModalSignature = sig;
+      currentStampObj = buildDateTimeParts(new Date());
+      const inpInit = findSommeEncaisseeInput(modal);
+      if (inpInit) {
+        delete inpInit.dataset.userTouched;
+        setInputValueReactSafe(inpInit, "0");
+      }
+    }
+
+    const sommeInp = findSommeEncaisseeInput(modal);
+    if (sommeInp && sommeInp.dataset.userTouched !== "1") {
+      const curVal = String(sommeInp.value || "").trim();
+      if (curVal !== "0") {
+        setInputValueReactSafe(sommeInp, "0");
+      }
+    }
+
+    const titleEl = Array.from(modal.querySelectorAll("h1, h2, h3, h4, div, p, span, strong")).find((el) => {
+      const txt = (el.textContent || "").trim();
+      return /^Encaisser\s*-/i.test(txt) && el.children.length <= 2;
+    });
+
+    let badge = modal.querySelector("#muziki-auto-j-m-h");
+    if (!badge && titleEl) {
+      badge = document.createElement("div");
+      badge.id = "muziki-auto-j-m-h";
+      badge.style.cssText = "margin:8px 0 12px;padding:9px 12px;border-radius:12px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:12px;font-weight:700;line-height:1.45;";
+      titleEl.insertAdjacentElement("afterend", badge);
+    }
+    if (badge) {
+      badge.textContent =
+        "Auto -> Jour : " + currentStampObj.jour + " " + currentStampObj.jourSemaine +
+        " | Mois : " + currentStampObj.mois + " (" + currentStampObj.moisNum + ")" +
+        " | Heure : " + currentStampObj.heure;
+    }
+  }
+
+  document.addEventListener("input", (ev) => {
+    const el = ev.target;
+    if (!el || el.tagName !== "INPUT") return;
+    const modal = findEncaisserContainer();
+    if (modal && modal.contains(el)) {
+      const sommeInp = findSommeEncaisseeInput(modal);
+      if (sommeInp && el === sommeInp) {
+        el.dataset.userTouched = "1";
+      }
+    }
+  }, true);
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const lbl = (btn.textContent || "").trim().toLowerCase();
+
+    if (lbl.indexOf("encaisser") !== -1 || lbl.indexOf("declencher") !== -1 || lbl.indexOf("déclencher") !== -1) {
+      currentStampObj = buildDateTimeParts(new Date());
+      const modal = findEncaisserContainer();
+      const sommeInp = modal ? findSommeEncaisseeInput(modal) : null;
+      const rawAmt = sommeInp ? Number(String(sommeInp.value || "0").replace(/[^0-9.,]/g, "").replace(",", ".")) : 0;
+      const safeAmt = Number.isFinite(rawAmt) ? rawAmt : 0;
+      persistAutoDateTime(currentStampObj, safeAmt);
+      setTimeout(syncEncaisserZeroAndAutoStamp, 40);
+    }
+  }, true);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncEncaisserZeroAndAutoStamp);
+  } else {
+    syncEncaisserZeroAndAutoStamp();
+  }
+  setInterval(syncEncaisserZeroAndAutoStamp, 300);
+})();
+/* END_MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE */
