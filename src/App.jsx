@@ -328,6 +328,54 @@ function masquerDeviseRole() {
 }
 
 export default function App() {
+  /* MUZIKI_PAYS_MENU_COLOR */
+  useEffect(() => {
+    const applyCountryColors = () => {
+      try {
+        const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+        const p = String(cfg?.pays || window.MUZIKI_PAYS_ACTIF || "France").trim().toLowerCase();
+        let bg = "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)";
+        let fg = "#0f172a";
+        if (p.includes("congo") && !p.includes("rd") && !p.includes("democratique")) {
+          bg = "linear-gradient(135deg, #16a34a 0% 38%, #facc15 38% 62%, #dc2626 62% 100%)";
+          fg = "#ffffff";
+        } else if (p.includes("rdc") || p.includes("rd congo") || p.includes("democratique")) {
+          bg = "linear-gradient(135deg, #0284c7 0% 55%, #facc15 55% 78%, #dc2626 78% 100%)";
+          fg = "#ffffff";
+        } else if (p.includes("belgique") || p.includes("belgium")) {
+          bg = "linear-gradient(90deg, #0f172a 0% 33.3%, #facc15 33.3% 66.6%, #dc2626 66.6% 100%)";
+          fg = "#ffffff";
+        } else if (p.includes("suisse") || p.includes("switzerland")) {
+          bg = "#dc2626";
+          fg = "#ffffff";
+        } else if (p.includes("canada")) {
+          bg = "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)";
+          fg = "#0f172a";
+        }
+        document.querySelectorAll("button, a, [role=button]").forEach((el) => {
+          const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          if (txt === "president" || txt === "président" || txt === "tresorier" || txt === "trésorier" || txt === "tresorerie" || txt === "trésorerie" || txt === "secretaire" || txt === "secrétaire") {
+            el.style.background = bg;
+            el.style.color = fg;
+            el.style.fontWeight = "800";
+          }
+        });
+      } catch {}
+    };
+    applyCountryColors();
+    const obs = new MutationObserver(applyCountryColors);
+    obs.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("storage", applyCountryColors);
+    window.addEventListener("muziki:pays-change", applyCountryColors);
+    const id = setInterval(applyCountryColors, 800);
+    return () => {
+      obs.disconnect();
+      clearInterval(id);
+      window.removeEventListener("storage", applyCountryColors);
+      window.removeEventListener("muziki:pays-change", applyCountryColors);
+    };
+  }, []);
+
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
 
@@ -1696,7 +1744,6 @@ export default function App() {
             >
               Accueil
             </button>
-          <div style={{ padding: '12px 14px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}><div><div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a' }}>Devise de l'application</div>{!masquerDeviseRole() && (<div style={{ fontSize: '11px', color: '#475569' }}>Choisie au demarrage pour toute la tresorerie et les membres</div>)}</div><select value={deviseDefaut || 'EUR'} onChange={(e) => changerDeviseAccueil(e.target.value)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #94a3b8', backgroundColor: '#ffffff', color: '#0f172a', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}><option value='EUR'>EUR ()</option><option value='CDF'>CDF (FC)</option><option value='USD'>USD ($)</option><option value='XAF'>XAF (FCFA)</option></select></div>
           </div>
 
           <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
@@ -1760,7 +1807,7 @@ export default function App() {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#38bdf8' }}>
-                  MUZIKI PULSE • RADAR FUTURISTE
+                  TRESORIE PREDICTIVE
                 </span>
                 <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
                   SANTE {scoreSanteFinanciere}/100

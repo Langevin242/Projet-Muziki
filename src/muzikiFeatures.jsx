@@ -93,7 +93,7 @@ export function DashboardInstallationsEditeur({ installations = [], onFermer = n
         <div style={{ display: "grid", gap: "8px" }}>
           {installations.map((inst) => (
             <div key={inst.id} style={{ padding: "10px 12px", borderRadius: "8px", border: "1px solid #e2e8f0", backgroundColor: "#f8fafc", fontSize: "12px" }}>
-              <strong>{inst.nomAssociation || "Association"}</strong> — {inst.pays || "Pays non precise"} ({inst.devise || "EUR"}) • Cotisation attendue : {inst.montantMensuel || 0}/mois • Mail : {inst.email || "-"} • Paiement : {inst.carteValidee ? "Carte enregistree" : "En attente"}
+              <strong>{inst.nomAssociation || "Association"}</strong> — {inst.pays || "Pays non precise"} ({inst.devise || "EUR"}) • Cotisation attendue : {inst.montantMensuel || 0}/mois • Paiement : {inst.carteValidee ? "Carte enregistree" : "En attente"}
             </div>
           ))}
         </div>
@@ -102,47 +102,6 @@ export function DashboardInstallationsEditeur({ installations = [], onFermer = n
   );
 }
 
-export function BarreSupportEtMarqueMuziki({ pays, onOuvrirDashboard }) {
-  const drapeauBg = getCouleursDrapeauPays(pays);
-  const estClair = String(pays || "").toLowerCase().includes("france") || String(pays || "").toLowerCase() === "fr";
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", padding: "10px 14px", borderTop: "1px solid #e2e8f0", marginTop: "16px", flexWrap: "wrap" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <a
-          href="mailto:langevincom@gmail.com?subject=Support%20Muziki"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "6px",
-            padding: "5px 10px",
-            borderRadius: "999px",
-            background: drapeauBg,
-            color: estClair ? "#0f172a" : "#ffffff",
-            border: "1px solid rgba(15, 23, 42, 0.25)",
-            fontSize: "11px",
-            fontWeight: "800",
-            textDecoration: "none",
-            textShadow: estClair ? "0 0 4px #ffffff" : "0 1px 2px rgba(0,0,0,0.45)"
-          }}
-        >
-          Support ({pays || "Global"})
-        </a>
-        <span style={{ fontSize: "12px", fontWeight: "800", color: "#334155", letterSpacing: "0.02em" }}>
-          Muziki
-        </span>
-      </div>
-      {typeof onOuvrirDashboard === "function" && (
-        <button
-          type="button"
-          onClick={onOuvrirDashboard}
-          style={{ padding: "5px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}
-        >
-          Dashboard installations
-        </button>
-      )}
-    </div>
-  );
-}
 
 export function CoucheInstallationMuziki() {
   const [configInstallation, setConfigInstallation] = useState(() => {
@@ -334,10 +293,6 @@ export function CoucheInstallationMuziki() {
       )}
 
       <DashboardInstallationsEditeur installations={listeInstallations} />
-      <BarreSupportEtMarqueMuziki
-        pays={configInstallation?.pays || formInstall.pays || "France"}
-        onOuvrirDashboard={() => setAfficherDashboardInstallations(true)}
-      />
-    </>
+      </>
   );
 }
