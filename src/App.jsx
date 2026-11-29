@@ -1,3 +1,71 @@
+/* MUZIKI_API_SAFEGUARD */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_SAFEGUARD_ACTIVE__) return;
+  window.__MUZIKI_SAFEGUARD_ACTIVE__ = true;
+
+  let lastClickedMemberName = "";
+  let lastClickedMemberId = "";
+
+  document.addEventListener("click", (ev) => {
+    try {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+      if (!btn) return;
+      const label = (btn.textContent || "").trim().toLowerCase();
+      if (label === "encaisser" || label === "declencher auto" || label === "déclencher auto") {
+        const row = btn.closest("div, li, tr");
+        if (row) {
+          const sel = row.querySelector("select");
+          if (sel && sel.options && sel.selectedIndex >= 0) {
+            lastClickedMemberId = sel.value || "";
+            lastClickedMemberName = (sel.options[sel.selectedIndex].text || "").trim();
+          } else {
+            const rawText = (row.textContent || "").replace(/Contacter|Encaisser/gi, "").trim();
+            if (rawText) lastClickedMemberName = rawText.split("\n")[0].trim();
+          }
+        }
+      }
+    } catch {}
+  }, true);
+
+  const origFetch = window.fetch;
+  if (typeof origFetch === "function") {
+    window.fetch = async function (input, init) {
+      let url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (url.includes("/api/payer/undefined") || /\/api\/payer\/?(\?|$)/.test(url)) {
+        let resolvedId = lastClickedMemberId;
+        if (!resolvedId && lastClickedMemberName) {
+          try {
+            const cached = JSON.parse(localStorage.getItem("muziki_membres") || "[]");
+            const found = Array.isArray(cached) ? cached.find((m) => {
+              const full = [m?.prenom, m?.nom].filter(Boolean).join(" ") || m?.name || m?.nom || "";
+              return full.toLowerCase().includes(lastClickedMemberName.toLowerCase());
+            }) : null;
+            if (found) resolvedId = found.id ?? found._id ?? found.membreId ?? "";
+          } catch {}
+        }
+        if (resolvedId) {
+          url = url.replace("/api/payer/undefined", "/api/payer/" + encodeURIComponent(resolvedId))
+                   .replace(/\/api\/payer\/?(\?|$)/, "/api/payer/" + encodeURIComponent(resolvedId) + "$1");
+          if (typeof input === "string") input = url;
+        }
+      }
+      return origFetch.call(this, input, init);
+    };
+  }
+
+  setInterval(() => {
+    try {
+      document.querySelectorAll("div, p, span").forEach((el) => {
+        if (el.children.length === 0 && el.textContent && el.textContent.includes("Bonjour undefined")) {
+          const replacement = lastClickedMemberName || "Membre";
+          el.textContent = el.textContent.replace("Bonjour undefined", "Bonjour " + replacement);
+        }
+      });
+    } catch {}
+  }, 500);
+})();
+/* END_MUZIKI_API_SAFEGUARD */
+
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
 
 const membreSelectionne = null;
