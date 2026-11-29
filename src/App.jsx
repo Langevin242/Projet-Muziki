@@ -1,4 +1,4 @@
-﻿import { CurrencyProvider } from "./context/CurrencyContext";
+﻿// [removed CurrencyContext import]
 import CheckoutCurrencyBox from "./components/CheckoutCurrencyBox";
 import { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -206,6 +206,15 @@ function genererBadgeNumerique(membre) {
   }
   return `MZK-${String(membre.id || 0).padStart(3, '0')}-${String(hash).padStart(6, '0')}`;
 }
+
+
+
+const useCurrency = () => ({
+  currency: "EUR",
+  setCurrency: () => {},
+  formatAmount: (v) => String(v ?? 0),
+});
+const CurrencyProvider = ({ children }) => children;
 
 export default function App() {
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
