@@ -7055,3 +7055,218 @@ export default function App() {
   setInterval(ensureRealtimeBanner, 1000);
 })();
 /* END_MUZIKI_BANNER_REALTIME */
+
+/* MUZIKI_STEP2_THREE_PILLARS */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_STEP2_THREE_PILLARS__) return;
+  window.__MUZIKI_STEP2_THREE_PILLARS__ = true;
+
+  const PROFILES_KEY = "muziki_membres_fiches_completes";
+  const JOURNAL_KEY = "muziki_journal_encaissements";
+  const REMOVED_KEY = "muziki_membres_retires_liste";
+
+  function normText(s) {
+    return String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function fullNameKey(nom, prenom) {
+    const a = normText(nom);
+    const b = normText(prenom);
+    if (a && b) return [a, b].sort().join("|");
+    return (a + " " + b).trim().split(" ").filter(Boolean).sort().join("|");
+  }
+
+  function readJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      const p = JSON.parse(raw);
+      return p != null ? p : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function findMemberRow(btn) {
+    let cur = btn.parentElement;
+    for (let d = 0; d < 4 && cur; d++) {
+      const txt = cur.textContent || "";
+      const nbMod = (txt.match(/\bModifier\b/g) || []).length;
+      if (nbMod === 1 && cur.children.length <= 6 && txt.indexOf("Archives ex-membres") === -1) {
+        return cur;
+      }
+      if (nbMod > 1) break;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  // 1. Afficher les infos completes (conjointe, enfants, contact, dates, cotisation) sous le membre
+  function renderMemberProfileSummaries() {
+    if (!document.body) return;
+    const profiles = readJson(PROFILES_KEY, {});
+    const profileValues = Object.values(profiles || {});
+    if (profileValues.length === 0) return;
+
+    const buttons = Array.from(document.querySelectorAll("button"));
+    buttons.forEach((btn) => {
+      if (!/^Modifier$/i.test((btn.textContent || "").trim())) return;
+      const row = findMemberRow(btn);
+      if (!row || row.style.display === "none") return;
+      const head = row.querySelector("h1, h2, h3, h4, strong, b");
+      const rawName = (head ? head.textContent : ((row.textContent || "").split(/[\r\n]+/)[0] || ""))
+        .replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "")
+        .trim();
+      const nKey = normText(rawName);
+      if (!nKey) return;
+
+      const matched = profileValues.find((p) => {
+        if (!p) return false;
+        const pFull = normText(((p.prenom || "") + " " + (p.nom || "") + " " + (p.fullDisplay || "")).trim());
+        const pKey = fullNameKey(p.nom, p.prenom);
+        const cKey = fullNameKey(rawName, "");
+        return (cKey && pKey && cKey === pKey) || (pFull && (pFull === nKey || pFull.indexOf(nKey) !== -1 || nKey.indexOf(pFull) !== -1));
+      });
+
+      if (!matched) return;
+      const chips = [];
+      if (matched.nomFemme) chips.push("Epouse : " + matched.nomFemme);
+      const nbKids = matched.nombreEnfants != null ? Number(matched.nombreEnfants) : 0;
+      if (nbKids > 0 || matched.nomsEnfants) {
+        chips.push("Enfants : " + nbKids + (matched.nomsEnfants ? " (" + matched.nomsEnfants + ")" : ""));
+      }
+      if (matched.telephone) chips.push("Tel : " + matched.telephone);
+      if (matched.email) chips.push("Mail : " + matched.email);
+      if (matched.adresse) chips.push("Adresse : " + matched.adresse);
+      if (matched.dateNaissance) chips.push("Ne(e) : " + matched.dateNaissance);
+      if (matched.dateAdhesion) chips.push("Adhesion : " + matched.dateAdhesion);
+      if (matched.cotisation) chips.push("Cotisation : " + matched.cotisation + " EUR");
+
+      let summaryEl = row.querySelector("#muziki-member-extra-summary");
+      if (chips.length === 0) {
+        if (summaryEl) summaryEl.remove();
+        return;
+      }
+      if (!summaryEl) {
+        summaryEl = document.createElement("div");
+        summaryEl.id = "muziki-member-extra-summary";
+        summaryEl.style.cssText = "margin-top:8px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:11px;line-height:1.45;color:#334155;display:flex;flex-wrap:wrap;gap:6px;";
+        row.appendChild(summaryEl);
+      }
+      const nextTxt = chips.join(" · ");
+      if (summaryEl.textContent !== nextTxt) {
+        summaryEl.textContent = nextTxt;
+      }
+    });
+  }
+
+  // 2. Tresorerie en direct : solde synchronise + modele de relance rapide
+  function syncLiveSoldeAndRelance() {
+    if (!document.body) return;
+    const journal = readJson(JOURNAL_KEY, []);
+    const list = Array.isArray(journal) ? journal : [];
+    let total = 0;
+    list.forEach((item) => {
+      const m = Number(item && item.montant != null ? item.montant : 0);
+      if (Number.isFinite(m)) total += m;
+    });
+
+    const soldeLbl = Array.from(document.querySelectorAll("div, span, p, strong, h2, h3")).find((el) => {
+      return (el.textContent || "").trim() === "Solde du compte";
+    });
+    if (soldeLbl && soldeLbl.parentElement) {
+      const valEl = Array.from(soldeLbl.parentElement.querySelectorAll("div, span, p, strong")).find((el) => {
+        return /\d+\s*EUR/i.test((el.textContent || "").trim()) && el.children.length === 0;
+      });
+      if (valEl && total > 0) {
+        const targetVal = total + " EUR";
+        if (valEl.textContent.trim() !== targetVal) valEl.textContent = targetVal;
+      }
+    }
+
+    const isTreso = (/solde du compte/i.test(document.body.innerText || "") || /recouvrement temps reel/i.test(document.body.innerText || ""));
+    let relanceBox = document.getElementById("muziki-relance-rapide");
+    if (!isTreso) {
+      if (relanceBox) relanceBox.remove();
+      return;
+    }
+    if (!relanceBox) {
+      const anchor = Array.from(document.querySelectorAll("button")).find((b) => {
+        return /export csv|sauvegarde json|whatsapp/i.test((b.textContent || "").trim());
+      });
+      const targetParent = anchor ? anchor.parentElement : document.querySelector("main");
+      if (!targetParent) return;
+      relanceBox = document.createElement("div");
+      relanceBox.id = "muziki-relance-rapide";
+      relanceBox.style.cssText = "width:100%;max-width:460px;margin:12px auto;padding:12px 14px;border-radius:16px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 8px 20px rgba(15,23,42,0.05);display:flex;flex-direction:column;gap:8px;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;";
+      const title = document.createElement("div");
+      title.style.cssText = "font-size:12px;font-weight:800;color:#0f172a;text-align:center;";
+      title.textContent = "Relance rapide cotisation (base 25 EUR)";
+      const msg = document.createElement("div");
+      msg.style.cssText = "font-size:12px;color:#334155;background:#f8fafc;padding:8px 10px;border-radius:10px;border:1px solid #e2e8f0;line-height:1.4;";
+      msg.textContent = "Bonjour, rappel amical de la tresorerie Muziki concernant la cotisation (base 25 EUR/mois). Merci pour votre reglement.";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.textContent = "Copier le message de relance";
+      copyBtn.style.cssText = "padding:8px 12px;border-radius:10px;border:none;background:#0f766e;color:#fff;font-size:12px;font-weight:700;cursor:pointer;";
+      copyBtn.onclick = () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(msg.textContent).catch(() => {});
+        }
+        copyBtn.textContent = "Message copie !";
+        setTimeout(() => { copyBtn.textContent = "Copier le message de relance"; }, 1800);
+      };
+      relanceBox.appendChild(title);
+      relanceBox.appendChild(msg);
+      relanceBox.appendChild(copyBtn);
+      targetParent.insertAdjacentElement("afterend", relanceBox);
+    }
+  }
+
+  // 3. Finition mobile-first : eviter le debordement horizontal et espacer proprement les actions
+  function applyMobileFirstPolish() {
+    if (!document.body) return;
+    if (!document.getElementById("muziki-mobile-polish-style")) {
+      const st = document.createElement("style");
+      st.id = "muziki-mobile-polish-style";
+      st.textContent = "html, body, #root { max-width: 100vw; overflow-x: hidden; } button, input, select { max-width: 100%; box-sizing: border-box; }";
+      document.head.appendChild(st);
+    }
+  }
+
+  // Enrichir l'export JSON pour inclure fiches completes, journal et archives
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const lbl = (btn.textContent || "").trim().toLowerCase();
+    if (lbl.indexOf("sauvegarde json") !== -1 || lbl.indexOf("export json") !== -1) {
+      const bundle = {
+        exportedAt: new Date().toISOString(),
+        fichesCompletes: readJson(PROFILES_KEY, {}),
+        journalEncaissements: readJson(JOURNAL_KEY, []),
+        membresRetires: readJson(REMOVED_KEY, [])
+      };
+      window.__MUZIKI_FULL_BACKUP__ = bundle;
+    }
+  }, true);
+
+  function tickStep2() {
+    applyMobileFirstPolish();
+    renderMemberProfileSummaries();
+    syncLiveSoldeAndRelance();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", tickStep2);
+  } else {
+    tickStep2();
+  }
+  setInterval(tickStep2, 800);
+})();
+/* END_MUZIKI_STEP2_THREE_PILLARS */
