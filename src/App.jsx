@@ -4654,6 +4654,8 @@ export default function App() {
 
 
 
+
+
 /* MUZIKI_DIRECT_UI_CONTROLLER */
 if (typeof window !== "undefined") {
   const getColors = (raw) => {
@@ -4674,6 +4676,34 @@ if (typeof window !== "undefined") {
       return { bg: "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)", fg: "#0f172a" };
     }
     return { bg: "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#0f172a" };
+  };
+
+  const dedupeInstallations = () => {
+    try {
+      for (const k of Object.keys(localStorage)) {
+        if (/install/i.test(k)) {
+          const raw = localStorage.getItem(k);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 1) {
+            const seen = new Set();
+            const unique = parsed.filter((item) => {
+              const sig = JSON.stringify({
+                n: item?.nomAssociation || item?.association || item?.nom || "",
+                p: item?.pays || "",
+                m: item?.montant || item?.cotisation || ""
+              });
+              if (seen.has(sig)) return false;
+              seen.add(sig);
+              return true;
+            });
+            if (unique.length !== parsed.length) {
+              localStorage.setItem(k, JSON.stringify(unique));
+            }
+          }
+        }
+      }
+    } catch {}
   };
 
   const applyAllUI = () => {
@@ -4722,11 +4752,12 @@ if (typeof window !== "undefined") {
       });
 
       const allowPred = window.__MUZIKI_ACTIVE_ROLE__ === "president" || window.__MUZIKI_ACTIVE_ROLE__ === "tresorerie";
-      const containers = Array.from(document.querySelectorAll("div, section, article"));
-      for (const c of containers) {
-        const t = c.textContent || "";
-        if ((t.includes("TRESORIE PREDICTIVE") || t.includes("Projection 30j")) && t.includes("Radar & Simulateur") && t.length < 900) {
-          c.style.setProperty("display", allowPred ? "" : "none", "important");
+      const allEls = Array.from(document.querySelectorAll("div, section, article"));
+      for (const el of allEls) {
+        const t = el.textContent || "";
+        const isSmallCard = t.length > 0 && t.length < 450 && !t.includes("Suivi global des installations");
+        if (isSmallCard && (t.includes("TRESORIE PREDICTIVE") || t.includes("Projection 30j")) && t.includes("Radar & Simulateur")) {
+          el.style.setProperty("display", allowPred ? "" : "none", "important");
         }
       }
     } catch {}
@@ -4734,6 +4765,7 @@ if (typeof window !== "undefined") {
 
   if (!window.__MUZIKI_DIRECT_UI_INSTALLED__) {
     window.__MUZIKI_DIRECT_UI_INSTALLED__ = true;
+    dedupeInstallations();
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", applyAllUI);
     } else {
@@ -4747,6 +4779,6 @@ if (typeof window !== "undefined") {
     else document.addEventListener("DOMContentLoaded", startObs);
     window.addEventListener("storage", applyAllUI);
     window.addEventListener("muziki:pays-change", applyAllUI);
-    setInterval(applyAllUI, 300);
+    setInterval(applyAllUI, 400);
   }
 }
