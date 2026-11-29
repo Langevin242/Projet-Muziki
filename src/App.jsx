@@ -5818,3 +5818,350 @@ export default function App() {
   setInterval(syncBottomLeftButton, 600);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
+
+
+/* MUZIKI_MOTIFS_ENCAISSER_TCD_BI */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_MOTIFS_TCD_BI__) return;
+  window.__MUZIKI_MOTIFS_TCD_BI__ = true;
+
+  const MONTHLY_EXPECTED_EUR = 25;
+
+  const MOTIFS_LIST = [
+    "Voiture en panne",
+    "Perte d'emploi",
+    "Parent malade",
+    "Frais de scolarite",
+    "Urgence medicale",
+    "Logement / Loyer",
+    "Materiel / Equipement",
+    "Evenement associatif",
+    "Autre motif (saisie libre)"
+  ];
+
+  const MEMBERS_12 = [
+    "Alfred Mbandza",
+    "Brice Mbandza",
+    "Brice Matingou",
+    "Arnaud Nzoungou",
+    "Dalin Basimba",
+    "Hilaire Mbemba",
+    "Jacque Mousikanda",
+    "Gheotry Malonga",
+    "Tchitche Ngoma",
+    "Kembela Bihemi",
+    "Rock Vounzi",
+    "Karl Koubemba"
+  ];
+
+  function getNowStamp() {
+    const now = new Date();
+    const dateStr = now.toLocaleDateString("fr-FR", {
+      weekday: "long",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    });
+    const timeStr = now.toLocaleTimeString("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+    const isoStamp = now.toISOString();
+    return { dateStr, timeStr, isoStamp, fullLabel: dateStr + " a " + timeStr };
+  }
+
+  function setNativeInputValue(input, val) {
+    if (!input) return;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    if (setter) {
+      setter.call(input, val);
+    } else {
+      input.value = val;
+    }
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function upgradeMotifInputsToSelects() {
+    if (!document.body) return;
+    const inputs = Array.from(document.querySelectorAll("input[placeholder='Motif'], input[placeholder*='Motif' i]"));
+    inputs.forEach((inp) => {
+      if (inp.dataset.motifUpgraded === "1") return;
+      inp.dataset.motifUpgraded = "1";
+
+      const wrap = document.createElement("div");
+      wrap.className = "muziki-motif-dropdown-wrap";
+      wrap.style.cssText = "display:flex;flex-direction:column;gap:6px;margin:6px 0;";
+
+      const sel = document.createElement("select");
+      sel.style.cssText = "width:100%;padding:10px 12px;border-radius:10px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:14px;";
+
+      const ph = document.createElement("option");
+      ph.value = "";
+      ph.textContent = "Choisir un motif...";
+      sel.appendChild(ph);
+
+      MOTIFS_LIST.forEach((m) => {
+        const op = document.createElement("option");
+        op.value = m;
+        op.textContent = m;
+        sel.appendChild(op);
+      });
+
+      const customInp = inp.cloneNode(true);
+      customInp.style.display = "none";
+      customInp.placeholder = "Preciser le motif...";
+
+      inp.style.display = "none";
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(sel);
+      wrap.appendChild(customInp);
+
+      sel.addEventListener("change", () => {
+        if (sel.value === "Autre motif (saisie libre)") {
+          customInp.style.display = "block";
+          customInp.focus();
+          setNativeInputValue(inp, customInp.value || "");
+        } else {
+          customInp.style.display = "none";
+          setNativeInputValue(inp, sel.value);
+        }
+      });
+
+      customInp.addEventListener("input", () => {
+        setNativeInputValue(inp, customInp.value);
+      });
+    });
+  }
+
+  function injectAutoDateTimeInEncaisserModal() {
+    if (!document.body) return;
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, p, span, strong"));
+    const modalTitle = headings.find((el) => {
+      const t = (el.textContent || "").trim();
+      return /^Encaissers*-/i.test(t) && el.children.length <= 2;
+    });
+
+    if (!modalTitle) return;
+    const container = modalTitle.closest("div[style*='position: fixed'], div[class*='modal'], form") || modalTitle.parentElement;
+    if (!container) return;
+
+    const stamp = getNowStamp();
+    let dtBox = container.querySelector("#muziki-encaisser-auto-dt");
+    if (!dtBox) {
+      dtBox = document.createElement("div");
+      dtBox.id = "muziki-encaisser-auto-dt";
+      dtBox.style.cssText = "margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;color:#14532d;font-size:12px;font-weight:700;";
+      modalTitle.insertAdjacentElement("afterend", dtBox);
+    }
+    dtBox.dataset.isoTimestamp = stamp.isoStamp;
+    dtBox.dataset.formattedDateTime = stamp.fullLabel;
+    dtBox.textContent = "Date et heure automatiques : " + stamp.fullLabel + " (Montant mensuel attendu : " + MONTHLY_EXPECTED_EUR + " EUR)";
+
+    // Mettre a jour le montant mensuel attendu de 20 EUR -> 25 EUR dans les notifications / libelles
+    const allNodes = Array.from(container.querySelectorAll("div, p, span, label"));
+    allNodes.forEach((n) => {
+      if (n.children.length === 0 && n.textContent) {
+        if (/20s*EUR/i.test(n.textContent)) {
+          n.textContent = n.textContent.replace(/20s*EUR/gi, MONTHLY_EXPECTED_EUR + " EUR");
+        }
+      }
+    });
+  }
+
+  function applyExpectedMonthly25() {
+    if (!document.body) return;
+    const nodes = Array.from(document.querySelectorAll("div, p, span, strong, li, label"));
+    nodes.forEach((el) => {
+      if (el.children.length === 0 && el.textContent) {
+        const txt = el.textContent.trim();
+        if (/cotisation de 20 EUR/i.test(txt)) {
+          el.textContent = txt.replace(/cotisation de 20 EUR/gi, "cotisation de " + MONTHLY_EXPECTED_EUR + " EUR");
+        } else if (/montant mensuel attendus*:/i.test(txt) && txt.includes("20")) {
+          el.textContent = txt.replace(/20/g, String(MONTHLY_EXPECTED_EUR));
+        }
+      }
+    });
+  }
+
+  function buildPivotTableHtml(mode) {
+    if (mode === "par_motif") {
+      const rows = MOTIFS_LIST.filter((m) => !m.startsWith("Autre motif"))
+        .map((m) => "<tr><td style='padding:6px 8px;border-bottom:1px solid #e2e8f0;'>" + m + "</td><td style='padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>0</td><td style='padding:6px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>0 EUR</td></tr>")
+        .join("");
+      return "<table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='background:#f1f5f9;'><th style='padding:6px 8px;text-align:left;'>Motif</th><th style='padding:6px 8px;text-align:right;'>Dossiers</th><th style='padding:6px 8px;text-align:right;'>Montant</th></tr></thead><tbody>" + rows + "</tbody></table>";
+    }
+    if (mode === "mensuel_25") {
+      const expectedTotal = MEMBERS_12.length * MONTHLY_EXPECTED_EUR;
+      return "<div style='font-size:12px;line-height:1.5;'><strong>Cotisation mensuelle attendue :</strong> " + MONTHLY_EXPECTED_EUR + " EUR / membre<br/><strong>Effectif :</strong> " + MEMBERS_12.length + " membres<br/><strong>Objectif mensuel theorique :</strong> " + expectedTotal + " EUR</div>";
+    }
+    const memberRows = MEMBERS_12
+      .map((name) => "<tr><td style='padding:5px 8px;border-bottom:1px solid #e2e8f0;'>" + name + "</td><td style='padding:5px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>" + MONTHLY_EXPECTED_EUR + " EUR</td><td style='padding:5px 8px;border-bottom:1px solid #e2e8f0;text-align:right;'>0 EUR</td></tr>")
+      .join("");
+    return "<table style='width:100%;border-collapse:collapse;font-size:12px;'><thead><tr style='background:#f1f5f9;'><th style='padding:5px 8px;text-align:left;'>Membre</th><th style='padding:5px 8px;text-align:right;'>Attendu/mois</th><th style='padding:5px 8px;text-align:right;'>Encaisse</th></tr></thead><tbody>" + memberRows + "</tbody></table>";
+  }
+
+  function buildPowerBiHtml(view) {
+    if (view === "motifs_bi") {
+      return "<div style='font-size:12px;line-height:1.5;'><strong>Power BI — Analyse des motifs :</strong> Suivi comparatif <em>Voiture en panne</em>, <em>Perte d'emploi</em>, <em>Parent malade</em> et dettes actives.</div>";
+    }
+    if (view === "dax_json") {
+      return "<div style='font-size:11px;font-family:monospace;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;overflow-x:auto;'>CotisationAttendueMensuelle = COUNTROWS(Membres) * 25</div>";
+    }
+    return "<div style='font-size:12px;line-height:1.5;'><strong>Power BI — KPI Cotisations :</strong> Base mensuelle de <strong>25 EUR</strong> par membre (" + (MEMBERS_12.length * MONTHLY_EXPECTED_EUR) + " EUR/mois) · Taux de recouvrement en temps reel.</div>";
+  }
+
+  function buildDiagramHtml(diag) {
+    if (diag === "pie_motifs") {
+      return "<div style='display:flex;align-items:center;gap:12px;font-size:12px;'><div style='width:54px;height:54px;border-radius:999px;background:conic-gradient(#2563eb 0% 35%, #16a34a 35% 65%, #f59e0b 65% 85%, #ef4444 85% 100%);flex-shrink:0;'></div><div><div><strong>Repartition des motifs</strong></div><div>Voiture en panne · Perte d'emploi · Parent malade</div></div></div>";
+    }
+    if (diag === "trend_25") {
+      return "<div style='font-size:12px;'><div style='font-weight:700;margin-bottom:6px;'>Courbe objectif mensuel (25 EUR / membre)</div><div style='display:flex;align-items:flex-end;gap:6px;height:56px;padding:6px;background:#f8fafc;border-radius:8px;'><div style='flex:1;height:35%;background:#93c5fd;border-radius:4px 4px 0 0;'></div><div style='flex:1;height:55%;background:#60a5fa;border-radius:4px 4px 0 0;'></div><div style='flex:1;height:75%;background:#3b82f6;border-radius:4px 4px 0 0;'></div><div style='flex:1;height:100%;background:#1d4ed8;border-radius:4px 4px 0 0;'></div></div></div>";
+    }
+    return "<div style='font-size:12px;'><div style='font-weight:700;margin-bottom:6px;'>Diagramme encaissements (Objectif 25 EUR/mois)</div><div style='display:flex;flex-direction:column;gap:4px;'><div><span style='display:inline-block;width:90px;'>Attendu (25 EUR)</span><span style='display:inline-block;height:8px;width:75%;background:#0f172a;border-radius:4px;'></span></div><div><span style='display:inline-block;width:90px;'>Encaisse</span><span style='display:inline-block;height:8px;width:15%;background:#16a34a;border-radius:4px;'></span></div></div></div>";
+  }
+
+  function ensurePivotAndBiDropdowns() {
+    if (!document.body || document.getElementById("muziki-tcd-bi-suite")) return;
+
+    const anchor = Array.from(document.querySelectorAll("button")).find((b) =>
+      /export csv|sauvegarde json|whatsapp/i.test((b.textContent || "").trim())
+    );
+    const parent = anchor ? anchor.parentElement : document.querySelector("main") || document.body;
+    if (!parent) return;
+
+    const suite = document.createElement("div");
+    suite.id = "muziki-tcd-bi-suite";
+    suite.style.cssText = "margin:14px 0;padding:14px;border-radius:14px;background:#ffffff;border:1px solid #e2e8f0;box-shadow:0 2px 10px rgba(15,23,42,0.05);display:flex;flex-direction:column;gap:12px;";
+
+    const title = document.createElement("div");
+    title.style.cssText = "font-weight:800;font-size:14px;color:#0f172a;";
+    title.textContent = "Tableaux croises dynamiques, Power BI & Diagrammes (Base : 25 EUR / mois)";
+    suite.appendChild(title);
+
+    const grid = document.createElement("div");
+    grid.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;";
+
+    // 1. Menu deroulant Tableau croise dynamique
+    const tcdCard = document.createElement("div");
+    tcdCard.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;";
+    const tcdLbl = document.createElement("label");
+    tcdLbl.textContent = "Tableau croise dynamique";
+    tcdLbl.style.cssText = "display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#1e293b;";
+    const tcdSel = document.createElement("select");
+    tcdSel.style.cssText = "width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;margin-bottom:8px;";
+    [
+      { v: "par_membre", l: "TCD par membre (25 EUR/mois)" },
+      { v: "par_motif", l: "TCD par motif" },
+      { v: "mensuel_25", l: "TCD objectif mensuel (25 EUR)" }
+    ].forEach((o) => {
+      const op = document.createElement("option");
+      op.value = o.v;
+      op.textContent = o.l;
+      tcdSel.appendChild(op);
+    });
+    const tcdOut = document.createElement("div");
+    tcdOut.innerHTML = buildPivotTableHtml(tcdSel.value);
+    tcdSel.addEventListener("change", () => {
+      tcdOut.innerHTML = buildPivotTableHtml(tcdSel.value);
+    });
+    tcdCard.appendChild(tcdLbl);
+    tcdCard.appendChild(tcdSel);
+    tcdCard.appendChild(tcdOut);
+
+    // 2. Menu deroulant Power BI
+    const biCard = document.createElement("div");
+    biCard.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;";
+    const biLbl = document.createElement("label");
+    biLbl.textContent = "Power BI";
+    biLbl.style.cssText = "display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#1e293b;";
+    const biSel = document.createElement("select");
+    biSel.style.cssText = "width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;margin-bottom:8px;";
+    [
+      { v: "kpi_25", l: "Power BI — Cotisations (25 EUR)" },
+      { v: "motifs_bi", l: "Power BI — Motifs & Imprevus" },
+      { v: "dax_json", l: "Power BI — Mesure DAX (25 EUR)" }
+    ].forEach((o) => {
+      const op = document.createElement("option");
+      op.value = o.v;
+      op.textContent = o.l;
+      biSel.appendChild(op);
+    });
+    const biOut = document.createElement("div");
+    biOut.innerHTML = buildPowerBiHtml(biSel.value);
+    biSel.addEventListener("change", () => {
+      biOut.innerHTML = buildPowerBiHtml(biSel.value);
+    });
+    biCard.appendChild(biLbl);
+    biCard.appendChild(biSel);
+    biCard.appendChild(biOut);
+
+    // 3. Menu deroulant Diagrammes
+    const diagCard = document.createElement("div");
+    diagCard.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;";
+    const diagLbl = document.createElement("label");
+    diagLbl.textContent = "Diagrammes";
+    diagLbl.style.cssText = "display:block;font-size:12px;font-weight:700;margin-bottom:6px;color:#1e293b;";
+    const diagSel = document.createElement("select");
+    diagSel.style.cssText = "width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:12px;margin-bottom:8px;";
+    [
+      { v: "bar_25", l: "Diagramme barres (Base 25 EUR)" },
+      { v: "pie_motifs", l: "Diagramme circulaire motifs" },
+      { v: "trend_25", l: "Diagramme progression (25 EUR)" }
+    ].forEach((o) => {
+      const op = document.createElement("option");
+      op.value = o.v;
+      op.textContent = o.l;
+      diagSel.appendChild(op);
+    });
+    const diagOut = document.createElement("div");
+    diagOut.innerHTML = buildDiagramHtml(diagSel.value);
+    diagSel.addEventListener("change", () => {
+      diagOut.innerHTML = buildDiagramHtml(diagSel.value);
+    });
+    diagCard.appendChild(diagLbl);
+    diagCard.appendChild(diagSel);
+    diagCard.appendChild(diagOut);
+
+    grid.appendChild(tcdCard);
+    grid.appendChild(biCard);
+    grid.appendChild(diagCard);
+    suite.appendChild(grid);
+
+    if (anchor && anchor.parentElement) {
+      anchor.parentElement.insertAdjacentElement("afterend", suite);
+    } else {
+      parent.appendChild(suite);
+    }
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const label = (btn.textContent || "").trim().toLowerCase();
+    if (label.includes("valider l'encaissement") || label.includes("encaisser")) {
+      const stamp = getNowStamp();
+      try {
+        const hist = JSON.parse(localStorage.getItem("muziki_encaissements_horodates") || "[]");
+        hist.unshift({ horodatage: stamp.fullLabel, iso: stamp.isoStamp, montantAttenduMensuel: MONTHLY_EXPECTED_EUR });
+        localStorage.setItem("muziki_encaissements_horodates", JSON.stringify(hist.slice(0, 100)));
+      } catch {}
+    }
+  }, true);
+
+  function tickAll() {
+    upgradeMotifInputsToSelects();
+    injectAutoDateTimeInEncaisserModal();
+    applyExpectedMonthly25();
+    ensurePivotAndBiDropdowns();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", tickAll);
+  } else {
+    tickAll();
+  }
+  setInterval(tickAll, 700);
+})();
+/* END_MUZIKI_MOTIFS_ENCAISSER_TCD_BI */
