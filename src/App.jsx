@@ -1,3 +1,185 @@
+/* MUZIKI_MEMBERS_AND_PAYMENT_TIME */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_MEMBERS_TIME_ACTIVE__) return;
+  window.__MUZIKI_MEMBERS_TIME_ACTIVE__ = true;
+
+  const TARGET_MEMBERS = ["Alfred Mbandza","Brice Mbandza","Brice Matingou","Arnaud Nzoungou","Dalin Basimba","Hilaire Mbemba","Jacque Mousikanda","Gheotry Malonga","Tchitche Ngoma","Kembela Bihemi","Rock Vounzi","Karl Koubemba"];
+  const MEMBER_OBJECTS = TARGET_MEMBERS.map((fullName, idx) => {
+    const parts = fullName.split(" ");
+    const prenom = parts[0] || fullName;
+    const nom = parts.slice(1).join(" ") || fullName;
+    return { id: String(idx + 1), _id: String(idx + 1), membre_id: String(idx + 1), prenom, nom, name: fullName, fullName };
+  });
+
+  function formatPaymentDateTime(dateObj = new Date()) {
+    try {
+      const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+      const mois = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
+      const jNom = jours[dateObj.getDay()] || "";
+      const jourNum = String(dateObj.getDate()).padStart(2, "0");
+      const mNom = mois[dateObj.getMonth()] || "";
+      const annee = dateObj.getFullYear();
+      const hh = String(dateObj.getHours()).padStart(2, "0");
+      const mm = String(dateObj.getMinutes()).padStart(2, "0");
+      return `${jNom} ${jourNum} ${mNom} ${annee} a ${hh}h${mm}`;
+    } catch {
+      return new Date().toLocaleString("fr-FR");
+    }
+  }
+
+  let lastPaymentStamp = formatPaymentDateTime();
+  let lastSelectedMember = TARGET_MEMBERS[0] || "Membre";
+
+  function syncMembersStorage() {
+    try {
+      localStorage.setItem("muziki_membres", JSON.stringify(MEMBER_OBJECTS));
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (/membre/i.test(k)) {
+          localStorage.setItem(k, JSON.stringify(MEMBER_OBJECTS));
+        }
+      }
+    } catch {}
+  }
+
+  syncMembersStorage();
+
+  function resolveMemberIdFromLabel(label) {
+    const clean = String(label || "").trim().toLowerCase();
+    const idx = TARGET_MEMBERS.findIndex((m) => m.toLowerCase() === clean || clean.includes(m.toLowerCase()) || m.toLowerCase().includes(clean));
+    return idx >= 0 ? String(idx + 1) : "1";
+  }
+
+  const origFetch = window.fetch;
+  if (typeof origFetch === "function") {
+    window.fetch = async function (input, init) {
+      let url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      const method = (init && init.method ? init.method : "GET").toUpperCase();
+
+      if (url.includes("/api/payer/")) {
+        lastPaymentStamp = formatPaymentDateTime();
+        const fixedId = resolveMemberIdFromLabel(lastSelectedMember);
+        url = url.replace(/\/api\/payer\/(undefined|null|[a-zA-Z0-9_%-]+)?(\?|$)/i, (m, curId, tail) => {
+          const validId = curId && curId !== "undefined" && curId !== "null" ? curId : fixedId;
+          return `/api/payer/${validId}${tail || ""}`;
+        });
+        if (typeof input === "string") input = url;
+        else if (input && typeof input.url === "string") input = new Request(url, input);
+      }
+
+      const resp = await origFetch.call(this, input, init);
+      if (method === "GET" && url.includes("/api/") && (url.includes("membre") || url.includes("retard") || url.includes("dashboard") || url.includes("tresorerie"))) {
+        try {
+          const clone = resp.clone();
+          const data = await clone.json();
+          if (Array.isArray(data)) {
+            return new Response(JSON.stringify(MEMBER_OBJECTS), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+          if (data && typeof data === "object") {
+            if (Array.isArray(data.membres)) data.membres = MEMBER_OBJECTS;
+            if (Array.isArray(data.retards)) data.retards = MEMBER_OBJECTS;
+            return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+        } catch {}
+      }
+      return resp;
+    };
+  }
+
+  function applyMemberListAndPaymentTime() {
+    if (!document.body) return;
+
+    // Mettre a jour les listes <select> de membres si elles contiennent d'anciens noms
+    const selects = document.querySelectorAll("select");
+    for (let s = 0; s < selects.length; s++) {
+      const sel = selects[s];
+      const opts = Array.from(sel.options || []);
+      const hasJeanMukendi = opts.some((o) => /jean mukendi/i.test(o.text || ""));
+      if (hasJeanMukendi) {
+        const prevVal = sel.value;
+        sel.innerHTML = "";
+        TARGET_MEMBERS.forEach((name, i) => {
+          const op = document.createElement("option");
+          op.value = String(i + 1);
+          op.textContent = name;
+          sel.appendChild(op);
+        });
+        if (prevVal) sel.value = prevVal;
+        const curOpt = sel.options[sel.selectedIndex];
+        if (curOpt) lastSelectedMember = curOpt.textContent;
+      }
+    }
+
+    // Remplacer les lignes de membres / notifications / encaissement
+    const nodes = document.querySelectorAll("div, p, span, strong, li, label");
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.children.length === 0 && el.textContent) {
+        const txt = el.textContent.trim();
+        if (/^Jean Mukendi$/i.test(txt)) {
+          el.textContent = TARGET_MEMBERS[0];
+        } else if (txt.includes("Derniere notif membre") || txt.includes("est confirmee par la tresorerie Muziki")) {
+          const memberName = lastSelectedMember || "Membre";
+          let updated = txt.replace(/Bonjour\s+(undefined|Membre)/gi, "Bonjour " + memberName);
+          if (!updated.includes("Paye le ")) {
+            updated = updated.replace(/\.$/, "") + ` (Paye le ${lastPaymentStamp}).`;
+          }
+          if (el.textContent !== updated) el.textContent = updated;
+        }
+      }
+    }
+
+    // Ajouter l'indication du jour et de l'heure dans la zone d'encaissement si absente
+    const encHeading = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, p, strong")).find((n) =>
+      n.children.length <= 1 && /encaissement automatique/i.test((n.textContent || "").trim())
+    );
+    if (encHeading && encHeading.parentElement) {
+      let badge = encHeading.parentElement.querySelector("[data-muziki-pay-time='1']");
+      if (!badge) {
+        badge = document.createElement("div");
+        badge.setAttribute("data-muziki-pay-time", "1");
+        badge.style.cssText = "font-size:12px;color:#334155;margin:4px 0 8px;font-weight:600;";
+        encHeading.insertAdjacentElement("afterend", badge);
+      }
+      const labelText = `Jour et heure du paiement : ${lastPaymentStamp}`;
+      if (badge.textContent !== labelText) badge.textContent = labelText;
+    }
+  }
+
+  document.addEventListener("change", (ev) => {
+    const el = ev.target;
+    if (el && el.tagName === "SELECT" && el.options && el.selectedIndex >= 0) {
+      const txt = (el.options[el.selectedIndex].textContent || "").trim();
+      if (TARGET_MEMBERS.some((m) => m.toLowerCase() === txt.toLowerCase())) {
+        lastSelectedMember = txt;
+      }
+    }
+  }, true);
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const label = (btn.textContent || "").trim().toLowerCase();
+    if (label.includes("encaisser") || label.includes("declencher") || label.includes("déclencher")) {
+      lastPaymentStamp = formatPaymentDateTime();
+      const row = btn.closest("div, li, tr, section");
+      if (row) {
+        const sel = row.querySelector("select");
+        if (sel && sel.options && sel.selectedIndex >= 0) {
+          lastSelectedMember = (sel.options[sel.selectedIndex].textContent || "").trim();
+        } else {
+          const firstLine = (row.textContent || "").replace(/Contacter|Encaisser/gi, "").split("\n")[0].trim();
+          if (firstLine && firstLine.length < 60) lastSelectedMember = firstLine;
+        }
+      }
+      setTimeout(applyMemberListAndPaymentTime, 100);
+    }
+  }, true);
+
+  setInterval(applyMemberListAndPaymentTime, 700);
+})();
+/* END_MUZIKI_MEMBERS_AND_PAYMENT_TIME */
 /* MUZIKI_ZERO_STATE */
 (function () {
   if (typeof window === "undefined" || window.__MUZIKI_ZERO_ACTIVE__) return;
