@@ -4656,68 +4656,245 @@ export default function App() {
 
 
 
+
+
 /* MUZIKI_DIRECT_UI_CONTROLLER */
 if (typeof window !== "undefined") {
   const getColors = (raw) => {
     const p = String(raw || "France").trim().toLowerCase();
     if (p.includes("congo") && !p.includes("rd") && !p.includes("democratique")) {
-      return { bg: "linear-gradient(135deg, #16a34a 0% 38%, #facc15 38% 62%, #dc2626 62% 100%)", fg: "#ffffff" };
+      return { bg: "linear-gradient(135deg, #16a34a 0% 38%, #facc15 38% 62%, #dc2626 62% 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.55)" };
     }
     if (p.includes("rdc") || p.includes("rd congo") || p.includes("democratique")) {
-      return { bg: "linear-gradient(135deg, #0284c7 0% 55%, #facc15 55% 78%, #dc2626 78% 100%)", fg: "#ffffff" };
+      return { bg: "linear-gradient(135deg, #0284c7 0% 55%, #facc15 55% 78%, #dc2626 78% 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.55)" };
     }
     if (p.includes("belgique") || p.includes("belgium")) {
-      return { bg: "linear-gradient(90deg, #0f172a 0% 33.3%, #facc15 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#ffffff" };
+      return { bg: "linear-gradient(90deg, #0f172a 0% 33.3%, #facc15 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.55)" };
     }
     if (p.includes("suisse") || p.includes("switzerland")) {
-      return { bg: "#dc2626", fg: "#ffffff" };
+      return { bg: "#dc2626", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.45)" };
     }
     if (p.includes("canada")) {
-      return { bg: "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)", fg: "#0f172a" };
+      return { bg: "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)", fg: "#0f172a", shadow: "0 0 6px rgba(255,255,255,0.95)" };
     }
-    return { bg: "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#0f172a" };
+    return { bg: "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#0f172a", shadow: "0 0 6px rgba(255,255,255,0.95)" };
   };
 
-  const dedupeInstallations = () => {
-    try {
-      for (const k of Object.keys(localStorage)) {
-        if (/install/i.test(k)) {
-          const raw = localStorage.getItem(k);
-          if (!raw) continue;
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 1) {
-            const seen = new Set();
-            const unique = parsed.filter((item) => {
-              const sig = JSON.stringify({
-                n: item?.nomAssociation || item?.association || item?.nom || "",
-                p: item?.pays || "",
-                m: item?.montant || item?.cotisation || ""
-              });
-              if (seen.has(sig)) return false;
-              seen.add(sig);
-              return true;
-            });
-            if (unique.length !== parsed.length) {
-              localStorage.setItem(k, JSON.stringify(unique));
-            }
-          }
-        }
-      }
-    } catch {}
+  const FAQ_10 = [
+    { q: "1. Comment configurer mon association au demarrage ?", a: "Renseignez le nom de l'association, la cotisation mensuelle, la devise, le pays et l'e-mail dans l'ecran d'installation." },
+    { q: "2. A quoi sert le role President ?", a: "Il donne une vue globale de l'association, des decisions et de la Tresorerie Predictive." },
+    { q: "3. A quoi sert le role Tresorier / Tresorerie ?", a: "Il permet de suivre les cotisations, depenses, prets, soldes et la Tresorerie Predictive." },
+    { q: "4. A quoi sert le role Secretaire ?", a: "Il centralise les comptes rendus, convocations, documents et suivi administratif." },
+    { q: "5. Ou apparait la Tresorerie Predictive ?", a: "Uniquement dans les menus President et Tresorerie, jamais sur l'accueil ni chez le Secretaire." },
+    { q: "6. Pourquoi les boutons changent-ils de couleur ?", a: "Ils adoptent automatiquement les couleurs du drapeau du pays choisi lors de l'installation." },
+    { q: "7. Comment fonctionne l'essai gratuit ?", a: "L'application propose un essai complet de 30 jours avec compteur des jours restants." },
+    { q: "8. Mes donnees sont-elles conservees en cas de coupure ou rechargement ?", a: "Les configurations et donnees locales sont persistees dans le navigateur et synchronisees selon l'API." },
+    { q: "9. Puis-je utiliser Muziki sur telephone mobile ?", a: "Oui, l'interface est adaptee aux ecrans tactiles avec des boutons larges et lisibles." },
+    { q: "10. Comment contacter le support ?", a: "Utilisez l'onglet Messagerie du bouton Support et aide pour envoyer un message direct." }
+  ];
+
+  const getAiReply = (prompt) => {
+    const t = String(prompt || "").toLowerCase();
+    if (t.includes("tresor") || t.includes("predict") || t.includes("radar")) {
+      return "La Tresorerie Predictive projette l'evolution financiere sur 30 jours et n'est visible que pour le President et la Tresorerie.";
+    }
+    if (t.includes("cotis") || t.includes("montant") || t.includes("paiement")) {
+      return "Les cotisations mensuelles sont suivies dans la partie Tresorerie selon la devise et l'objectif definis a l'installation.";
+    }
+    if (t.includes("pays") || t.includes("couleur") || t.includes("drapeau")) {
+      return "Le pays d'installation colore automatiquement les boutons President, Tresorier et Secretaire.";
+    }
+    if (t.includes("role") || t.includes("president") || t.includes("secretaire")) {
+      return "Trois espaces sont disponibles sur mobile : President, Tresorier et Secretaire, chacun adapte a ses missions.";
+    }
+    return "Assistant Muziki : je peux vous aider sur les roles (President, Tresorier, Secretaire), la Tresorerie Predictive, les cotisations et l'installation.";
+  };
+
+  const ensureSupportHub = () => {
+    if (document.getElementById("muziki-mobile-support-btn")) return;
+
+    const btn = document.createElement("button");
+    btn.id = "muziki-mobile-support-btn";
+    btn.type = "button";
+    btn.textContent = "Support et aide";
+    btn.style.cssText = [
+      "position:fixed",
+      "right:14px",
+      "bottom:14px",
+      "z-index:99998",
+      "padding:12px 18px",
+      "border-radius:999px",
+      "border:none",
+      "background:#0f172a",
+      "color:#ffffff",
+      "font-weight:700",
+      "font-size:14px",
+      "box-shadow:0 8px 24px rgba(15,23,42,0.28)",
+      "cursor:pointer",
+      "text-align:center"
+    ].join(";");
+
+    const modal = document.createElement("div");
+    modal.id = "muziki-mobile-support-modal";
+    modal.style.cssText = [
+      "position:fixed",
+      "inset:0",
+      "z-index:99999",
+      "display:none",
+      "align-items:flex-end",
+      "justify-content:center",
+      "background:rgba(15,23,42,0.55)",
+      "padding:12px"
+    ].join(";");
+
+    modal.innerHTML = `
+      <div style="width:100%;max-width:520px;max-height:86vh;background:#ffffff;color:#0f172a;border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,0.3);display:flex;flex-direction:column;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#0f172a;color:#ffffff;">
+          <strong style="font-size:15px;">Support et aide Muziki</strong>
+          <button id="muziki-sup-close" type="button" style="background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;">Fermer</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;">
+          <button id="muziki-tab-ai" type="button" style="padding:9px 6px;border-radius:10px;border:none;background:#0f172a;color:#fff;font-weight:700;font-size:12px;cursor:pointer;text-align:center;">Chat IA</button>
+          <button id="muziki-tab-faq" type="button" style="padding:9px 6px;border-radius:10px;border:none;background:#e2e8f0;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;text-align:center;">FAQ (10 Q/R)</button>
+          <button id="muziki-tab-mail" type="button" style="padding:9px 6px;border-radius:10px;border:none;background:#e2e8f0;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;text-align:center;">Messagerie</button>
+        </div>
+        <div id="muziki-sup-body" style="padding:14px;overflow-y:auto;flex:1;"></div>
+      </div>
+    `;
+
+    const bodyEl = modal.querySelector("#muziki-sup-body");
+    const tabAi = modal.querySelector("#muziki-tab-ai");
+    const tabFaq = modal.querySelector("#muziki-tab-faq");
+    const tabMail = modal.querySelector("#muziki-tab-mail");
+
+    const setActiveTab = (activeBtn) => {
+      [tabAi, tabFaq, tabMail].forEach((b) => {
+        b.style.background = b === activeBtn ? "#0f172a" : "#e2e8f0";
+        b.style.color = b === activeBtn ? "#ffffff" : "#0f172a";
+      });
+    };
+
+    const renderAi = () => {
+      setActiveTab(tabAi);
+      bodyEl.innerHTML = `
+        <div id="muziki-ai-log" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:260px;overflow-y:auto;">
+          <div style="background:#f1f5f9;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;">
+            Bonjour ! Posez-moi une question sur Muziki (roles, Tresorerie Predictive, cotisations, installation).
+          </div>
+        </div>
+        <form id="muziki-ai-form" style="display:flex;gap:8px;">
+          <input id="muziki-ai-input" type="text" placeholder="Votre question..." required style="flex:1;padding:11px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;" />
+          <button type="submit" style="padding:11px 16px;border-radius:12px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">Envoyer</button>
+        </form>
+      `;
+      const log = bodyEl.querySelector("#muziki-ai-log");
+      const form = bodyEl.querySelector("#muziki-ai-form");
+      const input = bodyEl.querySelector("#muziki-ai-input");
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const q = input.value.trim();
+        if (!q) return;
+        const uBubble = document.createElement("div");
+        uBubble.style.cssText = "align-self:flex-end;background:#2563eb;color:#fff;padding:9px 12px;border-radius:12px;font-size:13px;max-width:85%;";
+        uBubble.textContent = q;
+        log.appendChild(uBubble);
+
+        const aBubble = document.createElement("div");
+        aBubble.style.cssText = "align-self:flex-start;background:#f1f5f9;color:#0f172a;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.45;max-width:90%;";
+        aBubble.textContent = getAiReply(q);
+        log.appendChild(aBubble);
+
+        input.value = "";
+        log.scrollTop = log.scrollHeight;
+      });
+    };
+
+    const renderFaq = () => {
+      setActiveTab(tabFaq);
+      bodyEl.innerHTML = FAQ_10.map((item) => `
+        <details style="margin-bottom:8px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#f8fafc;">
+          <summary style="font-weight:700;font-size:13px;cursor:pointer;color:#0f172a;">${item.q}</summary>
+          <p style="margin:8px 0 0;font-size:13px;line-height:1.45;color:#334155;">${item.a}</p>
+        </details>
+      `).join("");
+    };
+
+    const renderMail = () => {
+      setActiveTab(tabMail);
+      bodyEl.innerHTML = `
+        <form id="muziki-mail-form" style="display:flex;flex-direction:column;gap:10px;">
+          <label style="font-size:12px;font-weight:700;color:#334155;">Sujet du message</label>
+          <input id="muziki-mail-subj" type="text" placeholder="Ex: Question sur mon association" required style="padding:11px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;" />
+          <label style="font-size:12px;font-weight:700;color:#334155;">Message</label>
+          <textarea id="muziki-mail-msg" rows="4" placeholder="Decrivez votre demande..." required style="padding:11px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;resize:vertical;"></textarea>
+          <button type="submit" style="padding:12px 16px;border-radius:12px;border:none;background:#0f172a;color:#fff;font-weight:700;font-size:14px;cursor:pointer;text-align:center;">Envoyer le mail</button>
+          <div id="muziki-mail-status" style="font-size:12px;color:#15803d;font-weight:600;"></div>
+        </form>
+      `;
+      const mForm = bodyEl.querySelector("#muziki-mail-form");
+      mForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const subj = encodeURIComponent(bodyEl.querySelector("#muziki-mail-subj").value.trim());
+        const msg = encodeURIComponent(bodyEl.querySelector("#muziki-mail-msg").value.trim());
+        window.location.href = "mailto:langevincom@gmail.com?subject=" + subj + "&body=" + msg;
+        const st = bodyEl.querySelector("#muziki-mail-status");
+        if (st) st.textContent = "Application mail ouverte pour l'envoi.";
+      });
+    };
+
+    tabAi.addEventListener("click", renderAi);
+    tabFaq.addEventListener("click", renderFaq);
+    tabMail.addEventListener("click", renderMail);
+    modal.querySelector("#muziki-sup-close").addEventListener("click", () => {
+      modal.style.display = "none";
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.style.display = "none";
+    });
+    btn.addEventListener("click", () => {
+      renderAi();
+      modal.style.display = "flex";
+    });
+
+    document.body.appendChild(btn);
+    document.body.appendChild(modal);
   };
 
   const applyAllUI = () => {
     try {
+      ensureSupportHub();
+
       let paysVal = window.MUZIKI_PAYS_ACTIF || "France";
       try {
         const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
         if (cfg && cfg.pays) paysVal = cfg.pays;
       } catch {}
-      const { bg, fg } = getColors(paysVal);
+      const { bg, fg, shadow } = getColors(paysVal);
 
-      const candidates = Array.from(document.querySelectorAll("button, a, [role=button], div, section"));
-      candidates.forEach((el) => {
-        const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const allEls = Array.from(document.querySelectorAll("button, a, [role=button], div, section"));
+      allEls.forEach((el) => {
+        if (el.closest && el.closest("#muziki-mobile-support-modal, #muziki-mobile-support-btn")) return;
+
+        const rawTxt = el.textContent || "";
+        const txt = rawTxt.replace(/\s+/g, " ").trim().toLowerCase();
+
+        // 1. Masquer "Suivi global des installations Muziki" et la ligne du dessous pour le client
+        if (
+          (txt.startsWith("suivi global des installations muziki") && rawTxt.length < 380) ||
+          (txt.startsWith("notifications envoyees a ") && rawTxt.length < 160) ||
+          (rawTxt.includes("—") && rawTxt.includes("Cotisation attendue") && rawTxt.includes("Paiement :") && rawTxt.length < 220)
+        ) {
+          el.style.setProperty("display", "none", "important");
+          return;
+        }
+
+        // 2. Masquer le bouton Dashboard pour le client
+        if (/^dashboard(s*(d+))?$/i.test(txt) && el.children.length <= 2) {
+          el.style.setProperty("display", "none", "important");
+          return;
+        }
+
+        // 3. Style mobile moderne + texte centre sur les 3 boutons de role
         const isRole =
           txt === "president" || txt === "président" ||
           txt === "tresorier" || txt === "trésorier" ||
@@ -4727,8 +4904,20 @@ if (typeof window !== "undefined") {
         if (isRole && el.children.length <= 2) {
           el.style.setProperty("background", bg, "important");
           el.style.setProperty("color", fg, "important");
+          el.style.setProperty("text-shadow", shadow, "important");
           el.style.setProperty("font-weight", "800", "important");
-          el.style.setProperty("border", "1px solid rgba(15, 23, 42, 0.25)", "important");
+          el.style.setProperty("font-size", "17px", "important");
+          el.style.setProperty("letter-spacing", "0.3px", "important");
+          el.style.setProperty("min-height", "58px", "important");
+          el.style.setProperty("border-radius", "16px", "important");
+          el.style.setProperty("border", "1px solid rgba(15, 23, 42, 0.16)", "important");
+          el.style.setProperty("box-shadow", "0 6px 18px rgba(15, 23, 42, 0.12)", "important");
+          el.style.setProperty("display", "flex", "important");
+          el.style.setProperty("align-items", "center", "important");
+          el.style.setProperty("justify-content", "center", "important");
+          el.style.setProperty("text-align", "center", "important");
+          el.style.setProperty("width", "100%", "important");
+
           if (!el.dataset.muzikiRoleBound) {
             el.dataset.muzikiRoleBound = "1";
             el.addEventListener("click", () => {
@@ -4752,12 +4941,13 @@ if (typeof window !== "undefined") {
       });
 
       const allowPred = window.__MUZIKI_ACTIVE_ROLE__ === "president" || window.__MUZIKI_ACTIVE_ROLE__ === "tresorerie";
-      const allEls = Array.from(document.querySelectorAll("div, section, article"));
-      for (const el of allEls) {
-        const t = el.textContent || "";
+      const containers = Array.from(document.querySelectorAll("div, section, article"));
+      for (const c of containers) {
+        if (c.closest && c.closest("#muziki-mobile-support-modal")) continue;
+        const t = c.textContent || "";
         const isSmallCard = t.length > 0 && t.length < 450 && !t.includes("Suivi global des installations");
         if (isSmallCard && (t.includes("TRESORIE PREDICTIVE") || t.includes("Projection 30j")) && t.includes("Radar & Simulateur")) {
-          el.style.setProperty("display", allowPred ? "" : "none", "important");
+          c.style.setProperty("display", allowPred ? "" : "none", "important");
         }
       }
     } catch {}
@@ -4765,7 +4955,6 @@ if (typeof window !== "undefined") {
 
   if (!window.__MUZIKI_DIRECT_UI_INSTALLED__) {
     window.__MUZIKI_DIRECT_UI_INSTALLED__ = true;
-    dedupeInstallations();
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", applyAllUI);
     } else {
@@ -4779,6 +4968,6 @@ if (typeof window !== "undefined") {
     else document.addEventListener("DOMContentLoaded", startObs);
     window.addEventListener("storage", applyAllUI);
     window.addEventListener("muziki:pays-change", applyAllUI);
-    setInterval(applyAllUI, 400);
+    setInterval(applyAllUI, 350);
   }
 }
