@@ -1,4 +1,4 @@
-import CheckoutCurrencyBox from "./components/CheckoutCurrencyBox";
+﻿import CheckoutCurrencyBox from "./components/CheckoutCurrencyBox";
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
@@ -205,15 +205,6 @@ function genererBadgeNumerique(membre) {
   }
   return `MZK-${String(membre.id || 0).padStart(3, '0')}-${String(hash).padStart(6, '0')}`;
 }
-
-
-
-const useCurrency = () => ({
-  currency: "EUR",
-  setCurrency: () => {},
-  formatAmount: (v) => String(v ?? 0),
-});
-const CurrencyProvider = ({ children }) => children;
 
 export default function App() {
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
@@ -716,6 +707,20 @@ export default function App() {
     await validerPaiement(membreId, nomMembre, modePaiement);
     envoyerNotificationsPaiement(nomMembre, montantNum, anneeNum, modePaiement);
   };
+  const changerDeviseAccueil = (nouvelleDevise) => {
+    const dev = String(nouvelleDevise || 'EUR').toUpperCase();
+    setDeviseDefaut(dev);
+    if (typeof setDeviseInscription === 'function') {
+      setDeviseInscription(dev);
+    }
+    try {
+      localStorage.setItem('muziki_devise_defaut', dev);
+    } catch {}
+    if (typeof showToast === 'function') {
+      showToast('Devise active : ' + dev);
+    }
+  };
+
   const validerPaiement = async (id, nomMembre, modePaiement) => {
     if (!verifierAccesEcriture()) return;
     try {
@@ -1403,6 +1408,7 @@ export default function App() {
             >
               Accueil
             </button>
+          <div style={{ padding: '12px 14px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}><div><div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a' }}>Devise de l'application</div><div style={{ fontSize: '11px', color: '#475569' }}>Choisie au demarrage pour toute la tresorerie et les membres</div></div><select value={deviseDefaut || 'EUR'} onChange={(e) => changerDeviseAccueil(e.target.value)} style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #94a3b8', backgroundColor: '#ffffff', color: '#0f172a', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}><option value='EUR'>EUR ()</option><option value='CDF'>CDF (FC)</option><option value='USD'>USD ($)</option><option value='XAF'>XAF (FCFA)</option></select></div>
           </div>
 
           <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
