@@ -5528,6 +5528,8 @@ export default function App() {
 
 
 
+
+
 /* MUZIKI_BRAND_FOOTER_LANGEVINCOM */
 (function () {
   if (typeof window === "undefined") return;
@@ -5541,6 +5543,9 @@ export default function App() {
     linkedin: "https://linkedin.com/company/langevincom",
     instagram: "https://instagram.com/langevincom"
   };
+
+  let capturedTopLogoHtml = "";
+  let capturedTopLogoSvg = null;
 
   function getInfo() {
     try {
@@ -5557,39 +5562,83 @@ export default function App() {
     } catch {}
   }
 
-  function makeLogo() {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "16");
-    svg.setAttribute("height", "16");
-    svg.style.display = "block";
-    svg.style.flexShrink = "0";
+  function buildLogoNode() {
+    if (capturedTopLogoSvg) {
+      const clone = capturedTopLogoSvg.cloneNode(true);
+      clone.style.width = "18px";
+      clone.style.height = "18px";
+      clone.style.display = "block";
+      clone.style.flexShrink = "0";
+      return clone;
+    }
+    if (capturedTopLogoHtml) {
+      const span = document.createElement("span");
+      span.innerHTML = capturedTopLogoHtml;
+      span.style.display = "inline-flex";
+      span.style.alignItems = "center";
+      const s = span.querySelector("svg, img");
+      if (s) {
+        s.style.width = "18px";
+        s.style.height = "18px";
+        s.style.display = "block";
+      }
+      return span;
+    }
+    const fallback = document.createElement("span");
+    fallback.textContent = "M";
+    fallback.style.fontWeight = "900";
+    return fallback;
+  }
 
-    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    rect.setAttribute("x", "1");
-    rect.setAttribute("y", "1");
-    rect.setAttribute("width", "22");
-    rect.setAttribute("height", "22");
-    rect.setAttribute("rx", "6");
-    rect.setAttribute("fill", "#0f172a");
-    svg.appendChild(rect);
+  function hideTopMuzikiBrand() {
+    if (!document.body) return;
+    const candidates = Array.from(document.querySelectorAll("header *, nav *, div, span, a, button, h1, h2"));
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!el || !el.closest) continue;
+      if (el.id === "muziki-footer-btn" || el.closest("#muziki-footer-btn") || el.closest("#muziki-dev-modal")) continue;
 
-    const bars = [
-      { x: "6", y: "10", h: "7", c: "#38bdf8" },
-      { x: "11", y: "6", h: "11", c: "#facc15" },
-      { x: "16", y: "8", h: "9", c: "#4ade80" }
-    ];
-    bars.forEach((b) => {
-      const el = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      el.setAttribute("x", b.x);
-      el.setAttribute("y", b.y);
-      el.setAttribute("width", "2.6");
-      el.setAttribute("height", b.h);
-      el.setAttribute("rx", "1.2");
-      el.setAttribute("fill", b.c);
-      svg.appendChild(el);
-    });
-    return svg;
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect || rect.top > 240 || rect.height === 0 || rect.width === 0) continue;
+
+      const txt = (el.textContent || "").trim();
+      const hasMedia = el.querySelector && el.querySelector("svg, img, canvas");
+
+      if (txt === "Muziki" && el.children.length <= 2 && rect.width < 260) {
+        const container = el.parentElement;
+        if (container && container.children.length <= 3 && (container.textContent || "").trim() === "Muziki") {
+          const media = container.querySelector("svg, img");
+          if (media) {
+            if (!capturedTopLogoSvg && media.tagName.toLowerCase() === "svg") {
+              capturedTopLogoSvg = media.cloneNode(true);
+            } else if (!capturedTopLogoHtml) {
+              capturedTopLogoHtml = media.outerHTML;
+            }
+          }
+          if (container.style.display !== "none") {
+            container.style.setProperty("display", "none", "important");
+          }
+        } else if (el.style.display !== "none") {
+          el.style.setProperty("display", "none", "important");
+        }
+      } else if (!txt && hasMedia && rect.width <= 90 && rect.height <= 90) {
+        const nextTxt = (el.nextElementSibling && (el.nextElementSibling.textContent || "").trim()) || "";
+        const parentTxt = (el.parentElement && (el.parentElement.textContent || "").trim()) || "";
+        if (nextTxt === "Muziki" || parentTxt === "Muziki") {
+          const media = el.tagName.toLowerCase() === "svg" || el.tagName.toLowerCase() === "img" ? el : el.querySelector("svg, img");
+          if (media) {
+            if (!capturedTopLogoSvg && media.tagName.toLowerCase() === "svg") {
+              capturedTopLogoSvg = media.cloneNode(true);
+            } else if (!capturedTopLogoHtml) {
+              capturedTopLogoHtml = media.outerHTML;
+            }
+          }
+          if (el.style.display !== "none") {
+            el.style.setProperty("display", "none", "important");
+          }
+        }
+      }
+    }
   }
 
   function showModal() {
@@ -5609,7 +5658,7 @@ export default function App() {
 
     const left = document.createElement("div");
     left.style.cssText = "display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;";
-    left.appendChild(makeLogo());
+    left.appendChild(buildLogoNode());
     const lbl = document.createElement("span");
     lbl.textContent = "Muziki — Application & LANGEVINCOM";
     left.appendChild(lbl);
@@ -5631,7 +5680,7 @@ export default function App() {
     devBox.style.cssText = "padding:12px;background:#f1f5f9;border-radius:10px;font-size:13px;line-height:1.6;margin-bottom:12px;";
     devBox.innerHTML =
       "<div><strong>Developpeur :</strong> " + info.studio + "</div>" +
-      "<div><strong>Telephone :</strong> <a href='tel:" + info.tel.replace(/s+/g, "") + "' style='color:#1d4ed8;'>" + info.tel + "</a></div>" +
+      "<div><strong>Telephone :</strong> <a href='tel:" + info.tel.replace(/\s+/g, "") + "' style='color:#1d4ed8;'>" + info.tel + "</a></div>" +
       "<div><strong>Mail :</strong> <a href='mailto:" + info.mail + "' style='color:#1d4ed8;'>" + info.mail + "</a></div>" +
       "<div><strong>Reseaux sociaux :</strong> " +
       "<a href='" + info.facebook + "' target='_blank' rel='noopener noreferrer' style='color:#1d4ed8;'>Facebook</a> · " +
@@ -5702,32 +5751,44 @@ export default function App() {
     document.body.appendChild(wrap);
   }
 
-  function mountFooter() {
-    if (!document.body || document.getElementById("muziki-footer-btn")) return;
-    const oldTiny = document.getElementById("muziki-tiny-footer");
-    if (oldTiny) oldTiny.remove();
+  function syncBottomLeftButton() {
+    if (!document.body) return;
+    hideTopMuzikiBrand();
 
-    const btn = document.createElement("button");
-    btn.id = "muziki-footer-btn";
-    btn.type = "button";
-    btn.style.cssText = "position:fixed;left:10px;bottom:8px;z-index:2147483646;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(15,23,42,0.18);background:rgba(255,255,255,0.95);color:#0f172a;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.12);";
-    btn.appendChild(makeLogo());
-    const t = document.createElement("span");
-    t.textContent = "Muziki";
-    btn.appendChild(t);
-    btn.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      showModal();
-    };
-    document.body.appendChild(btn);
+    let btn = document.getElementById("muziki-footer-btn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "muziki-footer-btn";
+      btn.type = "button";
+      btn.style.cssText = "position:fixed;left:10px;bottom:8px;z-index:2147483646;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid rgba(15,23,42,0.18);background:rgba(255,255,255,0.96);color:#0f172a;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.12);";
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showModal();
+      };
+      document.body.appendChild(btn);
+    }
+
+    if ((capturedTopLogoSvg || capturedTopLogoHtml) && !btn.dataset.logoSynced) {
+      btn.dataset.logoSynced = "1";
+      btn.innerHTML = "";
+      btn.appendChild(buildLogoNode());
+      const t = document.createElement("span");
+      t.textContent = "Muziki";
+      btn.appendChild(t);
+    } else if (btn.children.length === 0) {
+      btn.appendChild(buildLogoNode());
+      const t = document.createElement("span");
+      t.textContent = "Muziki";
+      btn.appendChild(t);
+    }
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountFooter);
+    document.addEventListener("DOMContentLoaded", syncBottomLeftButton);
   } else {
-    mountFooter();
+    syncBottomLeftButton();
   }
-  setInterval(mountFooter, 1500);
+  setInterval(syncBottomLeftButton, 800);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
