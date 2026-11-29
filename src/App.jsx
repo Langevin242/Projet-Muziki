@@ -208,6 +208,39 @@ function genererBadgeNumerique(membre) {
 }
 
 
+
+
+function nomMembreDurci(m, idx = 0, overrides = null) {
+  if (!m || typeof m !== "object") {
+    return "Membre #" + (Number(idx) + 1);
+  }
+  const idKey = m.id !== undefined && m.id !== null ? String(m.id).trim() : "";
+  const ov = (overrides && typeof overrides === "object" && idKey && overrides[idKey] && typeof overrides[idKey] === "object")
+    ? overrides[idKey]
+    : null;
+  const champs = [
+    ov && ov.nom,
+    ov && ov.name,
+    ov && ov.nom_complet,
+    m.nom,
+    m.name,
+    m.nom_complet,
+    m.nomComplet,
+    m.fullName,
+    m.displayName,
+    m.pseudo,
+    [m.prenom, m.nom_famille || m.nomFamille].map((x) => (typeof x === "string" ? x.trim() : "")).filter(Boolean).join(" "),
+    m.email,
+    idKey ? ("Membre " + idKey) : ""
+  ];
+  for (const val of champs) {
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return "Membre #" + (Number(idx) + 1);
+}
+
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
