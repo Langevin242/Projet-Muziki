@@ -6608,13 +6608,13 @@ export default function App() {
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
 
-/* MUZIKI_NOM_PRENOM_DUP_MODIFIER */
+/* MUZIKI_EXPAND_MEMBER_EDIT_FIELDS */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_NOM_PRENOM_DUP_MODIFIER__) return;
-  window.__MUZIKI_NOM_PRENOM_DUP_MODIFIER__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_EXPAND_MEMBER_EDIT_FIELDS__) return;
+  window.__MUZIKI_EXPAND_MEMBER_EDIT_FIELDS__ = true;
 
+  const PROFILES_KEY = "muziki_membres_fiches_completes";
   const MEMBERS_STORE_KEY = "muziki_membres_actifs_clean";
-  let activeEditTarget = null;
 
   function normText(s) {
     return String(s || "")
@@ -6629,11 +6629,27 @@ export default function App() {
   function fullNameKey(nom, prenom) {
     const a = normText(nom);
     const b = normText(prenom);
-    if (a && b) {
-      return [a, b].sort().join("|");
+    if (a && b) return [a, b].sort().join("|");
+    return (a + " " + b).trim().split(" ").filter(Boolean).sort().join("|");
+  }
+
+  function loadProfiles() {
+    try {
+      const raw = localStorage.getItem(PROFILES_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === "object" ? obj : {};
+    } catch (e) {
+      return {};
     }
-    const parts = (a + " " + b).trim().split(" ").filter(Boolean).sort();
-    return parts.join("|");
+  }
+
+  function saveProfile(key, data) {
+    if (!key) return;
+    try {
+      const map = loadProfiles();
+      map[key] = Object.assign({}, map[key] || {}, data);
+      localStorage.setItem(PROFILES_KEY, JSON.stringify(map));
+    } catch (e) {}
   }
 
   function getSavedMembers() {
@@ -6652,31 +6668,6 @@ export default function App() {
     } catch (e) {}
   }
 
-  function collectExistingFullNameKeys() {
-    const keys = new Set();
-    getSavedMembers().forEach((m) => {
-      if (!m || m.retire) return;
-      const k = fullNameKey(m.nom, m.prenom);
-      if (k) keys.add(k);
-    });
-
-    const buttons = Array.from(document.querySelectorAll("button"));
-    buttons.forEach((btn) => {
-      if (!/^Modifier$/i.test((btn.textContent || "").trim())) return;
-      const card = findCardByButton(btn);
-      if (!card || card.style.display === "none") return;
-      const titleEl = card.querySelector("h1, h2, h3, h4, strong, b");
-      const raw = titleEl ? titleEl.textContent : ((card.textContent || "").split(/[\r\n]+/)[0] || "");
-      const cleaned = raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
-      const k = fullNameKey(cleaned, "");
-      if (k && k.indexOf("|") !== -1) {
-        keys.add(k);
-      }
-    });
-
-    return keys;
-  }
-
   function findCardByButton(btn) {
     let cur = btn.parentElement;
     let best = cur;
@@ -6688,6 +6679,31 @@ export default function App() {
       cur = cur.parentElement;
     }
     return best;
+  }
+
+  function collectExistingFullNameKeys() {
+    const keys = new Set();
+    getSavedMembers().forEach((m) => {
+      if (!m || m.retire) return;
+      const k = fullNameKey(m.nom, m.prenom);
+      if (k) keys.add(k);
+    });
+    Object.values(loadProfiles()).forEach((p) => {
+      if (!p) return;
+      const k = fullNameKey(p.nom, p.prenom);
+      if (k) keys.add(k);
+    });
+    Array.from(document.querySelectorAll("button")).forEach((btn) => {
+      if (!/^Modifier$/i.test((btn.textContent || "").trim())) return;
+      const card = findCardByButton(btn);
+      if (!card || card.style.display === "none") return;
+      const titleEl = card.querySelector("h1, h2, h3, h4, strong, b");
+      const raw = titleEl ? titleEl.textContent : ((card.textContent || "").split(/[\r\n]+/)[0] || "");
+      const cleaned = raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
+      const k = fullNameKey(cleaned, "");
+      if (k && k.indexOf("|") !== -1) keys.add(k);
+    });
+    return keys;
   }
 
   function showDupAlert(msg) {
@@ -6702,50 +6718,97 @@ export default function App() {
     setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3500);
   }
 
-  function openSafeEditModal(memberInfo) {
+  function openFullMemberEditModal(memberInfo) {
     if (!document.body || !memberInfo) return;
     const prev = document.getElementById("muziki-clean-edit-modal");
     if (prev) prev.remove();
 
+    const lookupKey = fullNameKey(memberInfo.nom, memberInfo.prenom) || normText(memberInfo.fullDisplay);
+    const savedMap = loadProfiles();
+    const savedProfile = (lookupKey && savedMap[lookupKey]) || {};
+
+    const initial = {
+      nom: savedProfile.nom || memberInfo.nom || "",
+      prenom: savedProfile.prenom || memberInfo.prenom || "",
+      nomFemme: savedProfile.nomFemme || "",
+      nomsEnfants: savedProfile.nomsEnfants || "",
+      nombreEnfants: savedProfile.nombreEnfants != null ? String(savedProfile.nombreEnfants) : "0",
+      telephone: savedProfile.telephone || memberInfo.telephone || "",
+      adresse: savedProfile.adresse || "",
+      email: savedProfile.email || "",
+      dateNaissance: savedProfile.dateNaissance || "",
+      dateAdhesion: savedProfile.dateAdhesion || "",
+      cotisation: savedProfile.cotisation != null ? String(savedProfile.cotisation) : String(memberInfo.cotisation || 25)
+    };
+
     const overlay = document.createElement("div");
     overlay.id = "muziki-clean-edit-modal";
-    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:14px;font-family:system-ui,-apple-system,sans-serif;";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,-apple-system,sans-serif;";
 
     const box = document.createElement("div");
-    box.style.cssText = "width:100%;max-width:420px;background:#ffffff;color:#0f172a;border-radius:16px;padding:18px;box-shadow:0 20px 45px rgba(0,0,0,0.28);display:flex;flex-direction:column;gap:12px;";
+    box.style.cssText = "width:100%;max-width:460px;max-height:90vh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:18px;padding:18px;box-shadow:0 22px 50px rgba(0,0,0,0.3);display:flex;flex-direction:column;gap:11px;box-sizing:border-box;";
 
     const head = document.createElement("div");
-    head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+    head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;background:#ffffff;padding-bottom:6px;z-index:2;";
+
     const hTitle = document.createElement("div");
-    hTitle.style.cssText = "font-size:16px;font-weight:800;";
-    hTitle.textContent = "Modifier le membre : " + (memberInfo.fullDisplay || memberInfo.nom || "");
+    hTitle.style.cssText = "font-size:16px;font-weight:800;color:#0f172a;";
+    const displayTitle = (initial.prenom + " " + initial.nom).trim() || memberInfo.fullDisplay || "Membre";
+    hTitle.textContent = "Modifier le membre : " + displayTitle;
+
     const btnClose = document.createElement("button");
     btnClose.type = "button";
     btnClose.textContent = "Fermer";
-    btnClose.style.cssText = "border:none;background:#e2e8f0;color:#0f172a;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px;cursor:pointer;";
+    btnClose.style.cssText = "border:none;background:#e2e8f0;color:#0f172a;border-radius:8px;padding:6px 11px;font-weight:700;font-size:12px;cursor:pointer;flex-shrink:0;";
     btnClose.onclick = () => overlay.remove();
+
     head.appendChild(hTitle);
     head.appendChild(btnClose);
+    box.appendChild(head);
 
-    const makeInp = (labelTxt, val) => {
+    const makeField = (labelTxt, val, inputType, placeholderTxt) => {
       const lbl = document.createElement("label");
       lbl.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#334155;";
       lbl.textContent = labelTxt;
       const inp = document.createElement("input");
-      inp.type = "text";
+      inp.type = inputType || "text";
       inp.value = val || "";
-      inp.style.cssText = "padding:9px 11px;border-radius:10px;border:1px solid #cbd5e1;font-size:14px;font-weight:500;color:#0f172a;";
+      if (placeholderTxt) inp.placeholder = placeholderTxt;
+      if (inputType === "number") {
+        inp.min = "0";
+        inp.step = "1";
+      }
+      inp.style.cssText = "width:100%;padding:9px 11px;border-radius:10px;border:1px solid #cbd5e1;font-size:14px;font-weight:500;color:#0f172a;background:#fff;box-sizing:border-box;";
       lbl.appendChild(inp);
       return { lbl, inp };
     };
 
-    const fNom = makeInp("Nom", memberInfo.nom);
-    const fPrenom = makeInp("Prenom", memberInfo.prenom);
-    const fTel = makeInp("Telephone", memberInfo.telephone);
-    const fCotis = makeInp("Cotisation mensuelle (EUR)", memberInfo.cotisation || "25");
+    const fNom = makeField("Nom", initial.nom, "text", "Nom du membre");
+    const fPrenom = makeField("Prenom", initial.prenom, "text", "Prenom du membre");
+    const fFemme = makeField("Nom de la femme", initial.nomFemme, "text", "Nom et prenom de l'epouse");
+    const fEnfantsNoms = makeField("Noms des enfants", initial.nomsEnfants, "text", "Ex. : Laurys, Pole-Sema");
+    const fEnfantsNb = makeField("Nombre d'enfants", initial.nombreEnfants, "number", "0");
+    const fTel = makeField("Numero de telephone", initial.telephone, "tel", "Ex. : +33 6 00 00 00 00");
+    const fAdresse = makeField("Adresse", initial.adresse, "text", "Adresse postale complete");
+    const fMail = makeField("Mail", initial.email, "email", "exemple@domaine.fr");
+    const fNaissance = makeField("Date de naissance", initial.dateNaissance, "date", "");
+    const fAdhesion = makeField("Date d'adhesion", initial.dateAdhesion, "date", "");
+    const fCotis = makeField("Cotisation mensuelle (EUR)", initial.cotisation, "number", "25");
+
+    // Auto-calculer le nombre d'enfants si des noms sont saisis et que le champ reste a 0
+    fEnfantsNoms.inp.addEventListener("blur", () => {
+      const listNames = fEnfantsNoms.inp.value.split(/[,;/]+/).map((s) => s.trim()).filter(Boolean);
+      if (listNames.length > 0 && (!fEnfantsNb.inp.value || Number(fEnfantsNb.inp.value) === 0)) {
+        fEnfantsNb.inp.value = String(listNames.length);
+      }
+    });
+
+    [fNom, fPrenom, fFemme, fEnfantsNoms, fEnfantsNb, fTel, fAdresse, fMail, fNaissance, fAdhesion, fCotis].forEach((f) => {
+      box.appendChild(f.lbl);
+    });
 
     const actions = document.createElement("div");
-    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:4px;";
+    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:6px;padding-top:8px;border-top:1px solid #e2e8f0;";
 
     const btnCancel = document.createElement("button");
     btnCancel.type = "button";
@@ -6760,23 +6823,44 @@ export default function App() {
     btnSave.onclick = () => {
       const nextNom = fNom.inp.value.trim();
       const nextPrenom = fPrenom.inp.value.trim();
-      const nextFull = (nextPrenom + " " + nextNom).trim() || nextNom || nextPrenom;
-      if (!nextFull) return;
+      const nextFull = (nextPrenom + " " + nextNom).trim() || nextNom || nextPrenom || displayTitle;
+      const parsedNbEnfants = fEnfantsNb.inp.value !== "" ? Math.max(0, Number(fEnfantsNb.inp.value) || 0) : fEnfantsNoms.inp.value.split(/[,;/]+/).map((s) => s.trim()).filter(Boolean).length;
+      const cotisVal = Number(fCotis.inp.value);
+      const finalCotis = Number.isFinite(cotisVal) && cotisVal > 0 ? cotisVal : 25;
 
-      const list = getSavedMembers();
-      const oldKey = fullNameKey(memberInfo.nom, memberInfo.prenom);
-      const idx = list.findIndex((m) => fullNameKey(m.nom, m.prenom) === oldKey);
-      const updated = {
+      const record = {
         nom: nextNom || nextFull,
         prenom: nextPrenom,
         fullDisplay: nextFull,
+        nomFemme: fFemme.inp.value.trim(),
+        nomsEnfants: fEnfantsNoms.inp.value.trim(),
+        nombreEnfants: parsedNbEnfants,
         telephone: fTel.inp.value.trim(),
-        cotisation: Number(fCotis.inp.value) > 0 ? Number(fCotis.inp.value) : 25,
-        retire: false
+        adresse: fAdresse.inp.value.trim(),
+        email: fMail.inp.value.trim(),
+        dateNaissance: fNaissance.inp.value.trim(),
+        dateAdhesion: fAdhesion.inp.value.trim(),
+        cotisation: finalCotis,
+        retire: false,
+        updatedAt: new Date().toISOString()
       };
-      if (idx !== -1) list[idx] = updated;
-      else list.push(updated);
-      saveMembers(list);
+
+      const nextKey = fullNameKey(record.nom, record.prenom) || normText(nextFull);
+      if (lookupKey && lookupKey !== nextKey) {
+        const currentMap = loadProfiles();
+        delete currentMap[lookupKey];
+        try { localStorage.setItem(PROFILES_KEY, JSON.stringify(currentMap)); } catch (e) {}
+      }
+      saveProfile(nextKey, record);
+
+      const membersList = getSavedMembers();
+      const idx = membersList.findIndex((m) => {
+        const mk = fullNameKey(m.nom, m.prenom) || normText(m.fullDisplay || m.nom);
+        return (lookupKey && mk === lookupKey) || (nextKey && mk === nextKey);
+      });
+      if (idx !== -1) membersList[idx] = Object.assign({}, membersList[idx], record);
+      else membersList.push(record);
+      saveMembers(membersList);
 
       if (memberInfo.card) {
         const headEl = memberInfo.card.querySelector("h1, h2, h3, h4, strong, b");
@@ -6787,13 +6871,8 @@ export default function App() {
 
     actions.appendChild(btnCancel);
     actions.appendChild(btnSave);
-
-    box.appendChild(head);
-    box.appendChild(fNom.lbl);
-    box.appendChild(fPrenom.lbl);
-    box.appendChild(fTel.lbl);
-    box.appendChild(fCotis.lbl);
     box.appendChild(actions);
+
     overlay.appendChild(box);
     overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
     document.body.appendChild(overlay);
@@ -6803,9 +6882,10 @@ export default function App() {
   document.addEventListener("click", (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
     if (!btn) return;
+    if (btn.closest("#muziki-clean-edit-modal")) return;
     const txt = (btn.textContent || "").trim().toLowerCase();
 
-    if (/ajouter.*membre|enregistrer.*membre|valider.*membre|ajouter/i.test(txt) && !/retirer|modifier|encaisser/i.test(txt)) {
+    if (/ajouter.*membre|enregistrer.*membre|valider.*membre|ajouter/i.test(txt) && !/retirer|modifier|encaisser|fermer|annuler/i.test(txt)) {
       const formScope = btn.closest("form, div, section") || document.body;
       const inputs = Array.from(formScope.querySelectorAll("input[type='text'], input:not([type])"));
       let nomVal = "";
@@ -6813,7 +6893,7 @@ export default function App() {
       inputs.forEach((inp) => {
         const hint = ((inp.labels && inp.labels[0] && inp.labels[0].textContent) || inp.placeholder || inp.name || inp.id || "").toLowerCase();
         if (hint.indexOf("prenom") !== -1) prenomVal = inp.value.trim();
-        else if (hint.indexOf("nom") !== -1 && hint.indexOf("prenom") === -1) nomVal = inp.value.trim();
+        else if (hint.indexOf("nom") !== -1 && hint.indexOf("prenom") === -1 && hint.indexOf("femme") === -1 && hint.indexOf("enfant") === -1) nomVal = inp.value.trim();
       });
       if (!nomVal && !prenomVal && inputs.length >= 2) {
         nomVal = (inputs[0].value || "").trim();
@@ -6831,7 +6911,7 @@ export default function App() {
     }
   }, true);
 
-  // Intercepter proprement le clic sur Modifier pour cibler le bon membre sans page blanche
+  // Intercepter le clic sur Modifier et ouvrir la fiche complete du membre clique
   document.addEventListener("click", (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
     if (!btn) return;
@@ -6847,16 +6927,15 @@ export default function App() {
       const parts = cleaned.split(/\s+/).filter(Boolean);
       const prenom = parts.length > 1 ? parts[0] : "";
       const nom = parts.length > 1 ? parts.slice(1).join(" ") : cleaned;
-      activeEditTarget = {
+      openFullMemberEditModal({
         card: card,
         fullDisplay: cleaned,
         nom: nom,
         prenom: prenom,
         telephone: "",
         cotisation: 25
-      };
-      openSafeEditModal(activeEditTarget);
+      });
     }
   }, true);
 })();
-/* END_MUZIKI_NOM_PRENOM_DUP_MODIFIER */
+/* END_MUZIKI_EXPAND_MEMBER_EDIT_FIELDS */
