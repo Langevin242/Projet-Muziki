@@ -209,6 +209,7 @@ function genererBadgeNumerique(membre) {
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
+
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
