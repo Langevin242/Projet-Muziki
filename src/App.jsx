@@ -4652,9 +4652,10 @@ export default function App() {
 }
 
 
+
+
 /* MUZIKI_DIRECT_UI_CONTROLLER */
-if (typeof window !== "undefined" && !window.__MUZIKI_DIRECT_UI_INSTALLED__) {
-  window.__MUZIKI_DIRECT_UI_INSTALLED__ = true;
+if (typeof window !== "undefined") {
   const getColors = (raw) => {
     const p = String(raw || "France").trim().toLowerCase();
     if (p.includes("congo") && !p.includes("rd") && !p.includes("democratique")) {
@@ -4684,64 +4685,68 @@ if (typeof window !== "undefined" && !window.__MUZIKI_DIRECT_UI_INSTALLED__) {
       } catch {}
       const { bg, fg } = getColors(paysVal);
 
-      const btns = Array.from(document.querySelectorAll("button, a, [role=button]"));
-      btns.forEach((btn) => {
-        const label = (btn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-        if (
-          label === "president" || label === "président" ||
-          label === "tresorier" || label === "trésorier" ||
-          label === "tresorerie" || label === "trésorerie" ||
-          label === "secretaire" || label === "secrétaire"
-        ) {
-          btn.style.setProperty("background", bg, "important");
-          btn.style.setProperty("color", fg, "important");
-          btn.style.setProperty("font-weight", "800", "important");
-          btn.style.setProperty("border", "1px solid rgba(15, 23, 42, 0.25)", "important");
-          if (!btn.dataset.muzikiBound) {
-            btn.dataset.muzikiBound = "1";
-            btn.addEventListener("click", () => {
-              if (label.startsWith("presid") || label.startsWith("présid")) window.__MUZIKI_ACTIVE_ROLE__ = "president";
-              else if (label.startsWith("tresor") || label.startsWith("trésor")) window.__MUZIKI_ACTIVE_ROLE__ = "tresorerie";
+      const candidates = Array.from(document.querySelectorAll("button, a, [role=button], div, section"));
+      candidates.forEach((el) => {
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+        const isRole =
+          txt === "president" || txt === "président" ||
+          txt === "tresorier" || txt === "trésorier" ||
+          txt === "tresorerie" || txt === "trésorerie" ||
+          txt === "secretaire" || txt === "secrétaire";
+
+        if (isRole && el.children.length <= 2) {
+          el.style.setProperty("background", bg, "important");
+          el.style.setProperty("color", fg, "important");
+          el.style.setProperty("font-weight", "800", "important");
+          el.style.setProperty("border", "1px solid rgba(15, 23, 42, 0.25)", "important");
+          if (!el.dataset.muzikiRoleBound) {
+            el.dataset.muzikiRoleBound = "1";
+            el.addEventListener("click", () => {
+              if (txt.startsWith("presid") || txt.startsWith("présid")) window.__MUZIKI_ACTIVE_ROLE__ = "president";
+              else if (txt.startsWith("tresor") || txt.startsWith("trésor")) window.__MUZIKI_ACTIVE_ROLE__ = "tresorerie";
               else window.__MUZIKI_ACTIVE_ROLE__ = "secretaire";
               setTimeout(applyAllUI, 0);
-              setTimeout(applyAllUI, 80);
+              setTimeout(applyAllUI, 100);
             });
           }
-        } else if (/^(accueil|<- arriere|<- arrière)$/i.test(label) && !btn.dataset.muzikiHomeBound) {
-          btn.dataset.muzikiHomeBound = "1";
-          btn.addEventListener("click", () => {
+        } else if (/^(accueil|<- arriere|<- arrière)$/i.test(txt) && el.children.length <= 2 && !el.dataset.muzikiHomeBound) {
+          el.dataset.muzikiHomeBound = "1";
+          el.addEventListener("click", () => {
             window.__MUZIKI_ACTIVE_ROLE__ = "";
             setTimeout(applyAllUI, 0);
-            setTimeout(applyAllUI, 80);
+            setTimeout(applyAllUI, 100);
           });
+        } else if (txt === "support (langevincom@gmail.com)" && el.children.length === 0) {
+          el.style.setProperty("display", "none", "important");
         }
       });
 
       const allowPred = window.__MUZIKI_ACTIVE_ROLE__ === "president" || window.__MUZIKI_ACTIVE_ROLE__ === "tresorerie";
-      const divs = Array.from(document.querySelectorAll("div, section, article"));
-      for (let i = divs.length - 1; i >= 0; i--) {
-        const d = divs[i];
-        const t = d.textContent || "";
-        if (t.includes("TRESORIE PREDICTIVE") && t.length < 700) {
-          d.style.setProperty("display", allowPred ? "" : "none", "important");
-          break;
+      const containers = Array.from(document.querySelectorAll("div, section, article"));
+      for (const c of containers) {
+        const t = c.textContent || "";
+        if ((t.includes("TRESORIE PREDICTIVE") || t.includes("Projection 30j")) && t.includes("Radar & Simulateur") && t.length < 900) {
+          c.style.setProperty("display", allowPred ? "" : "none", "important");
         }
       }
     } catch {}
   };
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", applyAllUI);
-  } else {
-    applyAllUI();
+  if (!window.__MUZIKI_DIRECT_UI_INSTALLED__) {
+    window.__MUZIKI_DIRECT_UI_INSTALLED__ = true;
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", applyAllUI);
+    } else {
+      applyAllUI();
+    }
+    const mo = new MutationObserver(applyAllUI);
+    const startObs = () => {
+      if (document.body) mo.observe(document.body, { childList: true, subtree: true });
+    };
+    if (document.body) startObs();
+    else document.addEventListener("DOMContentLoaded", startObs);
+    window.addEventListener("storage", applyAllUI);
+    window.addEventListener("muziki:pays-change", applyAllUI);
+    setInterval(applyAllUI, 300);
   }
-  const mo = new MutationObserver(applyAllUI);
-  const startObs = () => {
-    if (document.body) mo.observe(document.body, { childList: true, subtree: true });
-  };
-  if (document.body) startObs();
-  else document.addEventListener("DOMContentLoaded", startObs);
-  window.addEventListener("storage", applyAllUI);
-  window.addEventListener("muziki:pays-change", applyAllUI);
-  setInterval(applyAllUI, 400);
 }
