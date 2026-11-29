@@ -1,190 +1,82 @@
-import React, { useState, useEffect } from "react";
-import axios from "axios";
+import { useState, useEffect } from 'react';
+import axios from 'axios';
 
 const API =
-  (typeof import.meta !== "undefined" &&
+  (typeof import.meta !== 'undefined' &&
     import.meta.env &&
     import.meta.env.VITE_API_URL) ||
-  "http://localhost:8000";
-const SUPPORT_EMAIL = "langevincom@gmail.com";
+  'http://localhost:8000';
+const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 2000;
-const STORAGE_ARCHIVES_KEY = "muziki_archives_ex_membres";
-const STORAGE_OVERRIDES_KEY = "muziki_membres_overrides";
-const STORAGE_LOCAUX_KEY = "muziki_membres_locaux";
-const STORAGE_ASSO_KEY = "muziki_nom_association";
-const STORAGE_DEVISE_KEY = "muziki_devise_defaut";
+const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
+const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
 const DUREE_ESSAI_JOURS = 30;
 const DUREE_ESSAI_MS = DUREE_ESSAI_JOURS * 24 * 60 * 60 * 1000;
-const STORAGE_ESSAI_KEY = "muziki_essai_debut";
-const STORAGE_ABONNEMENT_KEY = "muziki_abonnement_actif";
-
-const MEMBRES_MUZIKI_REQUIS = [
-  "Alfred Mbandza",
-  "Brice Mbandza",
-  "Brice Matingou",
-  "Arnaud Nzoungou",
-  "Dalin Basimba",
-  "Hilaire Mbemba",
-  "Jacque Mousikanda",
-  "Gheotry Malonga",
-  "Tchitche Ngoma",
-  "Rock Vounzi",
-  "Karl Koubemba"
-];
-
-const DEVISES_DISPONIBLES = [
-  { code: "EUR", label: "EUR (€)" },
-  { code: "USD", label: "USD ($)" },
-  { code: "CDF", label: "CDF (FC)" },
-  { code: "XAF", label: "XAF (FCFA)" }
-];
+const STORAGE_ESSAI_KEY = 'muziki_essai_debut';
+const STORAGE_ABONNEMENT_KEY = 'muziki_abonnement_actif';
 
 const MOIS_LISTE = [
-  "Jan", "Fev", "Mar", "Avr", "Mai", "Juin",
-  "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"
+  'Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin',
+  'Juil', 'Aou', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
 
 const MOTIFS_RETRAIT = [
-  { value: "demission", label: "Demission" },
-  { value: "radiation", label: "Radiation" },
-  { value: "suspension", label: "Suspension" },
-  { value: "deces", label: "Deces" }
+  { value: 'demission', label: 'Demission' },
+  { value: 'radiation', label: 'Radiation' },
+  { value: 'suspension', label: 'Suspension' },
+  { value: 'deces', label: 'Deces' },
 ];
 
-const STATUTS_RETIRES = ["demission", "radiation", "suspension", "deces"];
+const STATUTS_RETIRES = ['demission', 'radiation', 'suspension', 'deces'];
 
 const FAQ_ITEMS = [
   {
-    q: "1. Comment modifier le profil d un membre ou le contacter ?",
-    r: "Sur chaque carte membre, utilisez \"Modifier\" pour mettre a jour ses coordonnees et sa famille, ou \"Contacter\" pour appeler, envoyer un e-mail, ouvrir WhatsApp ou generer un message intelligent."
+    q: '1. Comment modifier le profil d un membre ou le contacter ?',
+    r: 'Sur chaque carte membre, utilisez "Modifier" pour mettre a jour ses coordonnees et sa famille, ou "Contacter" pour appeler, envoyer un e-mail, ouvrir WhatsApp ou generer un message intelligent.',
   },
   {
-    q: "2. Quelles sont les nouveautes dans le menu President ?",
-    r: "Le menu President se concentre sur Dashboard et ODJ & PV avec votes flash de reunion pour un pilotage clair."
+    q: '2. Quelles sont les nouveautes dans le menu President ?',
+    r: 'Le menu President se concentre sur Dashboard et ODJ & PV avec votes flash de reunion pour un pilotage clair.',
   },
   {
-    q: "3. Comment fonctionne l essai gratuit de 30 jours ?",
-    r: "Pendant 30 jours, toutes les fonctionnalites sont actives sans plafond de membres ni blocage d options."
+    q: '3. Comment fonctionne l essai gratuit de 30 jours ?',
+    r: 'Pendant 30 jours, toutes les fonctionnalites sont actives sans plafond de membres ni blocage d options.',
   },
   {
-    q: "4. Combien de temps les profils des ex-membres sont-ils archives ?",
-    r: "Les profils retires sont archives pendant 2 ans et exclus de la liste des membres actifs."
+    q: '4. Combien de temps les profils des ex-membres sont-ils archives ?',
+    r: 'Les profils retires sont archives pendant 2 ans et exclus de la liste des membres actifs.',
   },
   {
-    q: "5. Que se passe-t-il si un membre a un pret ou une dette en cours lors du retrait ?",
-    r: "Une alerte rouge affiche le montant total et le motif des engagements en cours et exige une confirmation explicite."
+    q: '5. Que se passe-t-il si un membre a un pret ou une dette en cours lors du retrait ?',
+    r: 'Une alerte rouge affiche le montant total et le motif des engagements en cours et exige une confirmation explicite.',
   },
   {
-    q: "6. Comment utiliser le Radar Predictif et le Simulateur What-If ?",
-    r: "Le Radar estime le solde a 30 jours et le simulateur permet de tester un taux de recouvrement ou un ecart de caisse en direct."
+    q: '6. Comment utiliser le Radar Predictif et le Simulateur What-If ?',
+    r: 'Le Radar estime le solde a 30 jours et le simulateur permet de tester un taux de recouvrement ou un ecart de caisse en direct.',
   },
   {
-    q: "7. Comment preparer le deploiement / production avec une URL API distante ?",
-    r: "Definissez VITE_API_URL dans un fichier .env (ex: VITE_API_URL=https://api.votredomaine.com) avant de lancer le build."
+    q: '7. Comment preparer le deploiement / production avec une URL API distante ?',
+    r: 'Definissez VITE_API_URL dans un fichier .env (ex: VITE_API_URL=https://api.votredomaine.com) avant de lancer le build.',
   },
   {
-    q: "8. Comment relier l application a la banque et recevoir des notifications ?",
-    r: "Dans Tresorier > Banque & Rap., activez la liaison bancaire optionnelle pour suivre les mouvements en temps reel."
+    q: '8. Comment relier l application a la banque et recevoir des notifications ?',
+    r: 'Dans Tresorier > Banque & Rap., activez la liaison bancaire optionnelle pour suivre les mouvements en temps reel.',
   },
   {
-    q: "9. Comment preparer le rapport financier avant une reunion ?",
-    r: "Dans Tresorier > Banque & Rap., renseignez le titre/date de reunion puis cliquez sur Imprimer ou WhatsApp."
+    q: '9. Comment preparer le rapport financier avant une reunion ?',
+    r: 'Dans Tresorier > Banque & Rap., renseignez le titre/date de reunion puis cliquez sur Imprimer ou WhatsApp.',
   },
   {
-    q: "10. Comment naviguer rapidement entre les ecrans ?",
-    r: "Utilisez \"<- Arriere\", \"Avant ->\", \"Accueil\" ou cliquez sur Muziki en haut."
-  }
+    q: '10. Comment naviguer rapidement entre les ecrans ?',
+    r: 'Utilisez "<- Arriere", "Avant ->", "Accueil" ou cliquez sur Muziki en haut.',
+  },
 ];
-
-function obtenirNomMembre(membre, indexFallback) {
-  if (!membre) return "Membre " + ((indexFallback || 0) + 1);
-  if (membre.nom && String(membre.nom).trim()) {
-    return String(membre.nom).trim();
-  }
-  if (membre.nomComplet && String(membre.nomComplet).trim()) {
-    return String(membre.nomComplet).trim();
-  }
-  var combine = [membre.prenom, membre.nom].filter(Boolean).join(" ").trim();
-  return combine || ("Membre " + ((indexFallback || 0) + 1));
-}
-
-function chargerMembresParDefaut() {
-  var baseMembres = MEMBRES_MUZIKI_REQUIS.map(function (nomComplet, idx) {
-    var parties = nomComplet.trim().split(/\s+/);
-    var prenom = parties[0] || nomComplet;
-    var nomFamille = parties.slice(1).join(" ") || nomComplet;
-    return {
-      id: idx + 1,
-      nom: nomComplet,
-      nomComplet: nomComplet,
-      prenom: prenom,
-      nomFamille: nomFamille,
-      statut: "A jour",
-      cotisationMensuelle: COTISATION_MENSUELLE,
-      mois_cotises: idx % 2 === 0 ? ["Jan", "Fev"] : ["Fev"],
-      telephone: "",
-      email: "",
-      adresse: ""
-    };
-  });
-
-  try {
-    var raw = localStorage.getItem(STORAGE_LOCAUX_KEY);
-    var parsed = raw ? JSON.parse(raw) : [];
-    var liste = Array.isArray(parsed) ? parsed : [];
-    var existants = {};
-    liste.forEach(function (m, idx) {
-      var cle = obtenirNomMembre(m, idx).toLowerCase();
-      existants[cle] = true;
-    });
-    var fusion = liste.slice();
-    baseMembres.forEach(function (item) {
-      if (!existants[item.nom.toLowerCase()]) {
-        fusion.push(item);
-      }
-    });
-    var resultat = fusion.length > 0 ? fusion : baseMembres;
-    localStorage.setItem(STORAGE_LOCAUX_KEY, JSON.stringify(resultat));
-    return resultat;
-  } catch (e) {
-    return baseMembres;
-  }
-}
-
-function obtenirNomAssociationMuziki() {
-  try {
-    var val = localStorage.getItem(STORAGE_ASSO_KEY);
-    return val && val.trim() ? val.trim() : "Muziki";
-  } catch (e) {
-    return "Muziki";
-  }
-}
-
-function obtenirDeviseDefautMuziki() {
-  try {
-    var val = localStorage.getItem(STORAGE_DEVISE_KEY);
-    return val && val.trim() ? val.trim().toUpperCase() : "EUR";
-  } catch (e) {
-    return "EUR";
-  }
-}
-
-function formaterMontantMuziki(montant, deviseCode) {
-  var n = Number(montant);
-  var val = Number.isFinite(n) ? n.toLocaleString("fr-FR") : "0";
-  var code = String(deviseCode || "EUR").trim().toUpperCase();
-  if (code === "EUR") return val + " EUR";
-  if (code === "USD") return val + " USD";
-  if (code === "CDF") return val + " CDF";
-  if (code === "XAF") return val + " XAF";
-  return val + " " + code;
-}
 
 function getEtatEssai() {
   try {
-    const abonne = localStorage.getItem(STORAGE_ABONNEMENT_KEY) === "true";
+    const abonne = localStorage.getItem(STORAGE_ABONNEMENT_KEY) === 'true';
     if (abonne) {
       return { abonne: true, expire: false, joursRestants: DUREE_ESSAI_JOURS };
     }
@@ -199,7 +91,7 @@ function getEtatEssai() {
     return {
       abonne: false,
       expire: restantMs <= 0,
-      joursRestants
+      joursRestants,
     };
   } catch {
     return { abonne: false, expire: false, joursRestants: DUREE_ESSAI_JOURS };
@@ -208,19 +100,19 @@ function getEtatEssai() {
 
 function genererReponseIA(question) {
   const txt = question.toLowerCase();
-  if (txt.includes("modifier") || txt.includes("contacter") || txt.includes("whatsapp")) {
-    return "Chaque carte membre propose \"Modifier\" (edition complete du profil) et \"Contacter\" (appel, mail, WhatsApp et redaction assistee).";
+  if (txt.includes('modifier') || txt.includes('contacter') || txt.includes('whatsapp')) {
+    return 'Chaque carte membre propose "Modifier" (edition complete du profil) et "Contacter" (appel, mail, WhatsApp et redaction assistee).';
   }
-  if (txt.includes("radar") || txt.includes("predict") || txt.includes("simul")) {
-    return "Le Radar Predictif simule la projection a 30 jours et le simulateur What-If ajuste le recouvrement et les ecarts de caisse en direct.";
+  if (txt.includes('radar') || txt.includes('predict') || txt.includes('simul')) {
+    return 'Le Radar Predictif simule la projection a 30 jours et le simulateur What-If ajuste le recouvrement et les ecarts de caisse en direct.';
   }
-  if (txt.includes("prod") || txt.includes("url") || txt.includes("env") || txt.includes("deploi")) {
-    return "L application lit VITE_API_URL si defini (sinon http://localhost:8000), ideal pour basculer vers un serveur de production.";
+  if (txt.includes('prod') || txt.includes('url') || txt.includes('env') || txt.includes('deploi')) {
+    return 'L application lit VITE_API_URL si defini (sinon http://localhost:8000), ideal pour basculer vers un serveur de production.';
   }
-  if (txt.includes("vote") || txt.includes("odj") || txt.includes("pv")) {
-    return "Dans ODJ & PV, vous pouvez lancer un vote flash (Pour / Contre / Abstention) pendant une reunion.";
+  if (txt.includes('vote') || txt.includes('odj') || txt.includes('pv')) {
+    return 'Dans ODJ & PV, vous pouvez lancer un vote flash (Pour / Contre / Abstention) pendant une reunion.';
   }
-  return "Je peux vous aider sur : Modifier/Contacter, Radar & Simulateur What-If, Vote flash ODJ/PV, deploiement VITE_API_URL et rapports.";
+  return 'Je peux vous aider sur : Modifier/Contacter, Radar & Simulateur What-If, Vote flash ODJ/PV, deploiement VITE_API_URL et rapports.';
 }
 
 function nettoyerArchivesExpirees(liste) {
@@ -240,7 +132,7 @@ function chargerArchivesDepuisStorage() {
     localStorage.setItem(STORAGE_ARCHIVES_KEY, JSON.stringify(valides));
     return valides;
   } catch (e) {
-    console.error("Erreur lecture archives ex-membres:", e);
+    console.error('Erreur lecture archives ex-membres:', e);
     return [];
   }
 }
@@ -250,7 +142,7 @@ function sauvegarderArchivesDansStorage(liste) {
     const valides = nettoyerArchivesExpirees(liste);
     localStorage.setItem(STORAGE_ARCHIVES_KEY, JSON.stringify(valides));
   } catch (e) {
-    console.error("Erreur sauvegarde archives ex-membres:", e);
+    console.error('Erreur sauvegarde archives ex-membres:', e);
   }
 }
 
@@ -259,7 +151,7 @@ function chargerOverridesMembres() {
     const brut = localStorage.getItem(STORAGE_OVERRIDES_KEY);
     if (!brut) return {};
     const parsed = JSON.parse(brut);
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
   }
@@ -269,13 +161,13 @@ function sauvegarderOverridesMembres(overrides) {
   try {
     localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(overrides || {}));
   } catch (e) {
-    console.error("Erreur sauvegarde modifications membres:", e);
+    console.error('Erreur sauvegarde modifications membres:', e);
   }
 }
 
 const notifierErreurApi = (err, messageHttpParDefaut, showToast) => {
   if (!err || !err.response) {
-    showToast(`API inaccessible (${API}) : mode local actif`);
+    showToast(`API inaccessible (${API}) : verifiez que le backend est demarre`);
   } else {
     showToast(`${messageHttpParDefaut} (HTTP ${err.response.status})`);
   }
@@ -284,7 +176,7 @@ const notifierErreurApi = (err, messageHttpParDefaut, showToast) => {
 function calculerAbsencesRepetees(listeAbsences) {
   const compteur = {};
   for (const a of listeAbsences || []) {
-    const cle = (a.nom_membre || "").trim();
+    const cle = (a.nom_membre || '').trim();
     if (!cle) continue;
     compteur[cle] = (compteur[cle] || 0) + 1;
   }
@@ -294,34 +186,28 @@ function calculerAbsencesRepetees(listeAbsences) {
 }
 
 function getMoisCotisesPourMembre(membre, indexMembre) {
-  if (Array.isArray(membre && membre.mois_cotises)) {
+  if (Array.isArray(membre.mois_cotises)) {
     return membre.mois_cotises;
   }
-  if (Array.isArray(membre && membre.moisCotises)) {
-    return membre.moisCotises;
-  }
-  if (membre && membre.statut === "paye") {
+  if (membre.statut === 'paye') {
     const nb = Math.min(12, Math.max(1, (indexMembre % 6) + 1));
     return MOIS_LISTE.slice(0, nb);
   }
-  return indexMembre % 2 === 0 ? ["Jan", "Fev"] : ["Fev"];
+  return indexMembre % 2 === 0 ? ['Jan'] : [];
 }
 
 function genererBadgeNumerique(membre) {
-  const nomRef = obtenirNomMembre(membre, 0);
-  const base = `${(membre && membre.id) || "M"}-${nomRef.replace(/\s+/g, "").toUpperCase()}`;
+  const base = `${membre.id || 'M'}-${(membre.nom || 'MEMBRE').replace(/\s+/g, '').toUpperCase()}`;
   let hash = 0;
   for (let i = 0; i < base.length; i += 1) {
     hash = (hash * 31 + base.charCodeAt(i)) % 999999;
   }
-  return `MZK-${String((membre && membre.id) || 0).padStart(3, "0")}-${String(hash).padStart(6, "0")}`;
+  return `MZK-${String(membre.id || 0).padStart(3, '0')}-${String(hash).padStart(6, '0')}`;
 }
 
 export default function App() {
-  const [nomAssociation, setNomAssociation] = useState(() => obtenirNomAssociationMuziki());
-  const [devise, setDevise] = useState(() => obtenirDeviseDefautMuziki());
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
-  const [membres, setMembres] = useState(() => chargerMembresParDefaut());
+  const [membres, setMembres] = useState([]);
   const [overridesMembres, setOverridesMembres] = useState(() => chargerOverridesMembres());
   const [dashboard, setDashboard] = useState(null);
   const [docs, setDocs] = useState([]);
@@ -331,168 +217,149 @@ export default function App() {
   const [logoValide, setLogoValide] = useState(true);
 
   const [membresRetires, setMembresRetires] = useState(() => chargerArchivesDepuisStorage());
-  const [motifRetraitChoisi, setMotifRetraitChoisi] = useState("demission");
-  const [detailRetrait, setDetailRetrait] = useState("");
+  const [motifRetraitChoisi, setMotifRetraitChoisi] = useState('demission');
+  const [detailRetrait, setDetailRetrait] = useState('');
   const [alerteDetteConfirmee, setAlerteDetteConfirmee] = useState(false);
 
   const [membreAEditer, setMembreAEditer] = useState(null);
   const [formEdit, setFormEdit] = useState({
-    nom: "",
-    telephone: "",
-    email: "",
-    adresse: "",
-    nom_conjoint: "",
-    noms_enfants: "",
-    nom_pere: "",
-    nom_mere: ""
+    nom: '',
+    telephone: '',
+    email: '',
+    adresse: '',
+    nom_conjoint: '',
+    noms_enfants: '',
+    nom_pere: '',
+    nom_mere: '',
   });
 
   const [membreAContacter, setMembreAContacter] = useState(null);
-  const [motifMessageContact, setMotifMessageContact] = useState("rappel_cotisation");
+  const [motifMessageContact, setMotifMessageContact] = useState('rappel_cotisation');
 
+  // Simulateur What-If Trésorier
   const [simRecouvrementPct, setSimRecouvrementPct] = useState(80);
   const [simAjustementCaisse, setSimAjustementCaisse] = useState(0);
 
-  const [motionVote, setMotionVote] = useState("Adoption du budget mensuel");
+  // Vote flash en réunion (ODJ & PV)
+  const [motionVote, setMotionVote] = useState('Adoption du budget mensuel');
   const [votesPour, setVotesPour] = useState(0);
   const [votesContre, setVotesContre] = useState(0);
   const [votesAbstention, setVotesAbstention] = useState(0);
 
   const [journalAudit, setJournalAudit] = useState([
     {
-      id: "audit-init",
-      heure: "Systeme",
-      categorie: "TRANSPARENCE",
-      detail: "Journal financier actif : chaque paiement, pret, depense, modification ou retrait est trace."
-    }
+      id: 'audit-init',
+      heure: 'Systeme',
+      categorie: 'TRANSPARENCE',
+      detail: 'Journal financier actif : chaque paiement, pret, depense, modification ou retrait est trace.',
+    },
   ]);
 
   const [moisParMembre, setMoisParMembre] = useState({});
 
   const [banqueReliee, setBanqueReliee] = useState(false);
-  const [banqueNom, setBanqueNom] = useState("Rawbank / EquityBCDC");
-  const [banqueIban, setBanqueIban] = useState("");
+  const [banqueNom, setBanqueNom] = useState('Rawbank / EquityBCDC');
+  const [banqueIban, setBanqueIban] = useState('');
   const [notificationsBanque, setNotificationsBanque] = useState([
     {
-      id: "init-1",
-      heure: "Temps reel",
-      texte: "Module bancaire pret : activez la liaison pour recevoir les mouvements en direct."
-    }
+      id: 'init-1',
+      heure: 'Temps reel',
+      texte: 'Module bancaire pret : activez la liaison pour recevoir les mouvements en direct.',
+    },
   ]);
 
-  const [titreReunion, setTitreReunion] = useState("Reunion mensuelle Muziki");
+  const [titreReunion, setTitreReunion] = useState('Reunion mensuelle Muziki');
   const [dateReunion, setDateReunion] = useState(() => new Date().toISOString().slice(0, 10));
-  const [noteReunion, setNoteReunion] = useState("");
+  const [noteReunion, setNoteReunion] = useState('');
   const [rapportApercu, setRapportApercu] = useState(false);
 
-  const [historique, setHistorique] = useState([{ vue: "tresorier", sousPage: "dashboard" }]);
+  const [historique, setHistorique] = useState([{ vue: 'hub', sousPage: 'dashboard' }]);
   const [indexHist, setIndexHist] = useState(0);
 
-  const courant = historique[indexHist] || { vue: "tresorier", sousPage: "dashboard" };
+  const courant = historique[indexHist] || { vue: 'hub', sousPage: 'dashboard' };
   const vue = courant.vue;
   const sousPage = courant.sousPage;
 
-  const [recherche, setRecherche] = useState("");
-  const [filtreStatut, setFiltreStatut] = useState("tous");
-  const [filtreMoisCroise, setFiltreMoisCroise] = useState("tous");
+  const [recherche, setRecherche] = useState('');
+  const [filtreStatut, setFiltreStatut] = useState('tous');
+  const [filtreMoisCroise, setFiltreMoisCroise] = useState('tous');
 
-  const [nom, setNom] = useState("");
-  const [telephone, setTelephone] = useState("");
-  const [email, setEmail] = useState("");
-  const [adresse, setAdresse] = useState("");
-  const [nomConjoint, setNomConjoint] = useState("");
-  const [nomsEnfants, setNomsEnfants] = useState("");
-  const [nomPere, setNomPere] = useState("");
-  const [nomMere, setNomMere] = useState("");
+  const [nom, setNom] = useState('');
+  const [telephone, setTelephone] = useState('');
+  const [email, setEmail] = useState('');
+  const [adresse, setAdresse] = useState('');
+  const [nomConjoint, setNomConjoint] = useState('');
+  const [nomsEnfants, setNomsEnfants] = useState('');
+  const [nomPere, setNomPere] = useState('');
+  const [nomMere, setNomMere] = useState('');
 
-  const [depMotif, setDepMotif] = useState("");
-  const [depMontant, setDepMontant] = useState("");
+  const [depMotif, setDepMotif] = useState('');
+  const [depMontant, setDepMontant] = useState('');
 
-  const [pretNom, setPretNom] = useState("");
-  const [pretMontant, setPretMontant] = useState("");
-  const [pretMotif, setPretMotif] = useState("");
+  const [pretNom, setPretNom] = useState('');
+  const [pretMontant, setPretMontant] = useState('');
+  const [pretMotif, setPretMotif] = useState('');
 
-  const [docTitre, setDocTitre] = useState("");
-  const [docType, setDocType] = useState("ordre_du_jour");
-  const [docDate, setDocDate] = useState("");
-  const [docContenu, setDocContenu] = useState("");
+  const [docTitre, setDocTitre] = useState('');
+  const [docType, setDocType] = useState('ordre_du_jour');
+  const [docDate, setDocDate] = useState('');
+  const [docContenu, setDocContenu] = useState('');
 
-  const [toast, setToast] = useState({ show: false, message: "" });
+  const [toast, setToast] = useState({ show: false, message: '' });
   const [membreSelectionne, setMembreSelectionne] = useState(null);
   const [actionMotif, setActionMotif] = useState(null);
   const [etatFinancierMembre, setEtatFinancierMembre] = useState(null);
   const [docApercuImpression, setDocApercuImpression] = useState(null);
 
   const [supportOuvert, setSupportOuvert] = useState(false);
-  const [ongletSupport, setOngletSupport] = useState("ia");
-  const [chatInput, setChatInput] = useState("");
+  const [ongletSupport, setOngletSupport] = useState('ia');
+  const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
     {
-      auteur: "ia",
-      texte: "Bonjour ! Je suis l assistant IA de Muziki. Posez-moi une question sur l application."
-    }
+      auteur: 'ia',
+      texte: 'Bonjour ! Je suis l assistant IA de Muziki. Posez-moi une question sur l application.',
+    },
   ]);
-  const [mailNom, setMailNom] = useState("");
-  const [mailObjet, setMailObjet] = useState("Demande assistance Muziki");
-  const [mailMessage, setMailMessage] = useState("");
+  const [mailNom, setMailNom] = useState('');
+  const [mailObjet, setMailObjet] = useState('Demande assistance Muziki');
+  const [mailMessage, setMailMessage] = useState('');
   const [faqOuverte, setFaqOuverte] = useState(0);
 
   const showToast = (message) => {
     setToast({ show: true, message });
-    setTimeout(() => setToast({ show: false, message: "" }), 3200);
-  };
-
-  const handleChangerDevise = (nouvelleDevise) => {
-    const code = String(nouvelleDevise || "EUR").trim().toUpperCase();
-    setDevise(code);
-    try {
-      localStorage.setItem(STORAGE_DEVISE_KEY, code);
-    } catch {
-      // ignorer erreur stockage
-    }
-    showToast("Devise enregistrée : " + code);
-  };
-
-  const handleChangerNomAssociation = (nouveauNom) => {
-    const propre = String(nouveauNom || "Muziki").trim() || "Muziki";
-    setNomAssociation(propre);
-    try {
-      localStorage.setItem(STORAGE_ASSO_KEY, propre);
-    } catch {
-      // ignorer erreur stockage
-    }
+    setTimeout(() => setToast({ show: false, message: '' }), 3200);
   };
 
   const verifierAccesEcriture = () => {
     const actuel = getEtatEssai();
     setEtatEssai(actuel);
     if (!actuel.abonne && actuel.expire) {
-      showToast("Essai gratuit de 30 jours termine : activez l abonnement dans Support pour modifier les donnees.");
+      showToast('Essai gratuit de 30 jours termine : activez l abonnement dans Support pour modifier les donnees.');
       return false;
     }
     return true;
   };
 
   const tracerAudit = (categorie, detail) => {
-    const heure = new Date().toLocaleTimeString("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit"
+    const heure = new Date().toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
     });
     setJournalAudit((prev) => [
       { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, heure, categorie, detail },
-      ...prev.slice(0, 19)
+      ...prev.slice(0, 19),
     ]);
   };
 
   const ajouterNotificationBanque = (texte) => {
-    const maintenant = new Date().toLocaleTimeString("fr-FR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit"
+    const maintenant = new Date().toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
     });
     setNotificationsBanque((prev) => [
       { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, heure: maintenant, texte },
-      ...prev.slice(0, 14)
+      ...prev.slice(0, 14),
     ]);
   };
 
@@ -504,7 +371,7 @@ export default function App() {
     setHistorique(suite);
     setIndexHist(suite.length - 1);
     setMembreSelectionne(null);
-    setRecherche("");
+    setRecherche('');
   };
 
   const allerAccueil = () => {
@@ -517,26 +384,47 @@ export default function App() {
     setMembreAEditer(null);
     setMembreAContacter(null);
     setAlerteDetteConfirmee(false);
-    naviguer("hub", "dashboard");
+    naviguer('hub', 'dashboard');
   };
 
   const allerArriere = () => {
-    if (supportOuvert) return setSupportOuvert(false);
-    if (membreAEditer) return setMembreAEditer(null);
-    if (membreAContacter) return setMembreAContacter(null);
-    if (etatFinancierMembre) return setEtatFinancierMembre(null);
-    if (docApercuImpression) return setDocApercuImpression(null);
-    if (rapportApercu) return setRapportApercu(false);
+    if (supportOuvert) {
+      setSupportOuvert(false);
+      return;
+    }
+    if (membreAEditer) {
+      setMembreAEditer(null);
+      return;
+    }
+    if (membreAContacter) {
+      setMembreAContacter(null);
+      return;
+    }
+    if (etatFinancierMembre) {
+      setEtatFinancierMembre(null);
+      return;
+    }
+    if (docApercuImpression) {
+      setDocApercuImpression(null);
+      return;
+    }
+    if (rapportApercu) {
+      setRapportApercu(false);
+      return;
+    }
     if (actionMotif) {
       setActionMotif(null);
       setAlerteDetteConfirmee(false);
       return;
     }
-    if (membreSelectionne) return setMembreSelectionne(null);
+    if (membreSelectionne) {
+      setMembreSelectionne(null);
+      return;
+    }
     if (indexHist > 0) {
       setIndexHist(indexHist - 1);
-    } else if (vue !== "hub") {
-      naviguer("hub", "dashboard");
+    } else if (vue !== 'hub') {
+      naviguer('hub', 'dashboard');
     }
   };
 
@@ -560,7 +448,7 @@ export default function App() {
     const timer = setInterval(() => {
       chargerDonnees();
       ajouterNotificationBanque(
-        `Synchro ${banqueNom || "Banque"} : solde et mouvements verifies en temps reel.`
+        `Synchro ${banqueNom || 'Banque'} : solde et mouvements verifies en temps reel.`
       );
     }, 20000);
     return () => clearInterval(timer);
@@ -574,25 +462,22 @@ export default function App() {
 
     const idsRetires = new Set(archivesActives.map((a) => String(a.id)));
     const nomsRetires = new Set(
-      archivesActives.map((a) => obtenirNomMembre(a, 0).trim().toLowerCase()).filter(Boolean)
+      archivesActives.map((a) => (a.nom || '').trim().toLowerCase()).filter(Boolean)
     );
 
-    const appliquerFiltreEtOverrides = (listeBrute) => {
-      const base = Array.isArray(listeBrute) && listeBrute.length > 0 ? listeBrute : chargerMembresParDefaut();
-      return base
-        .filter((m, idx) => {
-          const statut = (m.statut || "").trim().toLowerCase();
+    const appliquerFiltreEtOverrides = (listeBrute) =>
+      (listeBrute || [])
+        .filter((m) => {
+          const statut = (m.statut || '').trim().toLowerCase();
           if (STATUTS_RETIRES.includes(statut)) return false;
           if (idsRetires.has(String(m.id))) return false;
-          if (nomsRetires.has(obtenirNomMembre(m, idx).trim().toLowerCase())) return false;
+          if (nomsRetires.has((m.nom || '').trim().toLowerCase())) return false;
           return true;
         })
-        .map((m, idx) => {
+        .map((m) => {
           const ov = overridesActuels[String(m.id)];
-          const nomPropre = obtenirNomMembre(ov ? { ...m, ...ov } : m, idx);
-          return { ...m, ...(ov || {}), nom: nomPropre, nomComplet: nomPropre };
+          return ov ? { ...m, ...ov } : m;
         });
-    };
 
     try {
       const [rMembres, rDash, rDocs, rDep, rPrets, rAbs] = await Promise.all([
@@ -601,15 +486,11 @@ export default function App() {
         axios.get(`${API}/api/documents`),
         axios.get(`${API}/api/depenses`),
         axios.get(`${API}/api/prets`),
-        axios.get(`${API}/api/absences`)
+        axios.get(`${API}/api/absences`),
       ]);
 
-      const brutsApi = Array.isArray(rMembres.data) ? rMembres.data : [];
-      const candidats = brutsApi.length > 0 ? brutsApi : chargerMembresParDefaut();
-      let membresActifs = appliquerFiltreEtOverrides(candidats);
-      if (!Array.isArray(membresActifs) || membresActifs.length === 0) {
-        membresActifs = chargerMembresParDefaut();
-      }
+      const membresActifs = appliquerFiltreEtOverrides(rMembres.data || []);
+
       setMembres(membresActifs);
       setDashboard(rDash.data || null);
       setDocs(rDocs.data || []);
@@ -626,11 +507,9 @@ export default function App() {
         });
         return next;
       });
-    } catch {
-      setMembres((prev) => {
-        const res = appliquerFiltreEtOverrides(prev);
-        return Array.isArray(res) && res.length > 0 ? res : chargerMembresParDefaut();
-      });
+    } catch (e) {
+      console.error(e);
+      setMembres((prev) => appliquerFiltreEtOverrides(prev));
     }
   };
 
@@ -638,14 +517,14 @@ export default function App() {
     if (e && e.stopPropagation) e.stopPropagation();
     setMembreAEditer(membre);
     setFormEdit({
-      nom: obtenirNomMembre(membre, 0),
-      telephone: membre.telephone || "",
-      email: membre.email || "",
-      adresse: membre.adresse || "",
-      nom_conjoint: membre.nom_conjoint || "",
-      noms_enfants: membre.noms_enfants || "",
-      nom_pere: membre.nom_pere || "",
-      nom_mere: membre.nom_mere || ""
+      nom: membre.nom || '',
+      telephone: membre.telephone || '',
+      email: membre.email || '',
+      adresse: membre.adresse || '',
+      nom_conjoint: membre.nom_conjoint || '',
+      noms_enfants: membre.noms_enfants || '',
+      nom_pere: membre.nom_pere || '',
+      nom_mere: membre.nom_mere || '',
     });
   };
 
@@ -654,121 +533,129 @@ export default function App() {
     if (!membreAEditer) return;
     if (!verifierAccesEcriture()) return;
 
-    const nomValide = formEdit.nom.trim() || obtenirNomMembre(membreAEditer, 0);
     const payload = {
-      nom: nomValide,
-      nomComplet: nomValide,
+      nom: formEdit.nom.trim() || membreAEditer.nom,
       telephone: formEdit.telephone.trim(),
       email: formEdit.email.trim(),
       adresse: formEdit.adresse.trim(),
       nom_conjoint: formEdit.nom_conjoint.trim(),
       noms_enfants: formEdit.noms_enfants.trim(),
       nom_pere: formEdit.nom_pere.trim(),
-      nom_mere: formEdit.nom_mere.trim()
+      nom_mere: formEdit.nom_mere.trim(),
     };
 
     try {
       await axios.put(`${API}/api/membres/${membreAEditer.id}`, payload);
     } catch (err) {
-      if (err && err.response && err.response.status !== 404 && err.response.status !== 405) {
-        notifierErreurApi(err, "Erreur modification membre", showToast);
+      if (!err || !err.response) {
+        showToast('API hors ligne : modification enregistree localement');
+      } else if (err.response.status !== 404 && err.response.status !== 405) {
+        notifierErreurApi(err, 'Erreur modification membre', showToast);
         return;
       }
     }
 
     const nextOverrides = {
       ...overridesMembres,
-      [String(membreAEditer.id)]: payload
+      [String(membreAEditer.id)]: payload,
     };
     setOverridesMembres(nextOverrides);
     sauvegarderOverridesMembres(nextOverrides);
 
-    setMembres((prev) => {
-      const maj = prev.map((m) => (String(m.id) === String(membreAEditer.id) ? { ...m, ...payload } : m));
-      try {
-        localStorage.setItem(STORAGE_LOCAUX_KEY, JSON.stringify(maj));
-      } catch {
-        // ignorer
-      }
-      return maj;
-    });
+    setMembres((prev) =>
+      prev.map((m) => (String(m.id) === String(membreAEditer.id) ? { ...m, ...payload } : m))
+    );
+    if (membreSelectionne && String(membreSelectionne.id) === String(membreAEditer.id)) {
+      setMembreSelectionne({ ...membreSelectionne, ...payload });
+    }
 
-    tracerAudit("MODIFICATION MEMBRE", `Profil mis a jour : ${payload.nom}`);
+    tracerAudit('MODIFICATION MEMBRE', `Profil mis a jour : ${payload.nom}`);
     showToast(`Profil de ${payload.nom} mis a jour`);
     setMembreAEditer(null);
   };
 
   const ouvrirModaleContactMembre = (membre, e) => {
     if (e && e.stopPropagation) e.stopPropagation();
-    setMotifMessageContact("rappel_cotisation");
+    setMotifMessageContact('rappel_cotisation');
     setMembreAContacter(membre);
   };
 
   const construireMessageContact = (membre) => {
-    if (!membre) return "";
-    const nomM = obtenirNomMembre(membre, 0);
-    const detteM = getTotalPretsDuMembre(nomM);
-    if (motifMessageContact === "convocation_reunion") {
-      return `Bonjour ${nomM}, vous etes convie(e) a la prochaine reunion ${nomAssociation} (${titreReunion} - ${dateReunion}).`;
+    if (!membre) return '';
+    const detteM = getTotalPretsDuMembre(membre.nom);
+    if (motifMessageContact === 'convocation_reunion') {
+      return `Bonjour ${membre.nom}, vous etes convié(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
     }
-    if (motifMessageContact === "suivi_pret") {
-      return `Bonjour ${nomM}, suivi pret/dette ${nomAssociation} : ${formaterMontantMuziki(detteM, devise)}.`;
+    if (motifMessageContact === 'suivi_pret') {
+      return `Bonjour ${membre.nom}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} CDF.`;
     }
-    return `Bonjour ${nomM}, rappel cotisation mensuelle (${formaterMontantMuziki(COTISATION_MENSUELLE, devise)}) pour ${nomAssociation}.`;
+    return `Bonjour ${membre.nom}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} CDF). Merci pour votre regularite.`;
   };
 
-  const nettoyerTelephonePourLien = (tel) => (tel || "").replace(/[^\d+]/g, "");
+  const nettoyerTelephonePourLien = (tel) => (tel || '').replace(/[^\d+]/g, '');
 
   const getPretsDuMembre = (nomMembre) =>
     prets.filter(
-      (p) => (p.nom_membre || "").trim().toLowerCase() === (nomMembre || "").trim().toLowerCase()
+      (p) => (p.nom_membre || '').trim().toLowerCase() === (nomMembre || '').trim().toLowerCase()
     );
 
   const getTotalPretsDuMembre = (nomMembre) =>
     getPretsDuMembre(nomMembre).reduce((somme, p) => somme + (Number(p.montant) || 0), 0);
 
   const getMoisMembre = (membre, index = 0) => {
-    if (membre && membre.id != null && moisParMembre[membre.id]) {
-      return moisParMembre[membre.id];
-    }
+    if (moisParMembre[membre.id]) return moisParMembre[membre.id];
     return getMoisCotisesPourMembre(membre, index);
   };
 
   const basculerMoisMembre = (membre, moisCode, index = 0) => {
     if (!verifierAccesEcriture()) return;
-    const nomM = obtenirNomMembre(membre, index);
     const actuels = getMoisMembre(membre, index);
     const existe = actuels.includes(moisCode);
     const misAJour = existe ? actuels.filter((x) => x !== moisCode) : [...actuels, moisCode];
     setMoisParMembre((prev) => ({ ...prev, [membre.id]: misAJour }));
-    tracerAudit("COTISATION", `${nomM} : mois ${moisCode} ${existe ? "retire" : "valide"} (${misAJour.length} mois)`);
-    showToast(`${nomM} : ${moisCode} ${existe ? "retire" : "ajoute"} (${misAJour.length} mois)`);
+    tracerAudit(
+      'COTISATION',
+      `${membre.nom} : mois ${moisCode} ${existe ? 'retire' : 'valide'} (${misAJour.length} mois)`
+    );
+    showToast(
+      `${membre.nom} : ${moisCode} ${existe ? 'retire' : 'ajoute'} (${misAJour.length} mois)`
+    );
+    if (banqueReliee) {
+      ajouterNotificationBanque(
+        `Cotisation ${moisCode} ${existe ? 'annulee' : 'validee'} pour ${membre.nom}.`
+      );
+    }
   };
 
-  const validerPaiement = async (id, nomMembre, modePaiement, montantOverride) => {
+  const validerPaiement = async (id, nomMembre, modePaiement) => {
     if (!verifierAccesEcriture()) return;
-    const mt = Number(montantOverride) > 0 ? Number(montantOverride) : COTISATION_MENSUELLE;
     try {
       await axios.post(`${API}/api/payer/${id}?mode=${encodeURIComponent(modePaiement)}`);
-    } catch {
-      // fonctionnement local maintenu si API hors ligne
+      const moisCourant = MOIS_LISTE[new Date().getMonth()];
+      setMoisParMembre((prev) => {
+        const actuels = prev[id] || [];
+        return {
+          ...prev,
+          [id]: actuels.includes(moisCourant) ? actuels : [...actuels, moisCourant],
+        };
+      });
+      tracerAudit('PAIEMENT', `${nomMembre} : cotisation validée (${modePaiement})`);
+      showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
+      if (banqueReliee) {
+        ajouterNotificationBanque(
+          `Mouvement +${COTISATION_MENSUELLE.toLocaleString()} CDF (${modePaiement}) : ${nomMembre}`
+        );
+      }
+      chargerDonnees();
+    } catch (e) {
+      notifierErreurApi(e, 'Erreur lors de la validation du paiement', showToast);
     }
-    const moisCourant = MOIS_LISTE[new Date().getMonth()];
-    setMoisParMembre((prev) => {
-      const actuels = prev[id] || [];
-      return {
-        ...prev,
-        [id]: actuels.includes(moisCourant) ? actuels : [...actuels, moisCourant]
-      };
-    });
-    tracerAudit("PAIEMENT", `${nomMembre} : ${formaterMontantMuziki(mt, devise)} (${modePaiement})`);
-    showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
   };
 
   const ouvrirModaleRetrait = (membre, e) => {
     if (e && e.stopPropagation) e.stopPropagation();
-    setMotifRetraitChoisi("demission");
-    setDetailRetrait("");
+    setMotifRetraitChoisi('demission');
+    setDetailRetrait('');
     setAlerteDetteConfirmee(false);
     setActionMotif(membre);
   };
@@ -778,223 +665,246 @@ export default function App() {
     if (!actionMotif) return;
     if (!verifierAccesEcriture()) return;
 
-    const nomCible = obtenirNomMembre(actionMotif, 0);
-    const totalDetteMembre = getTotalPretsDuMembre(nomCible);
+    const pretsMembre = getPretsDuMembre(actionMotif.nom);
+    const totalDetteMembre = getTotalPretsDuMembre(actionMotif.nom);
+
     if (totalDetteMembre > 0 && !alerteDetteConfirmee) {
-      showToast(`Alerte : ${nomCible} a ${formaterMontantMuziki(totalDetteMembre, devise)} de pret/dette.`);
+      showToast(
+        `Alerte : ${actionMotif.nom} a ${totalDetteMembre.toLocaleString()} CDF de pret/dette. Confirmez la case d alerte.`
+      );
       return;
     }
 
     const motifObj = MOTIFS_RETRAIT.find((m) => m.value === motifRetraitChoisi) || MOTIFS_RETRAIT[0];
+    const mentionDette =
+      totalDetteMembre > 0
+        ? ` [ALERTE DETTE: ${totalDetteMembre.toLocaleString()} CDF sur ${pretsMembre.length} pret(s)]`
+        : '';
+    const justificationTexte = detailRetrait.trim()
+      ? `${motifObj.label} — ${detailRetrait.trim()}${mentionDette}`
+      : `${motifObj.label}${mentionDette}`;
+
     try {
       await axios.patch(`${API}/api/membres/${actionMotif.id}/statut`, {
         statut: motifRetraitChoisi,
-        motif: detailRetrait.trim() || motifObj.label
+        motif: justificationTexte,
       });
-    } catch {
-      // archivage local maintenu
+    } catch (err) {
+      if (!err || !err.response) {
+        showToast('API hors ligne : retrait archive localement pour 2 ans');
+      } else if (err.response.status !== 404 && err.response.status !== 405) {
+        notifierErreurApi(err, 'Erreur lors du retrait du membre', showToast);
+        return;
+      }
     }
 
     const maintenant = Date.now();
     const nouvelArchive = {
       id: actionMotif.id,
-      nom: nomCible,
-      telephone: actionMotif.telephone || "",
-      email: actionMotif.email || "",
-      adresse: actionMotif.adresse || "",
+      nom: actionMotif.nom,
+      telephone: actionMotif.telephone || '',
+      email: actionMotif.email || '',
+      adresse: actionMotif.adresse || '',
       motif: motifObj.label,
       statut: motifRetraitChoisi,
       detail: detailRetrait.trim(),
       detteMontant: totalDetteMembre,
-      date: new Date(maintenant).toLocaleDateString("fr-FR"),
+      date: new Date(maintenant).toLocaleDateString('fr-FR'),
       archiveAt: maintenant,
-      expireAt: maintenant + DUREE_ARCHIVE_MS
+      expireAt: maintenant + DUREE_ARCHIVE_MS,
     };
 
     const archivesMisesAJour = nettoyerArchivesExpirees([
       nouvelArchive,
-      ...membresRetires.filter((r) => String(r.id) !== String(actionMotif.id))
+      ...membresRetires.filter((r) => String(r.id) !== String(actionMotif.id)),
     ]);
 
     setMembresRetires(archivesMisesAJour);
     sauvegarderArchivesDansStorage(archivesMisesAJour);
 
-    setMembres((prev) => {
-      const filtres = prev.filter(
-        (m, i) =>
+    setMembres((prev) =>
+      prev.filter(
+        (m) =>
           String(m.id) !== String(actionMotif.id) &&
-          obtenirNomMembre(m, i).trim().toLowerCase() !== nomCible.trim().toLowerCase()
-      );
-      try {
-        localStorage.setItem(STORAGE_LOCAUX_KEY, JSON.stringify(filtres));
-      } catch {
-        // ignorer
-      }
-      return filtres;
-    });
+          (m.nom || '').trim().toLowerCase() !== (actionMotif.nom || '').trim().toLowerCase()
+      )
+    );
 
-    tracerAudit("RETRAIT MEMBRE", `${nomCible} retire et archive 2 ans (${motifObj.label})`);
-    showToast(`${nomCible} retire et archive 2 ans (${motifObj.label})`);
+    tracerAudit('RETRAIT MEMBRE', `${actionMotif.nom} retiré et archivé 2 ans (${justificationTexte})`);
+    showToast(`${actionMotif.nom} retiré et archivé 2 ans (${motifObj.label})`);
     setActionMotif(null);
     setMembreSelectionne(null);
-    setDetailRetrait("");
+    setDetailRetrait('');
     setAlerteDetteConfirmee(false);
+    chargerDonnees();
   };
 
   const ajouterDepense = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
-    const mt = parseFloat(depMontant);
     try {
-      await axios.post(`${API}/api/depenses`, { motif: depMotif, montant: mt });
-    } catch {
-      // local
+      const mt = parseFloat(depMontant);
+      await axios.post(`${API}/api/depenses`, {
+        motif: depMotif,
+        montant: mt,
+      });
+      tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} CDF pour "${depMotif}"`);
+      showToast('Depense enregistree');
+      if (banqueReliee) {
+        ajouterNotificationBanque(
+          `Debit / Depense -${Number(mt).toLocaleString()} CDF (${depMotif})`
+        );
+      }
+      setDepMotif('');
+      setDepMontant('');
+      chargerDonnees();
+    } catch (err) {
+      notifierErreurApi(err, 'Erreur ajout depense', showToast);
     }
-    setDepenses((prev) => [{ id: Date.now(), motif: depMotif, montant: mt }, ...prev]);
-    tracerAudit("DEPENSE", `-${formaterMontantMuziki(mt, devise)} pour "${depMotif}"`);
-    showToast("Depense enregistree");
-    setDepMotif("");
-    setDepMontant("");
   };
 
   const ajouterPret = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
-    const mt = parseFloat(pretMontant);
     try {
-      await axios.post(`${API}/api/prets`, { nom_membre: pretNom, montant: mt, motif: pretMotif });
-    } catch {
-      // local
+      const mt = parseFloat(pretMontant);
+      await axios.post(`${API}/api/prets`, {
+        nom_membre: pretNom,
+        montant: mt,
+        motif: pretMotif,
+      });
+      tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} CDF (${pretMotif})`);
+      showToast('Pret / dette enregistre');
+      if (banqueReliee) {
+        ajouterNotificationBanque(
+          `Pret / dette enregistre : ${pretNom} (${Number(mt).toLocaleString()} CDF)`
+        );
+      }
+      setPretNom('');
+      setPretMontant('');
+      setPretMotif('');
+      chargerDonnees();
+    } catch (err) {
+      notifierErreurApi(err, 'Erreur ajout pret', showToast);
     }
-    setPrets((prev) => [{ id: Date.now(), nom_membre: pretNom, montant: mt, motif: pretMotif }, ...prev]);
-    tracerAudit("PRET / DETTE", `${pretNom} : ${formaterMontantMuziki(mt, devise)} (${pretMotif})`);
-    showToast("Pret / dette enregistre");
-    setPretNom("");
-    setPretMontant("");
-    setPretMotif("");
   };
 
   const ajouterDoc = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
-    const nouveauDoc = {
-      id: Date.now(),
-      titre: docTitre,
-      type_doc: docType,
-      date_evenement: docDate,
-      contenu: docContenu
-    };
     try {
-      await axios.post(`${API}/api/documents`, nouveauDoc);
-    } catch {
-      // local
+      await axios.post(`${API}/api/documents`, {
+        titre: docTitre,
+        type_doc: docType,
+        date_evenement: docDate,
+        contenu: docContenu,
+      });
+      showToast('Document publie');
+      setDocTitre('');
+      setDocDate('');
+      setDocContenu('');
+      chargerDonnees();
+    } catch (err) {
+      notifierErreurApi(err, 'Erreur publication', showToast);
     }
-    setDocs((prev) => [nouveauDoc, ...prev]);
-    showToast("Document publie");
-    setDocTitre("");
-    setDocDate("");
-    setDocContenu("");
   };
 
   const ajouterMembre = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
-    const nomNet = nom.trim();
-    if (!nomNet) return;
-    const nouveau = {
-      id: Date.now(),
-      nom: nomNet,
-      nomComplet: nomNet,
-      telephone,
-      email,
-      adresse,
-      nom_conjoint: nomConjoint,
-      noms_enfants: nomsEnfants,
-      nom_pere: nomPere,
-      nom_mere: nomMere,
-      mois_cotises: ["Jan"]
-    };
     try {
-      await axios.post(`${API}/api/membres`, nouveau);
-    } catch {
-      // local
+      await axios.post(`${API}/api/membres`, {
+        nom,
+        telephone,
+        email,
+        adresse,
+        nom_conjoint: nomConjoint,
+        noms_enfants: nomsEnfants,
+        nom_pere: nomPere,
+        nom_mere: nomMere,
+      });
+      tracerAudit('MEMBRE', `Nouveau membre ajouté : ${nom}`);
+      showToast('Membre ajoute');
+      setNom('');
+      setTelephone('');
+      setEmail('');
+      setAdresse('');
+      setNomConjoint('');
+      setNomsEnfants('');
+      setNomPere('');
+      setNomMere('');
+      chargerDonnees();
+    } catch (err) {
+      notifierErreurApi(err, 'Erreur ajout membre', showToast);
     }
-    setMembres((prev) => {
-      const maj = prev.concat(nouveau);
-      try {
-        localStorage.setItem(STORAGE_LOCAUX_KEY, JSON.stringify(maj));
-      } catch {
-        // ignorer
-      }
-      return maj;
-    });
-    tracerAudit("MEMBRE", `Nouveau membre ajoute : ${nomNet}`);
-    showToast("Membre ajoute");
-    setNom("");
-    setTelephone("");
-    setEmail("");
-    setAdresse("");
-    setNomConjoint("");
-    setNomsEnfants("");
-    setNomPere("");
-    setNomMere("");
   };
 
-  const exporterSnapshotJson = (nomPersonnalise) => {
-    const assoFinal = String(nomPersonnalise || nomAssociation || "Muziki").trim() || "Muziki";
-    handleChangerNomAssociation(assoFinal);
+  const exporterSnapshotJson = () => {
     const payload = {
-      application: "Muziki",
-      association: assoFinal,
-      devise,
       exporteLe: new Date().toISOString(),
+      apiCible: API,
       membres,
       archivesExMembres: membresRetires,
+      overridesMembres,
       depenses,
       prets,
-      documents: docs
+      documents: docs,
+      voteReunion: {
+        motion: motionVote,
+        pour: votesPour,
+        contre: votesContre,
+        abstention: votesAbstention,
+      },
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const lien = document.createElement("a");
-    const slug = assoFinal.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "muziki";
+    const lien = document.createElement('a');
     lien.href = url;
-    lien.download = `${slug}-snapshot-${new Date().toISOString().slice(0, 10)}.json`;
+    lien.setAttribute('download', `muziki-snapshot-${new Date().toISOString().slice(0, 10)}.json`);
     document.body.appendChild(lien);
     lien.click();
     document.body.removeChild(lien);
     URL.revokeObjectURL(url);
-    tracerAudit("SAUVEGARDE JSON", `Snapshot exporte pour ${assoFinal}`);
-    showToast(`Configuration telechargee pour ${assoFinal}`);
+    tracerAudit('SAUVEGARDE JSON', 'Snapshot JSON complet exporté');
+    showToast('Sauvegarde JSON telechargee');
   };
 
   const toggleLiaisonBancaire = () => {
     const prochainEtat = !banqueReliee;
     setBanqueReliee(prochainEtat);
-    ajouterNotificationBanque(
-      prochainEtat
-        ? `Liaison activee avec ${banqueNom || "Compte bancaire"}`
-        : "Liaison bancaire mise en pause."
-    );
-    showToast(prochainEtat ? "Liaison bancaire activee" : "Liaison bancaire desactivee");
+    if (prochainEtat) {
+      const libelle = banqueNom.trim() || 'Compte bancaire';
+      ajouterNotificationBanque(
+        `Liaison activee avec ${libelle}${banqueIban ? ` (${banqueIban})` : ''} : suivi en temps reel actif.`
+      );
+      tracerAudit('BANQUE', `Liaison temps reel activée (${libelle})`);
+      showToast('Liaison bancaire activee (temps reel)');
+    } else {
+      ajouterNotificationBanque('Liaison bancaire mise en pause.');
+      tracerAudit('BANQUE', 'Liaison temps reel mise en pause');
+      showToast('Liaison bancaire desactivee');
+    }
   };
 
   const envoyerChatIA = (e) => {
     e.preventDefault();
     const q = chatInput.trim();
     if (!q) return;
+    const reponse = genererReponseIA(q);
     setChatMessages((prev) => [
       ...prev,
-      { auteur: "user", texte: q },
-      { auteur: "ia", texte: genererReponseIA(q) }
+      { auteur: 'user', texte: q },
+      { auteur: 'ia', texte: reponse },
     ]);
-    setChatInput("");
+    setChatInput('');
   };
 
   const envoyerMailSupport = (e) => {
     e.preventDefault();
-    const sujet = encodeURIComponent(mailObjet || "Support Muziki");
-    const corps = encodeURIComponent(`Expediteur : ${mailNom || "Utilisateur Muziki"}\n\n${mailMessage}`);
+    const sujet = encodeURIComponent(mailObjet || 'Support Muziki');
+    const corps = encodeURIComponent(
+      `Expediteur : ${mailNom || 'Utilisateur Muziki'}\n\n${mailMessage}`
+    );
     window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${sujet}&body=${corps}`;
     showToast(`Messagerie ouverte vers ${SUPPORT_EMAIL}`);
   };
@@ -1006,330 +916,1272 @@ export default function App() {
     }
   };
 
-  const getTotalCotiseMembre = (membre, index = 0) =>
-    getMoisMembre(membre, index).length * COTISATION_MENSUELLE;
+  const getTotalCotiseMembre = (membre, index = 0) => {
+    const nbMois = getMoisMembre(membre, index).length;
+    if (nbMois > 0) return nbMois * COTISATION_MENSUELLE;
+    return membre.statut === 'paye' ? COTISATION_MENSUELLE : 0;
+  };
 
-  const activerAbonnementEssai = () => {
-    try {
-      localStorage.setItem(STORAGE_ABONNEMENT_KEY, "true");
-    } catch {
-      // ignorer
+  const imprimerEtatFinancierPdf = (membre, index = 0) => {
+    setEtatFinancierMembre({
+      ...membre,
+      _totalCotise: getTotalCotiseMembre(membre, index),
+      _mois: getMoisMembre(membre, index),
+    });
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  };
+
+  const envoyerEtatFinancierMail = (membre, index = 0) => {
+    const pretsMembre = getPretsDuMembre(membre.nom);
+    const totalDetteMembre = getTotalPretsDuMembre(membre.nom);
+    const totalCotise = getTotalCotiseMembre(membre, index);
+    const moisListe = getMoisMembre(membre, index);
+    const sujet = encodeURIComponent(`Muziki - Etat financier de ${membre.nom}`);
+    const corps = encodeURIComponent(
+      [
+        `Bonjour ${membre.nom},`,
+        '',
+        `Voici votre etat financier transparent au sein de Muziki :`,
+        `- Statut cotisation : ${(membre.statut || 'retard').toUpperCase()}`,
+        `- Mois cotises (${moisListe.length}) : ${moisListe.length > 0 ? moisListe.join(', ') : 'Aucun'}`,
+        `- Cotisations totales versees : ${totalCotise.toLocaleString()} CDF`,
+        `- Prets / dettes en cours (${pretsMembre.length}) : ${totalDetteMembre.toLocaleString()} CDF`,
+        '',
+        `Cordialement,`,
+        `La Tresorerie - Muziki`,
+      ].join('\n')
+    );
+
+    if (membre.email) {
+      window.location.href = `mailto:${membre.email}?subject=${sujet}&body=${corps}`;
+      showToast(`Mail prepare pour ${membre.email}`);
+    } else {
+      window.location.href = `mailto:?subject=${sujet}&body=${corps}`;
+      showToast(`Aucun email enregistre pour ${membre.nom} : brouillon ouvert`);
     }
-    setEtatEssai(getEtatEssai());
-    showToast("Abonnement Muziki active");
   };
 
-  const reinitialiserEssai30Jours = () => {
-    try {
-      localStorage.removeItem(STORAGE_ABONNEMENT_KEY);
-      localStorage.setItem(STORAGE_ESSAI_KEY, String(Date.now()));
-    } catch {
-      // ignorer
-    }
-    setEtatEssai(getEtatEssai());
-    showToast("Essai de 30 jours reinitialise");
+  const exporterCsvTransparence = () => {
+    const entetes = ['Membre', 'Statut', 'Nb Mois Cotises', 'Mois Cotises', 'Total Cotise (CDF)', 'Prets En Cours (CDF)'];
+    const lignes = membres.map((m, idx) => {
+      const mois = getMoisMembre(m, idx);
+      const totCot = getTotalCotiseMembre(m, idx);
+      const totPret = getTotalPretsDuMembre(m.nom);
+      return [
+        `"${(m.nom || '').replace(/"/g, '""')}"`,
+        `"${m.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}"`,
+        mois.length,
+        `"${mois.join(' ')}"`,
+        totCot,
+        totPret,
+      ].join(';');
+    });
+    const csvContent = '\uFEFF' + [entetes.join(';'), ...lignes].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const lien = document.createElement('a');
+    lien.href = url;
+    lien.setAttribute('download', `muziki-transparence-financiere-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(lien);
+    lien.click();
+    document.body.removeChild(lien);
+    URL.revokeObjectURL(url);
+    tracerAudit('EXPORT CSV', 'Export CSV de transparence financière téléchargé');
+    showToast('Export CSV telecharge');
   };
 
-  const enregistrerVoteFlash = (choix) => {
-    if (!verifierAccesEcriture()) return;
-    if (choix === "pour") setVotesPour((v) => v + 1);
-    else if (choix === "contre") setVotesContre((v) => v + 1);
-    else setVotesAbstention((v) => v + 1);
-    tracerAudit("VOTE ODJ/PV", `Vote "${choix.toUpperCase()}" sur : ${motionVote}`);
+  const imprimerDocument = (doc) => {
+    setDocApercuImpression(doc);
+    setTimeout(() => {
+      window.print();
+    }, 150);
   };
 
-  const reinitialiserVoteFlash = () => {
-    if (!verifierAccesEcriture()) return;
-    setVotesPour(0);
-    setVotesContre(0);
-    setVotesAbstention(0);
-  };
+  const membresAJour = membres.filter((m) => m.statut === 'paye');
+  const membresNonAJour = membres.filter((m) => m.statut !== 'paye');
+  const absencesRepetees = calculerAbsencesRepetees(absences);
+  const totalPretsEnCours = prets.reduce((acc, p) => acc + (Number(p.montant) || 0), 0);
+  const totalDepensesEnCours = depenses.reduce((acc, d) => acc + (Number(d.montant) || 0), 0);
+  const totalCotisationsGlobales = membres.reduce(
+    (acc, m, idx) => acc + getTotalCotiseMembre(m, idx),
+    0
+  );
+  const soldeCompte = dashboard ? Number(dashboard.tresorerie) : 0;
+  const resteNetEstime = Math.max(0, soldeCompte - totalPretsEnCours);
+  const tauxRecouvrementPct =
+    membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
 
-  const membresFiltres = membres.filter((m, idx) => {
-    const q = recherche.trim().toLowerCase();
-    const nomStr = obtenirNomMembre(m, idx).toLowerCase();
-    const telStr = (m.telephone || "").toLowerCase();
-    const emailStr = (m.email || "").toLowerCase();
-    const matchTexte = !q || nomStr.includes(q) || telStr.includes(q) || emailStr.includes(q);
-    if (!matchTexte) return false;
-    const moisM = getMoisMembre(m, idx);
-    const estAJour = moisM.length >= 2 || (m.statut || "").toLowerCase() === "paye";
-    if (filtreStatut === "a_jour") return estAJour;
-    if (filtreStatut === "en_retard") return !estAJour;
+  const fluxMensuelAttendu = membres.length * COTISATION_MENSUELLE;
+  const projection30j = Math.round(
+    soldeCompte + fluxMensuelAttendu * (tauxRecouvrementPct / 100) - totalPretsEnCours * 0.25
+  );
+  const projectionSimulee30j = Math.round(
+    soldeCompte +
+      fluxMensuelAttendu * (simRecouvrementPct / 100) +
+      Number(simAjustementCaisse || 0) -
+      totalPretsEnCours * 0.25
+  );
+  const scoreSanteFinanciere = Math.min(
+    100,
+    Math.max(15, Math.round(tauxRecouvrementPct * 0.75 + (soldeCompte >= totalPretsEnCours ? 25 : 5)))
+  );
+
+  const totalVotes = votesPour + votesContre + votesAbstention;
+  const pctPour = totalVotes > 0 ? Math.round((votesPour / totalVotes) * 100) : 0;
+  const pctContre = totalVotes > 0 ? Math.round((votesContre / totalVotes) * 100) : 0;
+  const pctAbstention = totalVotes > 0 ? Math.max(0, 100 - pctPour - pctContre) : 0;
+
+  const ordresDuJour = docs.filter((d) => d.type_doc === 'ordre_du_jour');
+  const comptesRendus = docs.filter((d) => d.type_doc === 'compte_rendu');
+
+  const membresFiltresTresorerie = membres.filter((m) => {
+    const matchNom = (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
+    if (!matchNom) return false;
+    if (filtreStatut === 'paye') return m.statut === 'paye';
+    if (filtreStatut === 'retard') return m.statut !== 'paye';
     return true;
   });
 
-  const totalCotisationsCalcule = membres.reduce(
-    (somme, m, idx) => somme + getTotalCotiseMembre(m, idx),
-    0
-  );
-  const totalDepensesCalcule = depenses.reduce(
-    (somme, d) => somme + (Number(d.montant) || 0),
-    0
-  );
-  const totalPretsCalcule = prets.reduce(
-    (somme, p) => somme + (Number(p.montant) || 0),
-    0
-  );
-  const soldeReelCalcule =
-    dashboard && typeof dashboard.solde === "number"
-      ? dashboard.solde
-      : totalCotisationsCalcule - totalDepensesCalcule + Number(simAjustementCaisse || 0);
+  const construireTexteRapportFinancier = () => {
+    const lignesMembres = membres.map((m, idx) => {
+      const mois = getMoisMembre(m, idx);
+      const tot = getTotalCotiseMembre(m, idx);
+      return `• ${m.nom} : ${tot.toLocaleString()} CDF (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
+    });
 
-  const projection30Jours = Math.round(
-    soldeReelCalcule +
-      membres.length * COTISATION_MENSUELLE * (Number(simRecouvrementPct || 0) / 100) +
-      Number(simAjustementCaisse || 0)
-  );
+    return [
+      `*RAPPORT FINANCIER - ${titreReunion.toUpperCase()}*`,
+      `Date reunion : ${dateReunion || 'Non precisee'}`,
+      `Banque reliee : ${banqueReliee ? `OUI (${banqueNom || 'Compte actif'})` : 'Non'}`,
+      '',
+      `*SYNTHESE TRESORERIE*`,
+      `- Solde du compte : ${soldeCompte.toLocaleString()} CDF`,
+      `- Projection 30j (Radar IA) : ${projection30j.toLocaleString()} CDF (Indice ${scoreSanteFinanciere}/100)`,
+      `- Taux de recouvrement : ${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})`,
+      `- Total cotisations membres : ${totalCotisationsGlobales.toLocaleString()} CDF`,
+      `- Prets / dettes en cours (${prets.length}) : ${totalPretsEnCours.toLocaleString()} CDF`,
+      `- Reste net hors prets : ${resteNetEstime.toLocaleString()} CDF`,
+      `- Depenses enregistrees (${depenses.length}) : ${totalDepensesEnCours.toLocaleString()} CDF`,
+      '',
+      `*DETAIL COTISATIONS PAR MEMBRE*`,
+      ...(lignesMembres.length > 0 ? lignesMembres : ['Aucun membre enregistre']),
+      ...(noteReunion.trim() ? ['', `*NOTES*`, noteReunion.trim()] : []),
+    ].join('\n');
+  };
 
-  const alertesAbsences = calculerAbsencesRepetees(absences);
-  const detteActionRetrait = actionMotif ? getTotalPretsDuMembre(obtenirNomMembre(actionMotif, 0)) : 0;
-  const pretsActionRetrait = actionMotif ? getPretsDuMembre(obtenirNomMembre(actionMotif, 0)) : [];
+  const imprimerRapportReunion = () => {
+    setRapportApercu(true);
+    setTimeout(() => {
+      window.print();
+    }, 150);
+  };
+
+  const envoyerRapportWhatsApp = () => {
+    const texte = construireTexteRapportFinancier();
+    const url = `https://wa.me/?text=${encodeURIComponent(texte)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    showToast('Rapport financier prepare pour WhatsApp');
+  };
+
+  const libelleVueHeader =
+    vue === 'president'
+      ? 'President'
+      : vue === 'tresorier'
+      ? 'Tresorier'
+      : vue === 'secretaire'
+      ? 'Secretaire'
+      : '';
+
+  const colors = {
+    president: { primary: '#F59E0B', bg: '#FFFBEB', text: '#B45309' },
+    tresorier: { primary: '#10B981', bg: '#ECFDF5', text: '#047857' },
+    secretaire: { primary: '#6366F1', bg: '#EEF2FF', text: '#4338CA' },
+  };
+
+  const containerStyle = {
+    fontFamily: 'system-ui, -apple-system, sans-serif',
+    backgroundColor: '#f8fafc',
+    minHeight: '100vh',
+    paddingBottom: '70px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+  };
+  const headerStyle = {
+    backgroundColor: '#ffffff',
+    borderBottom: '1px solid #e2e8f0',
+    padding: '10px 16px',
+    position: 'sticky',
+    top: 0,
+    zIndex: 10,
+    width: '100%',
+  };
+  const mainStyle = {
+    padding: '16px',
+    maxWidth: '460px',
+    width: '100%',
+    boxSizing: 'border-box',
+  };
+  const cardStyle = {
+    backgroundColor: 'white',
+    borderRadius: '16px',
+    border: '1px solid #e2e8f0',
+    padding: '16px',
+    marginBottom: '14px',
+    boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
+  };
+  const inputStyle = {
+    width: '100%',
+    padding: '10px 12px',
+    borderRadius: '8px',
+    border: '1px solid #cbd5e1',
+    marginBottom: '10px',
+    boxSizing: 'border-box',
+    fontSize: '14px',
+    outline: 'none',
+    backgroundColor: '#ffffff',
+  };
+  const btnPrimary = (color) => ({
+    width: '100%',
+    backgroundColor: color,
+    color: 'white',
+    border: 'none',
+    padding: '11px',
+    borderRadius: '10px',
+    fontSize: '13px',
+    fontWeight: '700',
+    cursor: 'pointer',
+    marginBottom: '8px',
+  });
+
+  const peutAllerArriere =
+    indexHist > 0 ||
+    vue !== 'hub' ||
+    Boolean(membreSelectionne) ||
+    Boolean(actionMotif) ||
+    Boolean(membreAEditer) ||
+    Boolean(membreAContacter) ||
+    Boolean(etatFinancierMembre) ||
+    Boolean(docApercuImpression) ||
+    Boolean(rapportApercu) ||
+    supportOuvert;
+  const peutAllerAvant = indexHist < historique.length - 1;
+
+  const texteNonAJour =
+    membresNonAJour.length > 0
+      ? `Membres non a jour (${membresNonAJour.length}) : ${membresNonAJour.map((m) => m.nom).join(', ')}`
+      : 'Tous les membres sont a jour';
+
+  const texteAbsencesDeux =
+    absencesRepetees.length > 0
+      ? `Absences repetees de suite (2+) : ${absencesRepetees.map((a) => `${a.nom} (${a.total} absences)`).join(', ')}`
+      : 'Aucune absence repetee de suite (2+)';
+
+  const bandeauMessage = `${texteNonAJour}   ///   ${texteAbsencesDeux}   ///   `;
+
+  const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
+  const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f8fafc", color: "#0f172a", fontFamily: "system-ui, -apple-system, sans-serif", paddingBottom: "64px" }}>
+    <div style={containerStyle}>
+      <style>{`
+        @keyframes muzikiDefile {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
+        }
+        .muziki-ticker-track {
+          display: inline-flex;
+          white-space: nowrap;
+          animation: muzikiDefile 22s linear infinite;
+        }
+        .muziki-ticker-wrap:hover .muziki-ticker-track {
+          animation-play-state: paused;
+        }
+      `}</style>
+
       {toast.show && (
-        <div style={{ position: "fixed", top: "16px", right: "16px", zIndex: 9999, background: "#0f172a", color: "#fff", padding: "10px 16px", borderRadius: "10px", fontSize: "13px", fontWeight: 600 }}>
+        <div
+          style={{
+            position: 'fixed',
+            top: '20px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            backgroundColor: '#1e293b',
+            color: 'white',
+            padding: '11px 20px',
+            borderRadius: '30px',
+            fontWeight: '500',
+            fontSize: '13px',
+            zIndex: 120,
+            width: '88%',
+            maxWidth: '380px',
+            textAlign: 'center',
+          }}
+        >
           {toast.message}
         </div>
       )}
 
-      <header style={{ background: "#ffffff", borderBottom: "1px solid #e2e8f0", padding: "12px 16px", position: "sticky", top: 0, zIndex: 100 }}>
-        <div style={{ maxWidth: "1120px", margin: "0 auto", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <button type="button" onClick={allerAccueil} style={{ display: "flex", alignItems: "center", gap: "8px", background: "transparent", border: "none", cursor: "pointer", padding: 0, textAlign: "left" }}>
-              {logoValide && (
-                <img
-                  src="/logo-muziki.png"
-                  alt="Muziki"
-                  onError={() => setLogoValide(false)}
-                  style={{ width: "32px", height: "32px", borderRadius: "8px", objectFit: "cover" }}
-                />
-              )}
-              <div>
-                <div style={{ fontWeight: 800, fontSize: "18px", color: "#0f172a" }}>{nomAssociation}</div>
-                <div style={{ fontSize: "11px", color: "#64748b" }}>Muziki • {membres.length} membres</div>
-              </div>
+      <header style={headerStyle}>
+        <div
+          style={{
+            maxWidth: '460px',
+            margin: '0 auto',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '6px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+            <button
+              onClick={allerArriere}
+              disabled={!peutAllerArriere}
+              title="Arriere"
+              style={{
+                background: peutAllerArriere ? '#f1f5f9' : '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
+                fontSize: '12px',
+                cursor: peutAllerArriere ? 'pointer' : 'not-allowed',
+                color: peutAllerArriere ? '#1e293b' : '#cbd5e1',
+                padding: '5px 8px',
+                fontWeight: '700',
+              }}
+            >
+              &lt;- Arriere
             </button>
-
-            <span style={{ background: "#fef3c7", color: "#92400e", fontSize: "11px", fontWeight: 700, padding: "3px 8px", borderRadius: "999px" }}>
-              {etatEssai.abonne ? "ABONNEMENT ACTIF" : etatEssai.expire ? "ESSAI EXPIRE" : `ESSAI ${etatEssai.joursRestants}J`}
-            </span>
+            <button
+              onClick={allerAvant}
+              disabled={!peutAllerAvant}
+              title="Avant"
+              style={{
+                background: peutAllerAvant ? '#f1f5f9' : '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
+                fontSize: '12px',
+                cursor: peutAllerAvant ? 'pointer' : 'not-allowed',
+                color: peutAllerAvant ? '#1e293b' : '#cbd5e1',
+                padding: '5px 8px',
+                fontWeight: '700',
+              }}
+            >
+              Avant -&gt;
+            </button>
+            <button
+              onClick={allerAccueil}
+              title="Accueil"
+              style={{
+                background: vue === 'hub' ? '#e2e8f0' : '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                color: '#1e293b',
+                padding: '5px 9px',
+                fontWeight: '700',
+              }}
+            >
+              Accueil
+            </button>
           </div>
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: "12px" }}>
-              Devise :
-              <select
-                value={devise}
-                onChange={(e) => handleChangerDevise(e.target.value)}
-                style={{ padding: "5px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", fontSize: "12px" }}
-              >
-                {DEVISES_DISPONIBLES.map((d) => (
-                  <option key={d.code} value={d.code}>{d.label}</option>
-                ))}
-              </select>
-            </label>
-
-            <button type="button" onClick={allerArriere} style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>&lt;- Arriere</button>
-            <button type="button" onClick={allerAvant} style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>Avant -&gt;</button>
-            <button type="button" onClick={allerAccueil} style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", background: vue === "hub" ? "#0f172a" : "#fff", color: vue === "hub" ? "#fff" : "#0f172a", cursor: "pointer", fontSize: "12px", fontWeight: 600 }}>Accueil</button>
-            <button type="button" onClick={() => naviguer("tresorier", "dashboard")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #059669", background: vue === "tresorier" ? "#059669" : "#fff", color: vue === "tresorier" ? "#fff" : "#059669", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Tresorier</button>
-            <button type="button" onClick={() => naviguer("president", "dashboard")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #1d4ed8", background: vue === "president" ? "#1d4ed8" : "#fff", color: vue === "president" ? "#fff" : "#1d4ed8", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>President</button>
-            <button type="button" onClick={() => naviguer("secretaire", "membres")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #7c3aed", background: vue === "secretaire" ? "#7c3aed" : "#fff", color: vue === "secretaire" ? "#fff" : "#7c3aed", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Secretaire</button>
-            <button type="button" onClick={() => setSupportOuvert(true)} style={{ padding: "6px 12px", borderRadius: "6px", border: "none", background: "#0f172a", color: "#fff", cursor: "pointer", fontSize: "12px", fontWeight: 600 }}>Support</button>
+          <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+            {logoValide && (
+              <img
+                src="/logo.png"
+                alt="Muziki"
+                onError={() => setLogoValide(false)}
+                style={{ width: '24px', height: '24px', objectFit: 'contain' }}
+              />
+            )}
+            <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+              Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
+            </span>
+            <span
+              style={{
+                fontSize: '10px',
+                fontWeight: '800',
+                padding: '2px 7px',
+                borderRadius: '999px',
+                backgroundColor: etatEssai.abonne
+                  ? '#dcfce7'
+                  : etatEssai.expire
+                  ? '#fee2e2'
+                  : '#fef3c7',
+                color: etatEssai.abonne
+                  ? '#047857'
+                  : etatEssai.expire
+                  ? '#991b1b'
+                  : '#92400e',
+              }}
+            >
+              {etatEssai.abonne
+                ? 'PRO'
+                : etatEssai.expire
+                ? 'EXPIRE'
+                : `ESSAI ${etatEssai.joursRestants}J`}
+            </span>
           </div>
         </div>
       </header>
 
-      <main style={{ maxWidth: "1120px", margin: "18px auto", padding: "0 16px" }}>
-        {vue === "hub" && (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "16px" }}>
-            <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "18px" }}>
-              <h2 style={{ marginTop: 0, color: "#059669" }}>Espace Tresorier</h2>
-              <p style={{ fontSize: "13px", color: "#475569" }}>Dashboard, cotisations, prets & depenses, banque & rapports, Radar Predictif et Simulateur What-If.</p>
-              <button type="button" onClick={() => naviguer("tresorier", "dashboard")} style={{ background: "#059669", color: "#fff", border: "none", borderRadius: "8px", padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Ouvrir Tresorier</button>
-            </div>
-            <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "18px" }}>
-              <h2 style={{ marginTop: 0, color: "#1d4ed8" }}>Espace President</h2>
-              <p style={{ fontSize: "13px", color: "#475569" }}>Pilotage, Dashboard et ODJ & PV avec vote flash en reunion.</p>
-              <button type="button" onClick={() => naviguer("president", "dashboard")} style={{ background: "#1d4ed8", color: "#fff", border: "none", borderRadius: "8px", padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Ouvrir President</button>
-            </div>
-            <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "18px" }}>
-              <h2 style={{ marginTop: 0, color: "#7c3aed" }}>Espace Secretaire</h2>
-              <p style={{ fontSize: "13px", color: "#475569" }}>Membres, badges numeriques, retraits avec alerte dette et archives ex-membres (2 ans).</p>
-              <button type="button" onClick={() => naviguer("secretaire", "membres")} style={{ background: "#7c3aed", color: "#fff", border: "none", borderRadius: "8px", padding: "8px 14px", fontWeight: 700, cursor: "pointer" }}>Ouvrir Secretaire</button>
-            </div>
-          </div>
-        )}
+      <main style={mainStyle}>
+        {vue === 'hub' && (
+          <>
+            <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
+              Bienvenue sur <strong>Muziki</strong>{' '}
+              {!etatEssai.abonne && !etatEssai.expire && (
+                <span>• Essai gratuit complet ({etatEssai.joursRestants}j restants)</span>
+              )}
+            </p>
 
-        {vue === "tresorier" && (
-          <div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "14px" }}>
-              {[
-                ["dashboard", "Dashboard"],
-                ["cotisations", "Cotisations"],
-                ["prets", "Prets & Dep."],
-                ["banque", "Banque & Rap."]
-              ].map(([cle, libelle]) => (
+            <div
+              style={{
+                ...cardStyle,
+                background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                color: '#f8fafc',
+                borderColor: '#334155',
+                padding: '14px 16px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#38bdf8' }}>
+                  MUZIKI PULSE • RADAR FUTURISTE
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
+                  SANTE {scoreSanteFinanciere}/100
+                </span>
+              </div>
+              <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
+                Projection 30j : <strong>{projection30j.toLocaleString()} CDF</strong> • API :{' '}
+                <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
+              </p>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 <button
-                  key={cle}
                   type="button"
-                  onClick={() => naviguer("tresorier", cle)}
+                  onClick={() => naviguer('secretaire', 'membres')}
                   style={{
-                    padding: "7px 14px",
-                    borderRadius: "8px",
-                    border: "1px solid #cbd5e1",
-                    background: sousPage === cle ? "#059669" : "#fff",
-                    color: sousPage === cle ? "#fff" : "#0f172a",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    fontSize: "13px"
+                    padding: '5px 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #475569',
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    color: '#ffffff',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
                   }}
                 >
-                  {libelle}
+                  + Gerer membres
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+                  style={{
+                    padding: '5px 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #10b981',
+                    backgroundColor: 'rgba(16,185,129,0.18)',
+                    color: '#6ee7b7',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Radar &amp; Simulateur
+                </button>
+              </div>
             </div>
 
-            {sousPage === "dashboard" && (
-              <div style={{ display: "grid", gap: "14px" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
-                  <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: "10px", padding: "14px" }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#166534" }}>SOLDE TEMPS REEL</div>
-                    <div style={{ fontSize: "22px", fontWeight: 800, marginTop: "4px" }}>{formaterMontantMuziki(soldeReelCalcule, devise)}</div>
-                  </div>
-                  <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: "10px", padding: "14px" }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#1e40af" }}>TOTAL COTISATIONS</div>
-                    <div style={{ fontSize: "22px", fontWeight: 800, marginTop: "4px" }}>{formaterMontantMuziki(totalCotisationsCalcule, devise)}</div>
-                  </div>
-                  <div style={{ background: "#fef2f2", border: "1px solid #fecaca", borderRadius: "10px", padding: "14px" }}>
-                    <div style={{ fontSize: "12px", fontWeight: 700, color: "#991b1b" }}>DEPENSES / PRETS</div>
-                    <div style={{ fontSize: "22px", fontWeight: 800, marginTop: "4px" }}>
-                      {formaterMontantMuziki(totalDepensesCalcule, devise)} / {formaterMontantMuziki(totalPretsCalcule, devise)}
-                    </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.president.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('president', 'dashboard')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>President</h2>
+            </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.tresorier.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Tresorier</h2>
+            </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.secretaire.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('secretaire', 'odj_pv')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secretaire</h2>
+            </div>
+          </>
+        )}
+
+        {/* MENU PRESIDENT (uniquement Dashboard et ODJ & PV) */}
+        {vue === 'president' && (
+          <>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+              <button
+                onClick={() => naviguer('president', 'dashboard')}
+                style={{
+                  ...btnPrimary(colors.president.primary),
+                  flex: 1,
+                  marginBottom: 0,
+                  opacity: sousPage === 'dashboard' ? 1 : 0.65,
+                  fontSize: '12px',
+                  padding: '10px 8px',
+                }}
+              >
+                Dashboard
+              </button>
+              <button
+                onClick={() => naviguer('president', 'odj_pv')}
+                style={{
+                  ...btnPrimary('#0f766e'),
+                  flex: 1,
+                  marginBottom: 0,
+                  opacity: sousPage === 'odj_pv' ? 1 : 0.65,
+                  fontSize: '12px',
+                  padding: '10px 8px',
+                }}
+              >
+                ODJ &amp; PV
+              </button>
+            </div>
+
+            {sousPage === 'dashboard' && (
+              <>
+                <div
+                  className="muziki-ticker-wrap"
+                  style={{
+                    backgroundColor: '#fef3c7',
+                    border: '1px solid #f59e0b',
+                    borderRadius: '10px',
+                    padding: '8px 0',
+                    marginBottom: '14px',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div className="muziki-ticker-track">
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', paddingRight: '24px' }}>
+                      {bandeauMessage}
+                    </span>
+                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', paddingRight: '24px' }}>
+                      {bandeauMessage}
+                    </span>
                   </div>
                 </div>
 
-                <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "14px", display: "grid", gap: "10px" }}>
-                  <div style={{ fontWeight: 800 }}>Radar Predictif (30j) & Simulateur What-If</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "10px" }}>
-                    <label style={{ fontSize: "12px", display: "grid", gap: "4px" }}>
-                      Taux de recouvrement estime ({simRecouvrementPct}%)
-                      <input type="range" min="0" max="100" value={simRecouvrementPct} onChange={(e) => setSimRecouvrementPct(Number(e.target.value))} />
-                    </label>
-                    <label style={{ fontSize: "12px", display: "grid", gap: "4px" }}>
-                      Ajustement / ecart de caisse ({devise})
-                      <input type="number" value={simAjustementCaisse} onChange={(e) => setSimAjustementCaisse(Number(e.target.value) || 0)} style={{ padding: "6px 8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                    </label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.president.bg, borderColor: colors.president.primary }}>
+                    <p style={{ fontSize: '12px', color: colors.president.text, margin: 0, fontWeight: '600' }}>
+                      Solde du compte
+                    </p>
+                    <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
+                      {soldeCompte.toLocaleString()} CDF
+                    </p>
                   </div>
-                  <div style={{ fontSize: "14px", fontWeight: 700 }}>
-                    Projection estimee a 30 jours : {formaterMontantMuziki(projection30Jours, devise)}
+                  <div style={{ ...cardStyle, marginBottom: 0 }}>
+                    <p style={{ fontSize: '12px', color: '#64748b', margin: 0, fontWeight: '600' }}>
+                      Membres inscrits
+                    </p>
+                    <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
+                      {membres.length} ({membresAJour.length} a jour)
+                    </p>
                   </div>
                 </div>
-              </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
+                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
+                    <p style={{ fontSize: '11px', color: '#64748b', margin: 0, fontWeight: '600' }}>
+                      Membres non a jour
+                    </p>
+                    <p style={{ fontSize: '16px', fontWeight: '800', margin: '3px 0 0 0', color: '#ea580c' }}>
+                      {membresNonAJour.length}
+                    </p>
+                  </div>
+                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
+                    <p style={{ fontSize: '11px', color: '#64748b', margin: 0, fontWeight: '600' }}>
+                      Projection 30j
+                    </p>
+                    <p style={{ fontSize: '15px', fontWeight: '800', margin: '3px 0 0 0', color: '#047857' }}>
+                      {projection30j.toLocaleString()} CDF
+                    </p>
+                  </div>
+                </div>
+
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                    Synthese Presidentielle
+                  </p>
+                  <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
+                    Taux de recouvrement actuel : <strong>{tauxRecouvrementPct}%</strong> • Prets en cours :{' '}
+                    <strong>{totalPretsEnCours.toLocaleString()} CDF</strong> • Documents publies :{' '}
+                    <strong>{docs.length}</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => naviguer('president', 'odj_pv')}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      backgroundColor: '#f0fdfa',
+                      color: '#0f766e',
+                      border: '1px solid #99f6e4',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Consulter ODJ &amp; PV ({docs.length})
+                  </button>
+                </div>
+              </>
             )}
 
-            {sousPage === "cotisations" && (
-              <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "14px", display: "grid", gap: "12px" }}>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-                  <button type="button" onClick={() => setFiltreStatut("tous")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: filtreStatut === "tous" ? "#0f172a" : "#fff", color: filtreStatut === "tous" ? "#fff" : "#0f172a", cursor: "pointer" }}>Tous ({membres.length})</button>
-                  <button type="button" onClick={() => setFiltreStatut("a_jour")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: filtreStatut === "a_jour" ? "#059669" : "#fff", color: filtreStatut === "a_jour" ? "#fff" : "#0f172a", cursor: "pointer" }}>A jour</button>
-                  <button type="button" onClick={() => setFiltreStatut("en_retard")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: filtreStatut === "en_retard" ? "#d97706" : "#fff", color: filtreStatut === "en_retard" ? "#fff" : "#0f172a", cursor: "pointer" }}>En retard</button>
-                  <input type="text" placeholder="Filtrer dynamiquement par membre..." value={recherche} onChange={(e) => setRecherche(e.target.value)} style={{ flex: "1 1 200px", padding: "6px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                </div>
-
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
-                    <thead>
-                      <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
-                        <th style={{ padding: "10px" }}>Membre</th>
-                        <th style={{ padding: "10px" }}>Mois cotises</th>
-                        <th style={{ padding: "10px" }}>Total</th>
-                        <th style={{ padding: "10px" }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {membresFiltres.map((m, idx) => {
-                        const nomM = obtenirNomMembre(m, idx);
-                        const moisM = getMoisMembre(m, idx);
-                        return (
-                          <tr key={m.id || idx} style={{ borderTop: "1px solid #e2e8f0" }}>
-                            <td style={{ padding: "10px", fontWeight: 700 }}>{nomM}</td>
-                            <td style={{ padding: "10px" }}>
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
-                                {MOIS_LISTE.map((moisCode) => {
-                                  const actif = moisM.includes(moisCode);
-                                  return (
-                                    <button
-                                      key={moisCode}
-                                      type="button"
-                                      onClick={() => basculerMoisMembre(m, moisCode, idx)}
-                                      style={{
-                                        padding: "2px 6px",
-                                        borderRadius: "4px",
-                                        border: "1px solid",
-                                        borderColor: actif ? "#16a34a" : "#fecaca",
-                                        background: actif ? "#dcfce7" : "#fef2f2",
-                                        color: actif ? "#166534" : "#991b1b",
-                                        fontSize: "11px",
-                                        cursor: "pointer"
-                                      }}
-                                    >
-                                      {moisCode}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </td>
-                            <td style={{ padding: "10px", fontWeight: 700 }}>{formaterMontantMuziki(getTotalCotiseMembre(m, idx), devise)}</td>
-                            <td style={{ padding: "10px", display: "flex", gap: "6px" }}>
-                              <button type="button" onClick={() => validerPaiement(m.id, nomM, "especes")} style={{ padding: "4px 8px", borderRadius: "6px", border: "none", background: "#059669", color: "#fff", cursor: "pointer", fontSize: "12px" }}>Especes</button>
-                              <button type="button" onClick={() => validerPaiement(m.id, nomM, "cheque")} style={{ padding: "4px 8px", borderRadius: "6px", border: "none", background: "#1d4ed8", color: "#fff", cursor: "pointer", fontSize: "12px" }}>Cheque</button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", flexWrap: "wrap", gap: "8px" }}>
-                    <div style={{ fontWeight: 700 }}>Tableau croise (Membre x Mois)</div>
-                    <select value={filtreMoisCroise} onChange={(e) => setFiltreMoisCroise(e.target.value)} style={{ padding: "5px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", fontSize: "12px" }}>
-                      <option value="tous">Tous les mois (Jan-Dec)</option>
-                      {MOIS_LISTE.map((ms) => <option key={ms} value={ms}>{ms}</option>)}
-                    </select>
+            {sousPage === 'odj_pv' && (
+              <>
+                {/* VOTE FLASH DE REUNION */}
+                <div style={{ ...cardStyle, borderLeft: '4px solid #0f766e' }}>
+                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#0f766e' }}>
+                    Vote Flash en Reunion
+                  </p>
+                  <input
+                    placeholder="Sujet / motion soumise au vote..."
+                    value={motionVote}
+                    onChange={(e) => setMotionVote(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginBottom: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setVotesPour((v) => v + 1)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: '8px',
+                        border: '1px solid #86efac',
+                        backgroundColor: '#dcfce7',
+                        color: '#166534',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Pour ({votesPour})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVotesContre((v) => v + 1)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: '8px',
+                        border: '1px solid #fca5a5',
+                        backgroundColor: '#fee2e2',
+                        color: '#991b1b',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Contre ({votesContre})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVotesAbstention((v) => v + 1)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: '#f1f5f9',
+                        color: '#334155',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Abst. ({votesAbstention})
+                    </button>
                   </div>
-                  <div style={{ overflowX: "auto" }}>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#475569' }}>
+                    <span>
+                      Total : <strong>{totalVotes}</strong> vote(s) — Pour <strong>{pctPour}%</strong> • Contre{' '}
+                      <strong>{pctContre}%</strong> • Abst. <strong>{pctAbstention}%</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVotesPour(0);
+                        setVotesContre(0);
+                        setVotesAbstention(0);
+                        showToast('Compteur de vote reinitialise');
+                      }}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#0f766e',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
+                  Ordres du jour ({ordresDuJour.length})
+                </h3>
+                {ordresDuJour.length === 0 ? (
+                  <div style={cardStyle}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun ordre du jour publie.</p>
+                  </div>
+                ) : (
+                  ordresDuJour.map((odj) => (
+                    <div key={odj.id} style={{ ...cardStyle, borderLeft: `4px solid ${colors.president.primary}` }}>
+                      <p style={{ margin: '0 0 4px 0', fontWeight: '700', fontSize: '15px', color: '#1e293b' }}>
+                        {odj.titre}
+                      </p>
+                      {odj.date_evenement && (
+                        <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#64748b' }}>
+                          Date : {odj.date_evenement}
+                        </p>
+                      )}
+                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                        {odj.contenu}
+                      </p>
+                      <button
+                        onClick={() => imprimerDocument(odj)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          backgroundColor: colors.president.bg,
+                          color: colors.president.text,
+                          border: `1px solid ${colors.president.primary}`,
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Imprimer l ordre du jour
+                      </button>
+                    </div>
+                  ))
+                )}
+
+                <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '14px 0 8px 0' }}>
+                  Proces-verbaux / Comptes rendus ({comptesRendus.length})
+                </h3>
+                {comptesRendus.length === 0 ? (
+                  <div style={cardStyle}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun proces-verbal publie.</p>
+                  </div>
+                ) : (
+                  comptesRendus.map((pv) => (
+                    <div key={pv.id} style={{ ...cardStyle, borderLeft: '4px solid #0f766e' }}>
+                      <p style={{ margin: '0 0 4px 0', fontWeight: '700', fontSize: '15px', color: '#1e293b' }}>
+                        {pv.titre}
+                      </p>
+                      {pv.date_evenement && (
+                        <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#64748b' }}>
+                          Date : {pv.date_evenement}
+                        </p>
+                      )}
+                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                        {pv.contenu}
+                      </p>
+                      <button
+                        onClick={() => imprimerDocument(pv)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          backgroundColor: '#f0fdfa',
+                          color: '#0f766e',
+                          border: '1px solid #99f6e4',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Imprimer le proces-verbal
+                      </button>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {/* MENU TRESORIER DYNAMIQUE, TRANSPARENT & PREDICTIF */}
+        {vue === 'tresorier' && (
+          <>
+            <div style={{ display: 'flex', gap: '5px', marginBottom: '14px', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+                style={{
+                  ...btnPrimary('#047857'),
+                  flex: 1,
+                  minWidth: '82px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'dashboard_tresorier' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                Dashboard
+              </button>
+              <button
+                onClick={() => naviguer('tresorier', 'cotisations')}
+                style={{
+                  ...btnPrimary(colors.tresorier.primary),
+                  flex: 1,
+                  minWidth: '85px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'cotisations' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                Cotisations
+              </button>
+              <button
+                onClick={() => naviguer('tresorier', 'prets')}
+                style={{
+                  ...btnPrimary('#1e293b'),
+                  flex: 1,
+                  minWidth: '92px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'prets' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                Prets &amp; Dep.
+              </button>
+              <button
+                onClick={() => naviguer('tresorier', 'banque_rapport')}
+                style={{
+                  ...btnPrimary('#0369a1'),
+                  flex: 1,
+                  minWidth: '95px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'banque_rapport' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                Banque &amp; Rap.
+              </button>
+            </div>
+
+            {sousPage === 'dashboard_tresorier' && (
+              <>
+                <div
+                  style={{
+                    background: 'linear-gradient(135deg, #064e3b 0%, #0f172a 100%)',
+                    color: '#ffffff',
+                    borderRadius: '14px',
+                    padding: '13px 15px',
+                    marginBottom: '12px',
+                    border: '1px solid #10b981',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                    <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#6ee7b7' }}>
+                      RADAR PREDICTIF 30J • IA FINANCIERE
+                    </span>
+                    <span style={{ fontSize: '11px', fontWeight: '800', color: '#fde68a' }}>
+                      SCORE {scoreSanteFinanciere}/100
+                    </span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '13px', fontWeight: '700' }}>
+                    Solde estime a 30 jours : {projection30j.toLocaleString()} CDF
+                  </p>
+                  <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
+                    Base sur {membres.length} membres ({COTISATION_MENSUELLE.toLocaleString()} CDF/mois) et {tauxRecouvrementPct}% de recouvrement.
+                  </p>
+                </div>
+
+                {/* SIMULATEUR WHAT-IF */}
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '13px', color: '#1e293b' }}>
+                    Simulateur What-If (Scenario de caisse)
+                  </p>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569', marginBottom: '4px' }}>
+                    <span>Recouvrement simule : <strong>{simRecouvrementPct}%</strong></span>
+                    <span>Ajustement : <strong>{Number(simAjustementCaisse || 0).toLocaleString()} CDF</strong></span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={simRecouvrementPct}
+                    onChange={(e) => setSimRecouvrementPct(Number(e.target.value))}
+                    style={{ width: '100%', marginBottom: '8px' }}
+                  />
+                  <input
+                    type="number"
+                    placeholder="Ajustement ponctuel (+/- CDF)"
+                    value={simAjustementCaisse}
+                    onChange={(e) => setSimAjustementCaisse(e.target.value)}
+                    style={{ ...inputStyle, marginBottom: '8px', fontSize: '13px', padding: '8px 10px' }}
+                  />
+                  <p style={{ margin: 0, fontSize: '12px', fontWeight: '800', color: '#047857' }}>
+                    Scenario simule a 30j : {projectionSimulee30j.toLocaleString()} CDF
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: '#ecfdf5',
+                    border: '1px solid #10b981',
+                    borderRadius: '12px',
+                    padding: '12px 14px',
+                    marginBottom: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <span style={{ fontSize: '12px', fontWeight: '800', color: '#065f46' }}>
+                      RECOUVREMENT TEMPS REEL
+                    </span>
+                    <span style={{ fontSize: '13px', fontWeight: '800', color: '#047857' }}>
+                      {tauxRecouvrementPct}% ({membresAJour.length}/{membres.length})
+                    </span>
+                  </div>
+                  <div style={{ width: '100%', height: '8px', backgroundColor: '#d1fae5', borderRadius: '999px', overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        width: `${Math.min(100, Math.max(0, tauxRecouvrementPct))}%`,
+                        height: '100%',
+                        backgroundColor: tauxRecouvrementPct >= 70 ? '#10b981' : tauxRecouvrementPct >= 40 ? '#f59e0b' : '#ef4444',
+                        transition: 'width 0.3s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
+                    <p style={{ margin: 0, fontSize: '11px', color: colors.tresorier.text, fontWeight: '700' }}>
+                      SOLDE DU COMPTE
+                    </p>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
+                      {soldeCompte.toLocaleString()} CDF
+                    </p>
+                  </div>
+                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
+                    <p style={{ margin: 0, fontSize: '11px', color: '#1d4ed8', fontWeight: '700' }}>
+                      RESTE NET HORS PRETS
+                    </p>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
+                      {resteNetEstime.toLocaleString()} CDF
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
+                    <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+                      PRETS / DETTES ACTIFS
+                    </p>
+                    <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#b45309' }}>
+                      {totalPretsEnCours.toLocaleString()} CDF ({prets.length})
+                    </p>
+                  </div>
+                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
+                    <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
+                      DEPENSES TOTALES
+                    </p>
+                    <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#dc2626' }}>
+                      {totalDepensesEnCours.toLocaleString()} CDF ({depenses.length})
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={exporterCsvTransparence}
+                    style={{
+                      flex: 1,
+                      minWidth: '100px',
+                      padding: '9px 10px',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#1e293b',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Export CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exporterSnapshotJson}
+                    style={{
+                      flex: 1,
+                      minWidth: '100px',
+                      padding: '9px 10px',
+                      borderRadius: '10px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#f8fafc',
+                      color: '#0f172a',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Sauvegarde JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={envoyerRapportWhatsApp}
+                    style={{
+                      flex: 1,
+                      minWidth: '100px',
+                      padding: '9px 10px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      backgroundColor: '#16a34a',
+                      color: '#ffffff',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    WhatsApp
+                  </button>
+                </div>
+
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                    Membres en retard ({membresNonAJour.length})
+                  </p>
+                  {membresNonAJour.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: '12px', color: '#059669', fontWeight: '600' }}>
+                      Aucun membre en retard : caisse a jour.
+                    </p>
+                  ) : (
+                    membresNonAJour.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '7px 10px',
+                          borderRadius: '8px',
+                          backgroundColor: '#fff7ed',
+                          border: '1px solid #fed7aa',
+                          marginBottom: '6px',
+                          fontSize: '12px',
+                        }}
+                      >
+                        <span style={{ fontWeight: '700', color: '#9a3412' }}>{m.nom}</span>
+                        <div style={{ display: 'flex', gap: '5px' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => ouvrirModaleContactMembre(m, e)}
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: '6px',
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#ffffff',
+                              color: '#1e293b',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Contacter
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => validerPaiement(m.id, m.nom, 'especes')}
+                            style={{
+                              padding: '4px 9px',
+                              borderRadius: '6px',
+                              border: 'none',
+                              backgroundColor: '#10b981',
+                              color: '#ffffff',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Encaisser
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                    Journal d audit &amp; tracabilite ({journalAudit.length})
+                  </p>
+                  {journalAudit.map((entry) => (
+                    <div
+                      key={entry.id}
+                      style={{
+                        padding: '7px 10px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        marginBottom: '6px',
+                        fontSize: '12px',
+                      }}
+                    >
+                      <span style={{ fontWeight: '800', color: '#047857' }}>[{entry.categorie}]</span>{' '}
+                      <span style={{ color: '#64748b', fontSize: '11px' }}>({entry.heure})</span>{' '}
+                      <span style={{ color: '#1e293b' }}>{entry.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {sousPage === 'cotisations' && (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
+                    <p style={{ margin: 0, fontSize: '11px', color: colors.tresorier.text, fontWeight: '700' }}>
+                      SOLDE TEMPS REEL
+                    </p>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
+                      {soldeCompte.toLocaleString()} CDF
+                    </p>
+                  </div>
+                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
+                    <p style={{ margin: 0, fontSize: '11px', color: '#1d4ed8', fontWeight: '700' }}>
+                      TOTAL COTISATIONS
+                    </p>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
+                      {totalCotisationsGlobales.toLocaleString()} CDF
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
+                  <button
+                    onClick={() => setFiltreStatut('tous')}
+                    style={{
+                      flex: 1,
+                      padding: '7px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: filtreStatut === 'tous' ? '#1e293b' : '#ffffff',
+                      color: filtreStatut === 'tous' ? '#ffffff' : '#334155',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Tous ({membres.length})
+                  </button>
+                  <button
+                    onClick={() => setFiltreStatut('paye')}
+                    style={{
+                      flex: 1,
+                      padding: '7px',
+                      borderRadius: '8px',
+                      border: '1px solid #a7f3d0',
+                      backgroundColor: filtreStatut === 'paye' ? '#059669' : '#ecfdf5',
+                      color: filtreStatut === 'paye' ? '#ffffff' : '#047857',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    A jour ({membresAJour.length})
+                  </button>
+                  <button
+                    onClick={() => setFiltreStatut('retard')}
+                    style={{
+                      flex: 1,
+                      padding: '7px',
+                      borderRadius: '8px',
+                      border: '1px solid #fed7aa',
+                      backgroundColor: filtreStatut === 'retard' ? '#ea580c' : '#fff7ed',
+                      color: filtreStatut === 'retard' ? '#ffffff' : '#c2410c',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Non a jour ({membresNonAJour.length})
+                  </button>
+                </div>
+
+                <input
+                  placeholder="Filtrer dynamiquement par membre..."
+                  value={recherche}
+                  onChange={(e) => setRecherche(e.target.value)}
+                  style={inputStyle}
+                />
+
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                    Tableau dynamique des cotisations
+                  </p>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                       <thead>
-                        <tr style={{ background: "#0f172a", color: "#fff" }}>
-                          <th style={{ padding: "8px", textAlign: "left" }}>Membre</th>
-                          {(filtreMoisCroise === "tous" ? MOIS_LISTE : [filtreMoisCroise]).map((ms) => (
-                            <th key={ms} style={{ padding: "8px", textAlign: "center" }}>{ms}</th>
-                          ))}
+                        <tr style={{ backgroundColor: '#f1f5f9', color: '#334155', textAlign: 'left' }}>
+                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Membre</th>
+                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Mois cotises</th>
+                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1', textAlign: 'right' }}>
+                            Total
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
-                        {membresFiltres.map((m, idx) => {
-                          const nomM = obtenirNomMembre(m, idx);
-                          const moisM = getMoisMembre(m, idx);
-                          const colonnes = filtreMoisCroise === "tous" ? MOIS_LISTE : [filtreMoisCroise];
+                        {membresFiltresTresorerie.map((m, idx) => {
+                          const moisMembre = getMoisMembre(m, idx);
+                          const totalMembre = getTotalCotiseMembre(m, idx);
+                          const estAJour = m.statut === 'paye' || moisMembre.length > 0;
                           return (
-                            <tr key={m.id || idx} style={{ borderTop: "1px solid #e2e8f0" }}>
-                              <td style={{ padding: "8px", fontWeight: 600 }}>{nomM}</td>
-                              {colonnes.map((ms) => {
-                                const ok = moisM.includes(ms);
-                                return (
-                                  <td key={ms} style={{ padding: "8px", textAlign: "center" }}>
-                                    <span style={{ padding: "2px 7px", borderRadius: "6px", background: ok ? "#dcfce7" : "#fee2e2", color: ok ? "#166534" : "#991b1b", fontWeight: 700 }}>
-                                      {ok ? "OK" : "-"}
-                                    </span>
-                                  </td>
-                                );
-                              })}
+                            <tr
+                              key={m.id}
+                              style={{
+                                backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
+                                borderBottom: '1px solid #e2e8f0',
+                              }}
+                            >
+                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{m.nom}</td>
+                              <td style={{ padding: '7px 8px', color: '#334155' }}>
+                                {moisMembre.length > 0
+                                  ? `${moisMembre.length} (${moisMembre.join(', ')})`
+                                  : '0 mois'}
+                              </td>
+                              <td
+                                style={{
+                                  padding: '7px 8px',
+                                  textAlign: 'right',
+                                  fontWeight: '800',
+                                  color: estAJour ? '#047857' : '#c2410c',
+                                }}
+                              >
+                                {totalMembre.toLocaleString()} CDF
+                              </td>
                             </tr>
                           );
                         })}
@@ -1337,393 +2189,1883 @@ export default function App() {
                     </table>
                   </div>
                 </div>
-              </div>
-            )}
 
-            {sousPage === "prets" && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px" }}>
-                <form onSubmit={ajouterDepense} style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "14px", display: "grid", gap: "8px" }}>
-                  <div style={{ fontWeight: 800 }}>Nouvelle depense</div>
-                  <input type="text" placeholder="Motif" value={depMotif} onChange={(e) => setDepMotif(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="number" step="any" placeholder="Montant" value={depMontant} onChange={(e) => setDepMontant(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <button type="submit" style={{ padding: "8px 12px", borderRadius: "6px", border: "none", background: "#dc2626", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Enregistrer depense</button>
-                </form>
-
-                <form onSubmit={ajouterPret} style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "14px", display: "grid", gap: "8px" }}>
-                  <div style={{ fontWeight: 800 }}>Nouveau pret / dette</div>
-                  <input type="text" placeholder="Nom du membre" value={pretNom} onChange={(e) => setPretNom(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="number" step="any" placeholder="Montant" value={pretMontant} onChange={(e) => setPretMontant(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Motif" value={pretMotif} onChange={(e) => setPretMotif(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <button type="submit" style={{ padding: "8px 12px", borderRadius: "6px", border: "none", background: "#d97706", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Enregistrer pret / dette</button>
-                </form>
-              </div>
-            )}
-
-            {sousPage === "banque" && (
-              <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "14px", display: "grid", gap: "12px" }}>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "space-between" }}>
-                  <div>
-                    <div style={{ fontWeight: 800 }}>Banque & Rapports de reunion</div>
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>Statut liaison : <strong>{banqueReliee ? "Active (temps reel)" : "Inactive"}</strong></div>
-                  </div>
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    <button type="button" onClick={toggleLiaisonBancaire} style={{ padding: "7px 12px", borderRadius: "6px", border: "none", background: banqueReliee ? "#dc2626" : "#059669", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                      {banqueReliee ? "Mettre en pause" : "Activer liaison bancaire"}
-                    </button>
-                    <button type="button" onClick={() => exporterSnapshotJson(nomAssociation)} style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                      Telecharger / Export JSON
-                    </button>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "8px" }}>
-                  <input type="text" placeholder="Nom de l'association" value={nomAssociation} onChange={(e) => handleChangerNomAssociation(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Banque" value={banqueNom} onChange={(e) => setBanqueNom(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="IBAN / Compte (optionnel)" value={banqueIban} onChange={(e) => setBanqueIban(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Titre reunion" value={titreReunion} onChange={(e) => setTitreReunion(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="date" value={dateReunion} onChange={(e) => setDateReunion(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                </div>
-
-                <textarea rows={2} placeholder="Notes de reunion / rapport financier..." value={noteReunion} onChange={(e) => setNoteReunion(e.target.value)} style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-
-                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => setRapportApercu((v) => !v)} style={{ padding: "7px 12px", borderRadius: "6px", border: "none", background: "#1d4ed8", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                    {rapportApercu ? "Masquer rapport" : "Apercu rapport"}
-                  </button>
-                  <button type="button" onClick={() => window.print()} style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                    Imprimer
-                  </button>
-                </div>
-
-                {rapportApercu && (
-                  <div style={{ padding: "12px", borderRadius: "8px", background: "#f8fafc", border: "1px solid #cbd5e1", fontSize: "13px" }}>
-                    <strong>{titreReunion}</strong> ({dateReunion}) — Solde : <strong>{formaterMontantMuziki(soldeReelCalcule, devise)}</strong>
-                    {noteReunion && <p style={{ marginBottom: 0 }}>{noteReunion}</p>}
-                  </div>
-                )}
-
-                <div>
-                  <div style={{ fontWeight: 700, marginBottom: "6px", fontSize: "13px" }}>Notifications bancaires</div>
-                  <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "12px" }}>
-                    {notificationsBanque.map((n) => (
-                      <li key={n.id}><strong>[{n.heure}]</strong> {n.texte}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {vue === "president" && (
-          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "16px", display: "grid", gap: "14px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-              <h2 style={{ margin: 0, color: "#1d4ed8" }}>Espace President — Dashboard & ODJ / PV</h2>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button type="button" onClick={() => naviguer("president", "dashboard")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: sousPage === "dashboard" ? "#1d4ed8" : "#fff", color: sousPage === "dashboard" ? "#fff" : "#0f172a", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Dashboard</button>
-                <button type="button" onClick={() => naviguer("president", "odj_pv")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: sousPage === "odj_pv" ? "#1d4ed8" : "#fff", color: sousPage === "odj_pv" ? "#fff" : "#0f172a", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>ODJ & PV</button>
-              </div>
-            </div>
-
-            {sousPage === "dashboard" && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "12px" }}>
-                <div style={{ padding: "12px", borderRadius: "8px", background: "#eff6ff", border: "1px solid #bfdbfe" }}>
-                  <div style={{ fontSize: "12px", fontWeight: 700 }}>SOLDE GLOBAL</div>
-                  <div style={{ fontSize: "20px", fontWeight: 800 }}>{formaterMontantMuziki(soldeReelCalcule, devise)}</div>
-                </div>
-                <div style={{ padding: "12px", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                  <div style={{ fontSize: "12px", fontWeight: 700 }}>ABSENCES REPETEES (&gt;=2)</div>
-                  <div style={{ fontSize: "20px", fontWeight: 800 }}>{alertesAbsences.length}</div>
-                </div>
-              </div>
-            )}
-
-            {sousPage === "odj_pv" && (
-              <div style={{ display: "grid", gap: "12px" }}>
-                <div style={{ padding: "12px", borderRadius: "8px", border: "1px solid #dbeafe", background: "#f8fafc", display: "grid", gap: "8px" }}>
-                  <div style={{ fontWeight: 800 }}>Vote flash en reunion</div>
-                  <input type="text" value={motionVote} onChange={(e) => setMotionVote(e.target.value)} placeholder="Intitule de la motion..." style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-                    <button type="button" onClick={() => enregistrerVoteFlash("pour")} style={{ padding: "6px 12px", borderRadius: "6px", border: "none", background: "#059669", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Pour ({votesPour})</button>
-                    <button type="button" onClick={() => enregistrerVoteFlash("contre")} style={{ padding: "6px 12px", borderRadius: "6px", border: "none", background: "#dc2626", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Contre ({votesContre})</button>
-                    <button type="button" onClick={() => enregistrerVoteFlash("abstention")} style={{ padding: "6px 12px", borderRadius: "6px", border: "none", background: "#475569", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Abstention ({votesAbstention})</button>
-                    <button type="button" onClick={reinitialiserVoteFlash} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Reset votes</button>
-                  </div>
-                </div>
-
-                <form onSubmit={ajouterDoc} style={{ display: "grid", gap: "8px" }}>
-                  <div style={{ fontWeight: 800 }}>Publier un ODJ / PV</div>
-                  <input type="text" placeholder="Titre du document" value={docTitre} onChange={(e) => setDocTitre(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "8px" }}>
-                    <select value={docType} onChange={(e) => setDocType(e.target.value)} style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }}>
-                      <option value="ordre_du_jour">Ordre du jour</option>
-                      <option value="pv">Proces-verbal (PV)</option>
+                <div style={cardStyle}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '8px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <p style={{ margin: 0, fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                      Tableau croise (Membre x Mois)
+                    </p>
+                    <select
+                      value={filtreMoisCroise}
+                      onChange={(e) => setFiltreMoisCroise(e.target.value)}
+                      style={{
+                        padding: '5px 8px',
+                        borderRadius: '7px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        backgroundColor: '#f8fafc',
+                      }}
+                    >
+                      <option value="tous">Tous les mois (Jan-Dec)</option>
+                      {MOIS_LISTE.map((mois) => (
+                        <option key={mois} value={mois}>
+                          Mois : {mois}
+                        </option>
+                      ))}
                     </select>
-                    <input type="date" value={docDate} onChange={(e) => setDocDate(e.target.value)} style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
                   </div>
-                  <textarea rows={3} placeholder="Contenu..." value={docContenu} onChange={(e) => setDocContenu(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <button type="submit" style={{ padding: "8px 14px", borderRadius: "6px", border: "none", background: "#1d4ed8", color: "#fff", fontWeight: 700, cursor: "pointer", width: "fit-content" }}>Publier document</button>
-                </form>
-
-                {docs.length > 0 && (
-                  <div style={{ display: "grid", gap: "8px" }}>
-                    {docs.map((d, i) => (
-                      <div key={d.id || i} style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-                          <strong>{d.titre}</strong>
-                          <button type="button" onClick={() => setDocApercuImpression(d)} style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>Apercu</button>
-                        </div>
-                        <div style={{ fontSize: "12px", color: "#64748b" }}>{d.type_doc} {d.date_evenement ? `• ${d.date_evenement}` : ""}</div>
-                      </div>
-                    ))}
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
+                          <th style={{ padding: '6px', textAlign: 'left', position: 'sticky', left: 0, backgroundColor: '#0f172a' }}>
+                            Membre
+                          </th>
+                          {(filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise]).map((mois) => (
+                            <th key={mois} style={{ padding: '6px', textAlign: 'center' }}>
+                              {mois}
+                            </th>
+                          ))}
+                          <th style={{ padding: '6px', textAlign: 'right' }}>Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {membresFiltresTresorerie.map((m, idx) => {
+                          const moisMembre = getMoisMembre(m, idx);
+                          const totalMembre = getTotalCotiseMembre(m, idx);
+                          const moisAffiches = filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise];
+                          return (
+                            <tr key={m.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                              <td
+                                style={{
+                                  padding: '6px',
+                                  fontWeight: '700',
+                                  color: '#1e293b',
+                                  backgroundColor: '#ffffff',
+                                  position: 'sticky',
+                                  left: 0,
+                                }}
+                              >
+                                {m.nom}
+                              </td>
+                              {moisAffiches.map((mois) => {
+                                const payeMois = moisMembre.includes(mois);
+                                return (
+                                  <td key={mois} style={{ padding: '4px', textAlign: 'center' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => basculerMoisMembre(m, mois, idx)}
+                                      style={{
+                                        width: '100%',
+                                        minWidth: '28px',
+                                        padding: '4px',
+                                        borderRadius: '5px',
+                                        border: payeMois ? '1px solid #10b981' : '1px solid #fca5a5',
+                                        backgroundColor: payeMois ? '#dcfce7' : '#fee2e2',
+                                        color: payeMois ? '#065f46' : '#991b1b',
+                                        fontWeight: '800',
+                                        fontSize: '10px',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      {payeMois ? 'OK' : '-'}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                              <td style={{ padding: '6px', textAlign: 'right', fontWeight: '800', color: '#047857' }}>
+                                {totalMembre.toLocaleString()}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {vue === "secretaire" && (
-          <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "16px", display: "grid", gap: "14px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-              <h2 style={{ margin: 0, color: "#7c3aed" }}>Espace Secretaire — Membres & Archives</h2>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button type="button" onClick={() => naviguer("secretaire", "membres")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: sousPage === "membres" ? "#7c3aed" : "#fff", color: sousPage === "membres" ? "#fff" : "#0f172a", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Membres ({membres.length})</button>
-                <button type="button" onClick={() => naviguer("secretaire", "archives")} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: sousPage === "archives" ? "#7c3aed" : "#fff", color: sousPage === "archives" ? "#fff" : "#0f172a", cursor: "pointer", fontSize: "12px", fontWeight: 700 }}>Archives ex-membres ({membresRetires.length})</button>
-              </div>
-            </div>
-
-            {sousPage === "membres" && (
-              <div style={{ display: "grid", gap: "14px" }}>
-                <form onSubmit={ajouterMembre} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "8px", padding: "12px", borderRadius: "8px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                  <input type="text" placeholder="Nom complet *" value={nom} onChange={(e) => setNom(e.target.value)} required style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Telephone" value={telephone} onChange={(e) => setTelephone(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Adresse" value={adresse} onChange={(e) => setAdresse(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Conjoint(e)" value={nomConjoint} onChange={(e) => setNomConjoint(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Enfants" value={nomsEnfants} onChange={(e) => setNomsEnfants(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Pere" value={nomPere} onChange={(e) => setNomPere(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <input type="text" placeholder="Mere" value={nomMere} onChange={(e) => setNomMere(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <button type="submit" style={{ padding: "8px 12px", borderRadius: "6px", border: "none", background: "#7c3aed", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Ajouter membre</button>
-                </form>
-
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "10px" }}>
-                  {membres.map((m, i) => {
-                    const nomM = obtenirNomMembre(m, i);
-                    return (
-                      <div key={m.id || i} style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", display: "grid", gap: "6px" }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <strong>{nomM}</strong>
-                          <span style={{ fontSize: "11px", color: "#64748b" }}>{genererBadgeNumerique(m)}</span>
-                        </div>
-                        <div style={{ fontSize: "12px", color: "#475569" }}>
-                          {m.telephone ? `Tel : ${m.telephone}` : "Tel absent"} {m.telephone && m.email ? "• " : ""}{m.email || ""}
-                        </div>
-                        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
-                          <button type="button" onClick={(e) => ouvrirModaleEditionMembre(m, e)} style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>Modifier</button>
-                          <button type="button" onClick={(e) => ouvrirModaleContactMembre(m, e)} style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>Contacter</button>
-                          <button type="button" onClick={() => setEtatFinancierMembre(m)} style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>Etat financier</button>
-                          <button type="button" onClick={(e) => ouvrirModaleRetrait(m, e)} style={{ padding: "4px 8px", borderRadius: "6px", border: "none", background: "#fee2e2", color: "#991b1b", cursor: "pointer", fontSize: "12px", fontWeight: 600 }}>Retirer</button>
-                        </div>
-                      </div>
-                    );
-                  })}
                 </div>
-              </div>
+
+                {membresFiltresTresorerie.map((m, idx) => {
+                  const moisMembre = getMoisMembre(m, idx);
+                  const totalMembre = getTotalCotiseMembre(m, idx);
+                  const estAJour = m.statut === 'paye' || moisMembre.length > 0;
+                  return (
+                    <div
+                      key={m.id}
+                      style={{
+                        ...cardStyle,
+                        borderLeft: `5px solid ${estAJour ? '#10b981' : '#f97316'}`,
+                        borderColor: estAJour ? '#6ee7b7' : '#fdba74',
+                        backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                        <div>
+                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{m.nom}</p>
+                          <p
+                            style={{
+                              fontSize: '12px',
+                              color: estAJour ? '#047857' : '#c2410c',
+                              fontWeight: '700',
+                              margin: '2px 0 0 0',
+                            }}
+                          >
+                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {totalMembre.toLocaleString()} CDF
+                          </p>
+                          <p style={{ fontSize: '11px', color: '#475569', margin: '2px 0 0 0' }}>
+                            Mois cotises ({moisMembre.length}) :{' '}
+                            {moisMembre.length > 0 ? moisMembre.join(', ') : 'Aucun mois valide'}
+                          </p>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => ouvrirModaleContactMembre(m, e)}
+                            style={{
+                              padding: '6px 9px',
+                              borderRadius: '7px',
+                              backgroundColor: '#ffffff',
+                              color: '#0f172a',
+                              border: '1px solid #cbd5e1',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Contacter
+                          </button>
+                          <button
+                            onClick={() => validerPaiement(m.id, m.nom, 'especes')}
+                            style={{
+                              padding: '6px 9px',
+                              borderRadius: '7px',
+                              backgroundColor: colors.tresorier.primary,
+                              color: 'white',
+                              border: 'none',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Valider Especes
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: '8px',
+                          marginTop: '12px',
+                          paddingTop: '10px',
+                          borderTop: '1px solid #cbd5e1',
+                        }}
+                      >
+                        <button
+                          onClick={() => imprimerEtatFinancierPdf(m, idx)}
+                          style={{
+                            flex: 1,
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            backgroundColor: '#ffffff',
+                            color: '#1e293b',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Etat financier (PDF)
+                        </button>
+                        <button
+                          onClick={() => envoyerEtatFinancierMail(m, idx)}
+                          style={{
+                            flex: 1,
+                            padding: '7px 10px',
+                            borderRadius: '8px',
+                            backgroundColor: '#f8fafc',
+                            color: '#0f172a',
+                            border: '1px solid #cbd5e1',
+                            fontSize: '12px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Envoyer par mail
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
             )}
 
-            {sousPage === "archives" && (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {membresRetires.length === 0 ? (
-                  <div style={{ fontSize: "13px", color: "#64748b" }}>Aucun ex-membre archive sur les 2 dernieres annees.</div>
+            {sousPage === 'prets' && (
+              <>
+                <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
+                  Prets et dettes en cours ({prets.length}) — Total : {Number(totalPretsEnCours).toLocaleString()} CDF
+                </h3>
+                {prets.length === 0 ? (
+                  <div style={cardStyle}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucune dette ni pret en cours.</p>
+                  </div>
                 ) : (
-                  membresRetires.map((arch, i) => (
-                    <div key={arch.id || i} style={{ padding: "10px", borderRadius: "8px", border: "1px solid #e2e8f0", background: "#f8fafc", fontSize: "13px" }}>
-                      <strong>{arch.nom}</strong> — {arch.motif} ({arch.date || "Date non precisee"})
-                      {arch.detail && <div style={{ fontSize: "12px", color: "#475569" }}>{arch.detail}</div>}
+                  prets.map((p) => (
+                    <div key={p.id} style={{ ...cardStyle, padding: '13px', borderLeft: '4px solid #f59e0b' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <strong>{p.nom_membre}</strong>
+                        <span style={{ fontWeight: '700', color: '#b45309' }}>
+                          {Number(p.montant).toLocaleString()} CDF
+                        </span>
+                      </div>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
+                        Motif : {p.motif} {p.date ? `• ${p.date}` : ''}
+                      </p>
                     </div>
                   ))
                 )}
-              </div>
+
+                <form onSubmit={ajouterPret} style={cardStyle}>
+                  <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
+                    Ajouter un pret / dette
+                  </p>
+                  <input
+                    placeholder="Nom du membre"
+                    value={pretNom}
+                    onChange={(e) => setPretNom(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <input
+                    placeholder="Montant (CDF)"
+                    type="number"
+                    value={pretMontant}
+                    onChange={(e) => setPretMontant(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <input
+                    placeholder="Motif"
+                    value={pretMotif}
+                    onChange={(e) => setPretMotif(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <button type="submit" style={btnPrimary('#1e293b')}>
+                    Enregistrer le pret / dette
+                  </button>
+                </form>
+
+                <form onSubmit={ajouterDepense} style={cardStyle}>
+                  <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
+                    Enregistrer une depense ({Number(totalDepensesEnCours).toLocaleString()} CDF)
+                  </p>
+                  <input
+                    placeholder="Motif"
+                    value={depMotif}
+                    onChange={(e) => setDepMotif(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <input
+                    placeholder="Montant (CDF)"
+                    type="number"
+                    value={depMontant}
+                    onChange={(e) => setDepMontant(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <button type="submit" style={btnPrimary('#dc2626')}>
+                    Deduire de la caisse
+                  </button>
+                </form>
+
+                {depenses.map((d) => (
+                  <div key={d.id} style={{ ...cardStyle, padding: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '13px', fontWeight: '600' }}>{d.motif}</span>
+                      <span style={{ fontSize: '13px', fontWeight: '700', color: '#dc2626' }}>
+                        -{Number(d.montant).toLocaleString()} CDF
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </>
             )}
-          </div>
-        )}
 
-        <section style={{ marginTop: "18px", background: "#fff", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "14px" }}>
-          <div style={{ fontWeight: 700, fontSize: "13px", marginBottom: "6px" }}>Journal de transparence</div>
-          <ul style={{ margin: 0, paddingLeft: "18px", fontSize: "12px", color: "#334155" }}>
-            {journalAudit.slice(0, 6).map((item) => (
-              <li key={item.id}>
-                <strong>[{item.heure}] {item.categorie} :</strong> {item.detail}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </main>
+            {sousPage === 'banque_rapport' && (
+              <>
+                <div style={cardStyle}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                    <div>
+                      <p style={{ margin: 0, fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                        Liaison bancaire (optionnelle)
+                      </p>
+                      <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#64748b' }}>
+                        Suivi des mouvements en temps reel et notifications
+                      </p>
+                    </div>
+                    <span
+                      style={{
+                        padding: '4px 9px',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                        backgroundColor: banqueReliee ? '#dcfce7' : '#f1f5f9',
+                        color: banqueReliee ? '#047857' : '#475569',
+                      }}
+                    >
+                      {banqueReliee ? 'CONNECTEE' : 'NON RELIEE'}
+                    </span>
+                  </div>
 
-      {membreAEditer && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500, padding: "16px" }}>
-          <form onSubmit={sauvegarderEditionMembre} style={{ background: "#fff", borderRadius: "12px", padding: "18px", width: "100%", maxWidth: "480px", display: "grid", gap: "8px" }}>
-            <h3 style={{ marginTop: 0 }}>Modifier le profil — {obtenirNomMembre(membreAEditer, 0)}</h3>
-            <input type="text" placeholder="Nom" value={formEdit.nom} onChange={(e) => setFormEdit({ ...formEdit, nom: e.target.value })} required style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="text" placeholder="Telephone" value={formEdit.telephone} onChange={(e) => setFormEdit({ ...formEdit, telephone: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="email" placeholder="Email" value={formEdit.email} onChange={(e) => setFormEdit({ ...formEdit, email: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="text" placeholder="Adresse" value={formEdit.adresse} onChange={(e) => setFormEdit({ ...formEdit, adresse: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="text" placeholder="Conjoint(e)" value={formEdit.nom_conjoint} onChange={(e) => setFormEdit({ ...formEdit, nom_conjoint: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="text" placeholder="Enfants" value={formEdit.noms_enfants} onChange={(e) => setFormEdit({ ...formEdit, noms_enfants: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="text" placeholder="Pere" value={formEdit.nom_pere} onChange={(e) => setFormEdit({ ...formEdit, nom_pere: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <input type="text" placeholder="Mere" value={formEdit.nom_mere} onChange={(e) => setFormEdit({ ...formEdit, nom_mere: e.target.value })} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" }}>
-              <button type="button" onClick={() => setMembreAEditer(null)} style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Annuler</button>
-              <button type="submit" style={{ padding: "7px 14px", borderRadius: "6px", border: "none", background: "#1d4ed8", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Enregistrer</button>
-            </div>
-          </form>
-        </div>
-      )}
+                  <input
+                    placeholder="Nom de la banque (ex: Rawbank, BCDC, Caisse...)"
+                    value={banqueNom}
+                    onChange={(e) => setBanqueNom(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    placeholder="Reference / IBAN / Numero de compte (optionnel)"
+                    value={banqueIban}
+                    onChange={(e) => setBanqueIban(e.target.value)}
+                    style={inputStyle}
+                  />
 
-      {membreAContacter && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500, padding: "16px" }}>
-          <div style={{ background: "#fff", borderRadius: "12px", padding: "18px", width: "100%", maxWidth: "480px", display: "grid", gap: "10px" }}>
-            <h3 style={{ marginTop: 0 }}>Contacter {obtenirNomMembre(membreAContacter, 0)}</h3>
-            <select value={motifMessageContact} onChange={(e) => setMotifMessageContact(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}>
-              <option value="rappel_cotisation">Rappel cotisation</option>
-              <option value="convocation_reunion">Convocation reunion</option>
-              <option value="suivi_pret">Suivi pret / dette</option>
-            </select>
-            <textarea rows={3} readOnly value={construireMessageContact(membreAContacter)} style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#f8fafc", fontSize: "12px" }} />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                {membreAContacter.telephone && (
-                  <>
-                    <a href={`tel:${nettoyerTelephonePourLien(membreAContacter.telephone)}`} style={{ padding: "6px 10px", borderRadius: "6px", background: "#0f172a", color: "#fff", textDecoration: "none", fontSize: "12px", fontWeight: 600 }}>Appeler</a>
-                    <a href={`https://wa.me/${nettoyerTelephonePourLien(membreAContacter.telephone).replace(/^\+/, "")}?text=${encodeURIComponent(construireMessageContact(membreAContacter))}`} target="_blank" rel="noreferrer" style={{ padding: "6px 10px", borderRadius: "6px", background: "#16a34a", color: "#fff", textDecoration: "none", fontSize: "12px", fontWeight: 600 }}>WhatsApp</a>
-                  </>
-                )}
-                {membreAContacter.email && (
-                  <a href={`mailto:${membreAContacter.email}?subject=${encodeURIComponent(`Muziki - Message pour ${obtenirNomMembre(membreAContacter, 0)}`)}&body=${encodeURIComponent(construireMessageContact(membreAContacter))}`} style={{ padding: "6px 10px", borderRadius: "6px", background: "#1d4ed8", color: "#fff", textDecoration: "none", fontSize: "12px", fontWeight: 600 }}>E-mail</a>
-                )}
-              </div>
-              <button type="button" onClick={() => setMembreAContacter(null)} style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Fermer</button>
-            </div>
-          </div>
-        </div>
-      )}
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={toggleLiaisonBancaire}
+                      style={{
+                        ...btnPrimary(banqueReliee ? '#dc2626' : '#0369a1'),
+                        flex: 1,
+                        marginBottom: 0,
+                      }}
+                    >
+                      {banqueReliee ? 'Desactiver la liaison' : 'Relier a la banque'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        chargerDonnees();
+                        ajouterNotificationBanque(
+                          `Verification manuelle : solde ${soldeCompte.toLocaleString()} CDF.`
+                        );
+                        showToast('Mouvements synchronises');
+                      }}
+                      style={{
+                        padding: '11px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        fontWeight: '700',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Actualiser
+                    </button>
+                  </div>
+                </div>
 
-      {actionMotif && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500, padding: "16px" }}>
-          <form onSubmit={confirmerRetraitMembre} style={{ background: "#fff", borderRadius: "12px", padding: "18px", width: "100%", maxWidth: "460px", display: "grid", gap: "10px" }}>
-            <h3 style={{ marginTop: 0, color: "#991b1b" }}>Retirer {obtenirNomMembre(actionMotif, 0)}</h3>
-            {detteActionRetrait > 0 && (
-              <div style={{ padding: "10px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", fontSize: "12px" }}>
-                <strong>Alerte engagement en cours :</strong> {formaterMontantMuziki(detteActionRetrait, devise)} ({pretsActionRetrait.length} pret(s)/dette(s)).
-                <label style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", cursor: "pointer" }}>
-                  <input type="checkbox" checked={alerteDetteConfirmee} onChange={(e) => setAlerteDetteConfirmee(e.target.checked)} />
-                  Je confirme avoir pris acte de cet engagement
-                </label>
-              </div>
-            )}
-            <select value={motifRetraitChoisi} onChange={(e) => setMotifRetraitChoisi(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }}>
-              {MOTIFS_RETRAIT.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
-            <input type="text" placeholder="Precision / observation..." value={detailRetrait} onChange={(e) => setDetailRetrait(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-              <button type="button" onClick={() => setActionMotif(null)} style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Annuler</button>
-              <button type="submit" style={{ padding: "7px 14px", borderRadius: "6px", border: "none", background: "#dc2626", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Confirmer le retrait</button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {etatFinancierMembre && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500, padding: "16px" }}>
-          <div style={{ background: "#fff", borderRadius: "12px", padding: "18px", width: "100%", maxWidth: "420px", display: "grid", gap: "8px" }}>
-            <h3 style={{ marginTop: 0 }}>Etat financier — {obtenirNomMembre(etatFinancierMembre, 0)}</h3>
-            <div style={{ fontSize: "13px" }}>Total cotise : <strong>{formaterMontantMuziki(getTotalCotiseMembre(etatFinancierMembre), devise)}</strong></div>
-            <div style={{ fontSize: "13px" }}>Prets / dettes : <strong>{formaterMontantMuziki(getTotalPretsDuMembre(obtenirNomMembre(etatFinancierMembre, 0)), devise)}</strong></div>
-            <button type="button" onClick={() => setEtatFinancierMembre(null)} style={{ marginTop: "8px", padding: "7px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", justifySelf: "end" }}>Fermer</button>
-          </div>
-        </div>
-      )}
-
-      {docApercuImpression && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 500, padding: "16px" }}>
-          <div style={{ background: "#fff", borderRadius: "12px", padding: "18px", width: "100%", maxWidth: "520px", display: "grid", gap: "10px" }}>
-            <h3 style={{ marginTop: 0 }}>{docApercuImpression.titre}</h3>
-            <div style={{ fontSize: "12px", color: "#64748b" }}>Type : {docApercuImpression.type_doc} {docApercuImpression.date_evenement ? `• Date : ${docApercuImpression.date_evenement}` : ""}</div>
-            <p style={{ whiteSpace: "pre-wrap", fontSize: "13px", margin: 0 }}>{docApercuImpression.contenu}</p>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-              <button type="button" onClick={() => window.print()} style={{ padding: "7px 12px", borderRadius: "6px", border: "none", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>Imprimer</button>
-              <button type="button" onClick={() => setDocApercuImpression(null)} style={{ padding: "7px 12px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>Fermer</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {supportOuvert && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.5)", display: "flex", justifyContent: "flex-end", zIndex: 600 }}>
-          <div style={{ background: "#fff", width: "100%", maxWidth: "420px", height: "100%", padding: "18px", display: "flex", flexDirection: "column", gap: "12px", overflowY: "auto" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>Support Muziki</strong>
-              <button type="button" onClick={() => setSupportOuvert(false)} style={{ border: "none", background: "transparent", fontSize: "18px", cursor: "pointer" }}>×</button>
-            </div>
-
-            <div style={{ display: "flex", gap: "6px" }}>
-              {[["ia", "Assistant IA"], ["faq", "FAQ"], ["mail", "Contact"]].map(([tab, label]) => (
-                <button key={tab} type="button" onClick={() => setOngletSupport(tab)} style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", background: ongletSupport === tab ? "#0f172a" : "#fff", color: ongletSupport === tab ? "#fff" : "#0f172a", cursor: "pointer", fontSize: "12px" }}>{label}</button>
-              ))}
-            </div>
-
-            {ongletSupport === "ia" && (
-              <div style={{ display: "grid", gap: "8px", flex: 1 }}>
-                <div style={{ display: "grid", gap: "6px", maxHeight: "260px", overflowY: "auto" }}>
-                  {chatMessages.map((m, idx) => (
-                    <div key={idx} style={{ padding: "8px 10px", borderRadius: "8px", background: m.auteur === "user" ? "#eff6ff" : "#f1f5f9", fontSize: "12px" }}>
-                      <strong>{m.auteur === "user" ? "Vous" : "IA"} :</strong> {m.texte}
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                    Notifications temps reel ({notificationsBanque.length})
+                  </p>
+                  {notificationsBanque.map((n) => (
+                    <div
+                      key={n.id}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        marginBottom: '6px',
+                        fontSize: '12px',
+                      }}
+                    >
+                      <strong style={{ color: '#0369a1' }}>[{n.heure}]</strong>{' '}
+                      <span style={{ color: '#1e293b' }}>{n.texte}</span>
                     </div>
                   ))}
                 </div>
-                <form onSubmit={envoyerChatIA} style={{ display: "flex", gap: "6px", alignSelf: "end" }}>
-                  <input type="text" value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Votre question..." style={{ flex: 1, padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                  <button type="submit" style={{ padding: "7px 12px", borderRadius: "6px", border: "none", background: "#0f172a", color: "#fff", cursor: "pointer" }}>Envoyer</button>
+
+                <div style={cardStyle}>
+                  <p style={{ margin: '0 0 10px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
+                    Rapport financier avant reunion
+                  </p>
+                  <input
+                    placeholder="Titre de la reunion"
+                    value={titreReunion}
+                    onChange={(e) => setTitreReunion(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <input
+                    type="date"
+                    value={dateReunion}
+                    onChange={(e) => setDateReunion(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <textarea
+                    placeholder="Point d attention / observations pour la reunion (optionnel)..."
+                    value={noteReunion}
+                    onChange={(e) => setNoteReunion(e.target.value)}
+                    style={{ ...inputStyle, height: '65px' }}
+                  />
+
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={imprimerRapportReunion}
+                      style={{
+                        ...btnPrimary('#1e293b'),
+                        flex: 1,
+                        marginBottom: 0,
+                      }}
+                    >
+                      Imprimer le rapport
+                    </button>
+                    <button
+                      type="button"
+                      onClick={envoyerRapportWhatsApp}
+                      style={{
+                        ...btnPrimary('#16a34a'),
+                        flex: 1,
+                        marginBottom: 0,
+                      }}
+                    >
+                      Envoyer sur WhatsApp
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* MENU SECRETAIRE */}
+        {vue === 'secretaire' && (
+          <>
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => naviguer('secretaire', 'odj_pv')}
+                style={{
+                  ...btnPrimary(colors.secretaire.primary),
+                  flex: 1,
+                  minWidth: '95px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'odj_pv' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                ODJ &amp; PV Ant.
+              </button>
+              <button
+                onClick={() => naviguer('secretaire', 'membres')}
+                style={{
+                  ...btnPrimary('#334155'),
+                  flex: 1,
+                  minWidth: '85px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'membres' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                Membres
+              </button>
+              <button
+                onClick={() => naviguer('secretaire', 'docs')}
+                style={{
+                  ...btnPrimary('#0f766e'),
+                  flex: 1,
+                  minWidth: '85px',
+                  marginBottom: 0,
+                  opacity: sousPage === 'docs' ? 1 : 0.65,
+                  fontSize: '11px',
+                  padding: '9px 6px',
+                }}
+              >
+                Publier Doc
+              </button>
+            </div>
+
+            {sousPage === 'odj_pv' && (
+              <>
+                <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
+                  Ordres du jour ({ordresDuJour.length})
+                </h3>
+                {ordresDuJour.length === 0 ? (
+                  <div style={cardStyle}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun ordre du jour enregistre.</p>
+                  </div>
+                ) : (
+                  ordresDuJour.map((odj) => (
+                    <div key={odj.id} style={{ ...cardStyle, borderLeft: `4px solid ${colors.secretaire.primary}` }}>
+                      <p style={{ margin: '0 0 4px 0', fontWeight: '700', fontSize: '15px', color: '#1e293b' }}>
+                        {odj.titre}
+                      </p>
+                      {odj.date_evenement && (
+                        <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#64748b' }}>
+                          Date : {odj.date_evenement}
+                        </p>
+                      )}
+                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                        {odj.contenu}
+                      </p>
+                      <button
+                        onClick={() => imprimerDocument(odj)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          backgroundColor: colors.secretaire.bg,
+                          color: colors.secretaire.text,
+                          border: `1px solid ${colors.secretaire.primary}`,
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Imprimer l ordre du jour
+                      </button>
+                    </div>
+                  ))
+                )}
+
+                <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '14px 0 8px 0' }}>
+                  Proces-verbaux des reunions anterieures ({comptesRendus.length})
+                </h3>
+                {comptesRendus.length === 0 ? (
+                  <div style={cardStyle}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun proces-verbal anterieur.</p>
+                  </div>
+                ) : (
+                  comptesRendus.map((pv) => (
+                    <div key={pv.id} style={{ ...cardStyle, borderLeft: '4px solid #0f766e' }}>
+                      <p style={{ margin: '0 0 4px 0', fontWeight: '700', fontSize: '15px', color: '#1e293b' }}>
+                        {pv.titre}
+                      </p>
+                      {pv.date_evenement && (
+                        <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#64748b' }}>
+                          Reunion du : {pv.date_evenement}
+                        </p>
+                      )}
+                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                        {pv.contenu}
+                      </p>
+                      <button
+                        onClick={() => imprimerDocument(pv)}
+                        style={{
+                          padding: '7px 12px',
+                          borderRadius: '8px',
+                          backgroundColor: '#f0fdfa',
+                          color: '#0f766e',
+                          border: '1px solid #99f6e4',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Imprimer le proces-verbal
+                      </button>
+                    </div>
+                  ))
+                )}
+              </>
+            )}
+
+            {sousPage === 'membres' &&
+              (!membreSelectionne ? (
+                <>
+                  <form onSubmit={ajouterMembre} style={cardStyle}>
+                    <p style={{ fontWeight: '700', marginBottom: '12px', color: colors.secretaire.text }}>
+                      Ajouter un membre
+                    </p>
+                    <input
+                      placeholder="Nom complet *"
+                      value={nom}
+                      onChange={(e) => setNom(e.target.value)}
+                      style={inputStyle}
+                      required
+                    />
+                    <input
+                      placeholder="Telephone"
+                      value={telephone}
+                      onChange={(e) => setTelephone(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <input
+                      placeholder="Email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <input
+                      placeholder="Adresse"
+                      value={adresse}
+                      onChange={(e) => setAdresse(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <div
+                      style={{
+                        padding: '10px',
+                        backgroundColor: '#f8fafc',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        marginBottom: '10px',
+                      }}
+                    >
+                      <input
+                        placeholder="Nom du conjoint"
+                        value={nomConjoint}
+                        onChange={(e) => setNomConjoint(e.target.value)}
+                        style={inputStyle}
+                      />
+                      <input
+                        placeholder="Noms des enfants (virgules)"
+                        value={nomsEnfants}
+                        onChange={(e) => setNomsEnfants(e.target.value)}
+                        style={inputStyle}
+                      />
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <input
+                          placeholder="Nom du pere"
+                          value={nomPere}
+                          onChange={(e) => setNomPere(e.target.value)}
+                          style={inputStyle}
+                        />
+                        <input
+                          placeholder="Nom de la mere"
+                          value={nomMere}
+                          onChange={(e) => setNomMere(e.target.value)}
+                          style={inputStyle}
+                        />
+                      </div>
+                    </div>
+                    <button type="submit" style={btnPrimary('#1e293b')}>
+                      Enregistrer
+                    </button>
+                  </form>
+
+                  <input
+                    placeholder="Rechercher un membre..."
+                    value={recherche}
+                    onChange={(e) => setRecherche(e.target.value)}
+                    style={inputStyle}
+                  />
+
+                  {membres
+                    .filter((m) => (m.nom || '').toLowerCase().includes(recherche.toLowerCase()))
+                    .map((m) => {
+                      const detteM = getTotalPretsDuMembre(m.nom);
+                      return (
+                        <div
+                          key={m.id}
+                          onClick={() => setMembreSelectionne(m)}
+                          style={{ ...cardStyle, padding: '13px', cursor: 'pointer' }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                            <div>
+                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{m.nom}</p>
+                              <p
+                                style={{
+                                  fontSize: '12px',
+                                  color: m.statut === 'paye' ? '#059669' : '#ea580c',
+                                  fontWeight: '600',
+                                  margin: '2px 0 0 0',
+                                }}
+                              >
+                                {m.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}
+                                {detteM > 0 ? ` • Dette : ${detteM.toLocaleString()} CDF` : ''}
+                              </p>
+                              {(m.telephone || m.email) && (
+                                <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0 0' }}>
+                                  {m.telephone || ''} {m.telephone && m.email ? '• ' : ''}
+                                  {m.email || ''}
+                                </p>
+                              )}
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                              <button
+                                type="button"
+                                onClick={(e) => ouvrirModaleEditionMembre(m, e)}
+                                style={{
+                                  padding: '6px 9px',
+                                  borderRadius: '8px',
+                                  backgroundColor: '#eff6ff',
+                                  color: '#1d4ed8',
+                                  border: '1px solid #bfdbfe',
+                                  fontSize: '11px',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Modifier
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => ouvrirModaleContactMembre(m, e)}
+                                style={{
+                                  padding: '6px 9px',
+                                  borderRadius: '8px',
+                                  backgroundColor: '#ecfdf5',
+                                  color: '#047857',
+                                  border: '1px solid #a7f3d0',
+                                  fontSize: '11px',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Contacter
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => ouvrirModaleRetrait(m, e)}
+                                style={{
+                                  padding: '6px 9px',
+                                  borderRadius: '8px',
+                                  backgroundColor: '#fef2f2',
+                                  color: '#dc2626',
+                                  border: '1px solid #fecaca',
+                                  fontSize: '11px',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Retirer (motif)
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                  {membresRetires.length > 0 && (
+                    <div style={{ ...cardStyle, borderLeft: '4px solid #dc2626' }}>
+                      <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '13px', color: '#991b1b' }}>
+                        Archives ex-membres (2 ans) ({membresRetires.length})
+                      </p>
+                      {membresRetires.map((r, i) => (
+                        <div
+                          key={`${r.id}-${i}`}
+                          style={{
+                            fontSize: '12px',
+                            marginBottom: '6px',
+                            paddingBottom: '6px',
+                            borderBottom: '1px solid #f1f5f9',
+                            color: '#334155',
+                          }}
+                        >
+                          <strong>{r.nom}</strong> — <span>{r.motif}</span>
+                          {r.detail ? ` (${r.detail})` : ''}
+                          {r.detteMontant > 0 ? ` — Dette tracee : ${Number(r.detteMontant).toLocaleString()} CDF` : ''} •{' '}
+                          <span style={{ color: '#64748b' }}>Retire le {r.date} (archive 2 ans)</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div style={cardStyle}>
+                  <h2 style={{ margin: 0, fontSize: '20px', color: '#1e293b' }}>{membreSelectionne.nom}</h2>
+                  <p style={{ fontSize: '11px', fontWeight: '700', color: '#4338CA', margin: '4px 0 0 0' }}>
+                    ID Pass Numérique : {genererBadgeNumerique(membreSelectionne)}
+                  </p>
+                  {membreSelectionne.telephone && (
+                    <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 0 0' }}>
+                      Tel : {membreSelectionne.telephone}
+                    </p>
+                  )}
+                  {membreSelectionne.email && (
+                    <p style={{ fontSize: '13px', color: '#475569', margin: '4px 0 0 0' }}>
+                      Email : {membreSelectionne.email}
+                    </p>
+                  )}
+                  {membreSelectionne.adresse && (
+                    <p style={{ fontSize: '13px', color: '#475569', margin: '4px 0 0 0' }}>
+                      Adresse : {membreSelectionne.adresse}
+                    </p>
+                  )}
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => ouvrirModaleEditionMembre(membreSelectionne, e)}
+                      style={{
+                        flex: 1,
+                        padding: '10px',
+                        borderRadius: '8px',
+                        backgroundColor: '#eff6ff',
+                        color: '#1d4ed8',
+                        border: '1px solid #bfdbfe',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Modifier
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => ouvrirModaleContactMembre(membreSelectionne, e)}
+                      style={{
+                        flex: 1,
+                        padding: '10px',
+                        borderRadius: '8px',
+                        backgroundColor: '#ecfdf5',
+                        color: '#047857',
+                        border: '1px solid #a7f3d0',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Contacter
+                    </button>
+                  </div>
+                  <div style={{ marginTop: '12px' }}>
+                    <button
+                      type="button"
+                      onClick={(e) => ouvrirModaleRetrait(membreSelectionne, e)}
+                      style={{
+                        width: '100%',
+                        padding: '11px',
+                        borderRadius: '8px',
+                        backgroundColor: '#fef2f2',
+                        color: '#dc2626',
+                        border: '1px solid #fecaca',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Retirer le membre (Demission / Radiation / Suspension / Deces)
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+            {sousPage === 'docs' && (
+              <>
+                <form onSubmit={ajouterDoc} style={cardStyle}>
+                  <p style={{ fontWeight: '700', marginBottom: '12px', color: colors.secretaire.text }}>
+                    Publier un document (ODJ / Proces-verbal / Activite)
+                  </p>
+                  <input
+                    placeholder="Titre"
+                    value={docTitre}
+                    onChange={(e) => setDocTitre(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <select value={docType} onChange={(e) => setDocType(e.target.value)} style={inputStyle}>
+                    <option value="ordre_du_jour">Ordre du jour</option>
+                    <option value="compte_rendu">Proces-verbal / Compte rendu</option>
+                    <option value="activite">Activite / Fete</option>
+                  </select>
+                  <input
+                    type="date"
+                    value={docDate}
+                    onChange={(e) => setDocDate(e.target.value)}
+                    style={inputStyle}
+                    required
+                  />
+                  <textarea
+                    placeholder="Contenu..."
+                    value={docContenu}
+                    onChange={(e) => setDocContenu(e.target.value)}
+                    style={{ ...inputStyle, height: '80px' }}
+                    required
+                  />
+                  <button type="submit" style={btnPrimary(colors.secretaire.primary)}>
+                    Publier
+                  </button>
+                </form>
+
+                {docs.map((d) => (
+                  <div key={d.id} style={{ ...cardStyle, borderLeft: `4px solid ${colors.secretaire.primary}` }}>
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        backgroundColor: colors.secretaire.bg,
+                        color: colors.secretaire.text,
+                        padding: '2px 8px',
+                        borderRadius: '10px',
+                        fontWeight: '700',
+                      }}
+                    >
+                      {(d.type_doc || '').toUpperCase()}
+                    </span>
+                    <p style={{ fontWeight: '700', margin: '8px 0 4px 0', fontSize: '15px' }}>{d.titre}</p>
+                    {d.date_evenement && (
+                      <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 6px 0' }}>
+                        Date : {d.date_evenement}
+                      </p>
+                    )}
+                    <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 10px 0' }}>{d.contenu}</p>
+                    <button
+                      onClick={() => imprimerDocument(d)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: '8px',
+                        backgroundColor: '#f8fafc',
+                        color: '#1e293b',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '12px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Imprimer
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* MODALE MODIFIER MEMBRE */}
+      {membreAEditer && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 75,
+            padding: '16px',
+          }}
+        >
+          <form
+            onSubmit={sauvegarderEditionMembre}
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '16px',
+              padding: '20px',
+              width: '100%',
+              maxWidth: '400px',
+              maxHeight: '88vh',
+              overflowY: 'auto',
+            }}
+          >
+            <h2 style={{ margin: '0 0 10px 0', fontSize: '18px', color: '#1e293b' }}>
+              Modifier le membre
+            </h2>
+            <input
+              placeholder="Nom complet *"
+              value={formEdit.nom}
+              onChange={(e) => setFormEdit({ ...formEdit, nom: e.target.value })}
+              style={inputStyle}
+              required
+            />
+            <input
+              placeholder="Telephone"
+              value={formEdit.telephone}
+              onChange={(e) => setFormEdit({ ...formEdit, telephone: e.target.value })}
+              style={inputStyle}
+            />
+            <input
+              placeholder="Email"
+              type="email"
+              value={formEdit.email}
+              onChange={(e) => setFormEdit({ ...formEdit, email: e.target.value })}
+              style={inputStyle}
+            />
+            <input
+              placeholder="Adresse"
+              value={formEdit.adresse}
+              onChange={(e) => setFormEdit({ ...formEdit, adresse: e.target.value })}
+              style={inputStyle}
+            />
+            <input
+              placeholder="Nom du conjoint"
+              value={formEdit.nom_conjoint}
+              onChange={(e) => setFormEdit({ ...formEdit, nom_conjoint: e.target.value })}
+              style={inputStyle}
+            />
+            <input
+              placeholder="Noms des enfants"
+              value={formEdit.noms_enfants}
+              onChange={(e) => setFormEdit({ ...formEdit, noms_enfants: e.target.value })}
+              style={inputStyle}
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <input
+                placeholder="Nom du pere"
+                value={formEdit.nom_pere}
+                onChange={(e) => setFormEdit({ ...formEdit, nom_pere: e.target.value })}
+                style={inputStyle}
+              />
+              <input
+                placeholder="Nom de la mere"
+                value={formEdit.nom_mere}
+                onChange={(e) => setFormEdit({ ...formEdit, nom_mere: e.target.value })}
+                style={inputStyle}
+              />
+            </div>
+            <button type="submit" style={btnPrimary('#1d4ed8')}>
+              Enregistrer les modifications
+            </button>
+            <button
+              type="button"
+              onClick={() => setMembreAEditer(null)}
+              style={{
+                width: '100%',
+                background: 'transparent',
+                border: 'none',
+                padding: '8px',
+                color: '#64748b',
+                fontWeight: '600',
+                cursor: 'pointer',
+              }}
+            >
+              Annuler
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* MODALE CONTACTER MEMBRE + PASS NUMERIQUE */}
+      {membreAContacter && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 75,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '16px',
+              padding: '20px',
+              width: '100%',
+              maxWidth: '400px',
+              maxHeight: '88vh',
+              overflowY: 'auto',
+            }}
+          >
+            <h2 style={{ margin: '0 0 4px 0', fontSize: '18px', color: '#1e293b' }}>
+              Contacter {membreAContacter.nom}
+            </h2>
+            <p style={{ margin: '0 0 10px 0', fontSize: '11px', fontWeight: '700', color: '#047857' }}>
+              Pass Numérique : {genererBadgeNumerique(membreAContacter)}
+            </p>
+
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+              {membreAContacter.telephone ? (
+                <a
+                  href={`tel:${nettoyerTelephonePourLien(membreAContacter.telephone)}`}
+                  style={{
+                    flex: 1,
+                    padding: '9px',
+                    borderRadius: '9px',
+                    backgroundColor: '#ecfdf5',
+                    color: '#047857',
+                    border: '1px solid #a7f3d0',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    textDecoration: 'none',
+                    textAlign: 'center',
+                  }}
+                >
+                  Appeler ({membreAContacter.telephone})
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => showToast('Aucun numero enregistre')}
+                  style={{
+                    flex: 1,
+                    padding: '9px',
+                    borderRadius: '9px',
+                    backgroundColor: '#f1f5f9',
+                    color: '#94a3b8',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Tel absent
+                </button>
+              )}
+
+              {membreAContacter.email ? (
+                <a
+                  href={`mailto:${membreAContacter.email}?subject=${encodeURIComponent(
+                    `Muziki - Message pour ${membreAContacter.nom}`
+                  )}&body=${encodeURIComponent(construireMessageContact(membreAContacter))}`}
+                  style={{
+                    flex: 1,
+                    padding: '9px',
+                    borderRadius: '9px',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    border: '1px solid #bfdbfe',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    textDecoration: 'none',
+                    textAlign: 'center',
+                  }}
+                >
+                  E-mail
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => showToast('Aucun e-mail enregistre')}
+                  style={{
+                    flex: 1,
+                    padding: '9px',
+                    borderRadius: '9px',
+                    backgroundColor: '#f1f5f9',
+                    color: '#94a3b8',
+                    border: '1px solid #e2e8f0',
+                    fontSize: '12px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Mail absent
+                </button>
+              )}
+            </div>
+
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>
+              Message intelligent (WhatsApp / Mail) :
+            </label>
+            <select
+              value={motifMessageContact}
+              onChange={(e) => setMotifMessageContact(e.target.value)}
+              style={inputStyle}
+            >
+              <option value="rappel_cotisation">Rappel cotisation amical</option>
+              <option value="convocation_reunion">Convocation reunion</option>
+              <option value="suivi_pret">Suivi pret / dette transparent</option>
+            </select>
+
+            <textarea
+              readOnly
+              value={construireMessageContact(membreAContacter)}
+              style={{ ...inputStyle, height: '82px', backgroundColor: '#f8fafc', fontSize: '12px' }}
+            />
+
+            <a
+              href={`https://wa.me/${nettoyerTelephonePourLien(membreAContacter.telephone).replace(/^\+/, '')}?text=${encodeURIComponent(
+                construireMessageContact(membreAContacter)
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() =>
+                tracerAudit('CONTACT', `Message prepare pour ${membreAContacter.nom} (${motifMessageContact})`)
+              }
+              style={{
+                display: 'block',
+                width: '100%',
+                boxSizing: 'border-box',
+                backgroundColor: '#16a34a',
+                color: '#ffffff',
+                textAlign: 'center',
+                padding: '11px',
+                borderRadius: '10px',
+                fontSize: '13px',
+                fontWeight: '700',
+                textDecoration: 'none',
+                marginBottom: '8px',
+              }}
+            >
+              Envoyer sur WhatsApp
+            </a>
+
+            <button
+              type="button"
+              onClick={() => setMembreAContacter(null)}
+              style={{
+                width: '100%',
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                borderRadius: '10px',
+                padding: '9px',
+                color: '#334155',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* APERCU RAPPORT FINANCIER REUNION */}
+      {rapportApercu && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 70,
+            padding: '16px',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '14px',
+              padding: '20px',
+              width: '100%',
+              maxWidth: '420px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+            }}
+          >
+            <h2 style={{ margin: '0 0 8px 0', fontSize: '17px' }}>Rapport financier — {titreReunion}</h2>
+            <pre
+              style={{
+                whiteSpace: 'pre-wrap',
+                fontFamily: 'inherit',
+                fontSize: '12px',
+                backgroundColor: '#f8fafc',
+                padding: '12px',
+                borderRadius: '10px',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              {construireTexteRapportFinancier()}
+            </pre>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
+              <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
+                Imprimer
+              </button>
+              <button
+                type="button"
+                onClick={envoyerRapportWhatsApp}
+                style={{ ...btnPrimary('#16a34a'), flex: 1, marginBottom: 0 }}
+              >
+                WhatsApp
+              </button>
+              <button
+                type="button"
+                onClick={() => setRapportApercu(false)}
+                style={{
+                  padding: '11px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUPPORT */}
+      {supportOuvert && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 80,
+            padding: '14px',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: 'white',
+              borderRadius: '18px',
+              padding: '18px',
+              width: '100%',
+              maxWidth: '420px',
+              maxHeight: '86vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 20px 40px rgba(15,23,42,0.25)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '17px', color: '#1e293b' }}>Support Muziki</h2>
+                <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#64748b' }}>{SUPPORT_EMAIL}</p>
+              </div>
+              <button
+                onClick={() => setSupportOuvert(false)}
+                style={{
+                  background: '#f1f5f9',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '5px 10px',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  color: '#334155',
+                }}
+              >
+                Fermer
+              </button>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: '10px',
+                padding: '8px 10px',
+                marginBottom: '10px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
+              <span style={{ fontSize: '11px', color: '#334155', fontWeight: '600' }}>
+                {etatEssai.abonne
+                  ? 'Abonnement actif (acces illimite)'
+                  : etatEssai.expire
+                  ? 'Essai 30 jours expire'
+                  : `Essai gratuit : ${etatEssai.joursRestants}j restants`}
+              </span>
+              {!etatEssai.abonne && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.setItem(STORAGE_ABONNEMENT_KEY, 'true');
+                    setEtatEssai(getEtatEssai());
+                    showToast('Abonnement Muziki active');
+                  }}
+                  style={{
+                    padding: '4px 9px',
+                    borderRadius: '7px',
+                    border: '1px solid #10b981',
+                    backgroundColor: '#ecfdf5',
+                    color: '#047857',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Activer
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
+              <button
+                onClick={() => setOngletSupport('ia')}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: ongletSupport === 'ia' ? '#1e293b' : '#f1f5f9',
+                  color: ongletSupport === 'ia' ? 'white' : '#334155',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                Chat IA
+              </button>
+              <button
+                onClick={() => setOngletSupport('mail')}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: ongletSupport === 'mail' ? '#1e293b' : '#f1f5f9',
+                  color: ongletSupport === 'mail' ? 'white' : '#334155',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                Messagerie
+              </button>
+              <button
+                onClick={() => setOngletSupport('faq')}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: ongletSupport === 'faq' ? '#1e293b' : '#f1f5f9',
+                  color: ongletSupport === 'faq' ? 'white' : '#334155',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                FAQ (10)
+              </button>
+            </div>
+
+            {ongletSupport === 'ia' && (
+              <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+                <div
+                  style={{
+                    flex: 1,
+                    overflowY: 'auto',
+                    backgroundColor: '#f8fafc',
+                    borderRadius: '12px',
+                    border: '1px solid #e2e8f0',
+                    padding: '10px',
+                    marginBottom: '10px',
+                    minHeight: '210px',
+                    maxHeight: '300px',
+                  }}
+                >
+                  {chatMessages.map((msg, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        display: 'flex',
+                        justifyContent: msg.auteur === 'user' ? 'flex-end' : 'flex-start',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          maxWidth: '84%',
+                          padding: '9px 12px',
+                          borderRadius: '12px',
+                          fontSize: '13px',
+                          lineHeight: 1.4,
+                          backgroundColor: msg.auteur === 'user' ? '#1e293b' : '#ffffff',
+                          color: msg.auteur === 'user' ? '#ffffff' : '#1e293b',
+                          border: msg.auteur === 'ia' ? '1px solid #e2e8f0' : 'none',
+                        }}
+                      >
+                        {msg.texte}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <form onSubmit={envoyerChatIA} style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    placeholder="Posez votre question..."
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    style={{ ...inputStyle, marginBottom: 0, flex: 1 }}
+                  />
+                  <button
+                    type="submit"
+                    style={{
+                      backgroundColor: '#1e293b',
+                      color: 'white',
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '0 14px',
+                      fontWeight: '700',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Envoyer
+                  </button>
                 </form>
               </div>
             )}
 
-            {ongletSupport === "faq" && (
-              <div style={{ display: "grid", gap: "8px" }}>
-                {FAQ_ITEMS.map((item, idx) => (
-                  <div key={idx} style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "8px" }}>
-                    <button type="button" onClick={() => setFaqOuverte(faqOuverte === idx ? -1 : idx)} style={{ width: "100%", textAlign: "left", background: "transparent", border: "none", fontWeight: 700, fontSize: "12px", cursor: "pointer", padding: 0 }}>{item.q}</button>
-                    {faqOuverte === idx && <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#475569" }}>{item.r}</p>}
-                  </div>
-                ))}
-              </div>
+            {ongletSupport === 'mail' && (
+              <form onSubmit={envoyerMailSupport} style={{ overflowY: 'auto' }}>
+                <p style={{ fontSize: '12px', color: '#475569', margin: '0 0 10px 0' }}>
+                  Destinataire : <strong>{SUPPORT_EMAIL}</strong>{' '}
+                  <button
+                    type="button"
+                    onClick={copierEmailSupport}
+                    style={{
+                      marginLeft: '6px',
+                      fontSize: '11px',
+                      padding: '2px 7px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Copier
+                  </button>
+                </p>
+                <input
+                  placeholder="Votre nom"
+                  value={mailNom}
+                  onChange={(e) => setMailNom(e.target.value)}
+                  style={inputStyle}
+                  required
+                />
+                <input
+                  placeholder="Objet du mail"
+                  value={mailObjet}
+                  onChange={(e) => setMailObjet(e.target.value)}
+                  style={inputStyle}
+                  required
+                />
+                <textarea
+                  placeholder="Votre message au support..."
+                  value={mailMessage}
+                  onChange={(e) => setMailMessage(e.target.value)}
+                  style={{ ...inputStyle, height: '110px' }}
+                  required
+                />
+                <button type="submit" style={btnPrimary('#1e293b')}>
+                  Envoyer le mail
+                </button>
+              </form>
             )}
 
-            {ongletSupport === "mail" && (
-              <form onSubmit={envoyerMailSupport} style={{ display: "grid", gap: "8px" }}>
-                <div style={{ fontSize: "12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span>{SUPPORT_EMAIL}</span>
-                  <button type="button" onClick={copierEmailSupport} style={{ padding: "3px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "11px" }}>Copier</button>
-                </div>
-                <input type="text" placeholder="Votre nom" value={mailNom} onChange={(e) => setMailNom(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                <input type="text" placeholder="Objet" value={mailObjet} onChange={(e) => setMailObjet(e.target.value)} style={{ padding: "7px 10px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                <textarea rows={4} placeholder="Votre message..." value={mailMessage} onChange={(e) => setMailMessage(e.target.value)} required style={{ padding: "8px", borderRadius: "6px", border: "1px solid #cbd5e1" }} />
-                <button type="submit" style={{ padding: "8px 12px", borderRadius: "6px", border: "none", background: "#1d4ed8", color: "#fff", fontWeight: 700, cursor: "pointer" }}>Ouvrir la messagerie</button>
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                  {!etatEssai.abonne && (
-                    <button type="button" onClick={activerAbonnementEssai} style={{ padding: "6px 10px", borderRadius: "6px", border: "none", background: "#059669", color: "#fff", fontSize: "12px", cursor: "pointer" }}>Activer abonnement</button>
-                  )}
-                  <button type="button" onClick={reinitialiserEssai30Jours} style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", fontSize: "12px", cursor: "pointer" }}>Reset essai 30j</button>
-                </div>
-              </form>
+            {ongletSupport === 'faq' && (
+              <div style={{ overflowY: 'auto', paddingRight: '2px' }}>
+                {FAQ_ITEMS.map((item, index) => {
+                  const ouvert = faqOuverte === index;
+                  return (
+                    <div
+                      key={index}
+                      style={{
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '10px',
+                        marginBottom: '8px',
+                        backgroundColor: ouvert ? '#f8fafc' : '#ffffff',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setFaqOuverte(ouvert ? -1 : index)}
+                        style={{
+                          width: '100%',
+                          textAlign: 'left',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: '10px 12px',
+                          fontSize: '13px',
+                          fontWeight: '700',
+                          color: '#1e293b',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '8px',
+                        }}
+                      >
+                        <span>{item.q}</span>
+                        <span>{ouvert ? '-' : '+'}</span>
+                      </button>
+                      {ouvert && (
+                        <p style={{ margin: 0, padding: '0 12px 10px 12px', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
+                          {item.r}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
       )}
 
-      <footer style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "#ffffff", borderTop: "1px solid #e2e8f0", padding: "8px 16px", textAlign: "center", fontSize: "12px" }}>
-        <button type="button" onClick={() => { setSupportOuvert(true); setOngletSupport("mail"); }} style={{ background: "transparent", border: "1px solid #cbd5e1", borderRadius: "999px", padding: "4px 12px", cursor: "pointer", color: "#334155", fontWeight: 600 }}>
+      {/* APERCU ETAT FINANCIER MEMBRE */}
+      {etatFinancierMembre && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 60,
+            padding: '16px',
+          }}
+        >
+          <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: '100%', maxWidth: '380px' }}>
+            <h2 style={{ margin: '0 0 6px 0', fontSize: '18px' }}>Muziki — Etat financier</h2>
+            <p style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '700' }}>{etatFinancierMembre.nom}</p>
+            <p style={{ margin: '4px 0', fontSize: '13px' }}>
+              Statut : <strong>{etatFinancierMembre.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}</strong>
+            </p>
+            <p style={{ margin: '4px 0', fontSize: '13px' }}>
+              Cotisations totales versees :{' '}
+              <strong>{(etatFinancierMembre._totalCotise || 0).toLocaleString()} CDF</strong>
+            </p>
+            <p style={{ margin: '4px 0', fontSize: '13px' }}>
+              Mois cotises :{' '}
+              <strong>
+                {Array.isArray(etatFinancierMembre._mois) && etatFinancierMembre._mois.length > 0
+                  ? etatFinancierMembre._mois.join(', ')
+                  : 'Aucun'}
+              </strong>
+            </p>
+            <p style={{ margin: '4px 0 14px 0', fontSize: '13px' }}>
+              Prets / dettes en cours :{' '}
+              <strong>{getTotalPretsDuMembre(etatFinancierMembre.nom).toLocaleString()} CDF</strong>
+            </p>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
+                Enregistrer PDF / Imprimer
+              </button>
+              <button
+                onClick={() => setEtatFinancierMembre(null)}
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* APERCU DOCUMENT / PV / ODJ */}
+      {docApercuImpression && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.65)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 60,
+            padding: '16px',
+          }}
+        >
+          <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: '100%', maxWidth: '380px' }}>
+            <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#64748b' }}>
+              MUZIKI — {(docApercuImpression.type_doc || '').toUpperCase()}
+            </p>
+            <h2 style={{ margin: '0 0 8px 0', fontSize: '18px' }}>{docApercuImpression.titre}</h2>
+            {docApercuImpression.date_evenement && (
+              <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#64748b' }}>
+                Date : {docApercuImpression.date_evenement}
+              </p>
+            )}
+            <p style={{ margin: '0 0 16px 0', fontSize: '13px', whiteSpace: 'pre-line' }}>
+              {docApercuImpression.contenu}
+            </p>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
+                Imprimer
+              </button>
+              <button
+                onClick={() => setDocApercuImpression(null)}
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #cbd5e1',
+                  background: '#f8fafc',
+                  fontWeight: '600',
+                  cursor: 'pointer',
+                }}
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODALE RETRAIT MEMBRE AVEC ALERTE DETTE / PRET EN COURS */}
+      {actionMotif && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(15,23,42,0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 50,
+            padding: '20px',
+          }}
+        >
+          <form
+            onSubmit={confirmerRetraitMembre}
+            style={{ backgroundColor: 'white', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '380px' }}
+          >
+            <h2 style={{ fontSize: '18px', margin: '0 0 6px 0', color: '#1e293b' }}>
+              Retirer {actionMotif.nom}
+            </h2>
+            <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 12px 0' }}>
+              Selectionnez un motif obligatoire de retrait (archivage 2 ans) :
+            </p>
+
+            {totalDetteMembreRetrait > 0 && (
+              <div
+                style={{
+                  backgroundColor: '#fef2f2',
+                  border: '1.5px solid #ef4444',
+                  borderRadius: '12px',
+                  padding: '12px',
+                  marginBottom: '12px',
+                }}
+              >
+                <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: '800', color: '#991b1b' }}>
+                  ALERTE : PRET / DETTE EN COURS ({totalDetteMembreRetrait.toLocaleString()} CDF)
+                </p>
+                <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#7f1d1d', lineHeight: 1.4 }}>
+                  Ce membre a {pretsMembreRetrait.length} engagement(s) financier(s) non soldé(s) :
+                </p>
+                {pretsMembreRetrait.map((p, idxP) => (
+                  <p key={p.id || idxP} style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#991b1b' }}>
+                    • {Number(p.montant || 0).toLocaleString()} CDF — {p.motif || 'Pret / dette'}
+                  </p>
+                ))}
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    marginTop: '8px',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    color: '#7f1d1d',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={alerteDetteConfirmee}
+                    onChange={(e) => setAlerteDetteConfirmee(e.target.checked)}
+                    style={{ marginTop: '2px' }}
+                  />
+                  <span>
+                    Je confirme avoir pris connaissance de cette dette/pret afin d eviter tout litige financier.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <select
+              value={motifRetraitChoisi}
+              onChange={(e) => setMotifRetraitChoisi(e.target.value)}
+              style={inputStyle}
+              required
+            >
+              {MOTIFS_RETRAIT.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+
+            <input
+              placeholder="Precision / date / contexte (optionnel)"
+              value={detailRetrait}
+              onChange={(e) => setDetailRetrait(e.target.value)}
+              style={inputStyle}
+            />
+
+            <button type="submit" style={btnPrimary('#dc2626')}>
+              Confirmer le retrait
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActionMotif(null);
+                setDetailRetrait('');
+                setAlerteDetteConfirmee(false);
+              }}
+              style={{
+                width: '100%',
+                background: 'transparent',
+                border: 'none',
+                padding: '10px',
+                color: '#64748b',
+                fontWeight: '600',
+                cursor: 'pointer',
+              }}
+            >
+              Annuler
+            </button>
+          </form>
+        </div>
+      )}
+
+      <footer
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          backgroundColor: 'rgba(248, 250, 252, 0.94)',
+          borderTop: '1px solid #e2e8f0',
+          padding: '7px 14px',
+          display: 'flex',
+          justifyContent: 'center',
+          zIndex: 20,
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setSupportOuvert(true)}
+          style={{
+            fontSize: '11px',
+            color: '#475569',
+            padding: '4px 12px',
+            borderRadius: '999px',
+            backgroundColor: '#ffffff',
+            border: '1px solid #cbd5e1',
+            cursor: 'pointer',
+            fontWeight: '600',
+          }}
+        >
           Support ({SUPPORT_EMAIL})
         </button>
       </footer>
