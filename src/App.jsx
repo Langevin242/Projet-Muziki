@@ -292,6 +292,11 @@ export default function App() {
   const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_notifications_membres') || '[]'); } catch { return []; } });
   const [membreAutoId, setMembreAutoId] = useState('');
   const [modeAuto, setModeAuto] = useState('virement');
+  const [optCroiseLeft1, setOptCroiseLeft1] = useState('membre_mois');
+  const [optDynamiqueLeft2, setOptDynamiqueLeft2] = useState('tous_mouvements');
+  const [optDiagrammeRight1, setOptDiagrammeRight1] = useState('barres_annuelles');
+  const [optPowerBIRight2, setOptPowerBIRight2] = useState('modele_cotisations');
+  const [rechercheMembreCotis, setRechercheMembreCotis] = useState('');
 
   const [banqueReliee, setBanqueReliee] = useState(false);
   const [banqueNom, setBanqueNom] = useState('Rawbank / EquityBCDC');
@@ -2188,6 +2193,78 @@ export default function App() {
             )}
 
             {sousPage === 'cotisations' && (
+  <div style={{ padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', marginBottom: '14px' }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+      <div>
+        <div style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Cotisations - Transparence Claire comme l'Eau de Roche</div>
+        <div style={{ fontSize: '11px', color: '#475569' }}>Chaque encaissement (especes, cheque, virement) est trace, notifie et archive par annee.</div>
+      </div>
+      <button type="button" onClick={() => typeof genererExportAnnuelTresorerie === 'function' && genererExportAnnuelTresorerie(historiqueCotisations || [], deviseDefaut || 'EUR')} style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>Export Excel / CSV (Annee par Annee)</button>
+    </div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', alignItems: 'start' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
+          Tableau croise (Gauche 1)
+          <select value={optCroiseLeft1} onChange={(e) => setOptCroiseLeft1(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
+            <option value="membre_mois">Croise : Membre x Mois</option>
+            <option value="membre_mode">Croise : Membre x Mode paiement</option>
+            <option value="annee_statut">Croise : Annee x Statut</option>
+          </select>
+        </label>
+        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
+          Tableau dynamique (Gauche 2)
+          <select value={optDynamiqueLeft2} onChange={(e) => setOptDynamiqueLeft2(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
+            <option value="tous_mouvements">Dynamique : Tous les mouvements</option>
+            <option value="especes_cheques">Dynamique : Especes & Cheques</option>
+            <option value="virements_confirmes">Dynamique : Virements confirmes</option>
+          </select>
+        </label>
+      </div>
+      <div style={{ padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
+          <strong style={{ fontSize: '12px', color: '#0f172a' }}>Membres ({(membres || []).length})</strong>
+          <input type="text" placeholder="Filtrer membre..." value={rechercheMembreCotis} onChange={(e) => setRechercheMembreCotis(e.target.value)} style={{ padding: '5px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }} />
+        </div>
+        <div style={{ maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          {(membres || []).filter((m) => !rechercheMembreCotis.trim() || String(m.nom || '').toLowerCase().includes(rechercheMembreCotis.trim().toLowerCase())).map((m, idx) => {
+            const nomM = m.nom || ('Membre ' + (idx + 1));
+            const anneeActuelle = String(new Date().getFullYear());
+            return (
+              <div key={m.id || idx} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '6px', padding: '7px 8px', borderRadius: '8px', backgroundColor: '#ffffff', border: '1px solid #e2e8f0' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>{nomM}</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                  <button type="button" onClick={() => { if (typeof ouvrirModaleEditionMembre === 'function') ouvrirModaleEditionMembre(m); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'err-cot-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'CORRECTION_PROFIL', detail: 'Ouverture correction profil/cotisation pour ' + nomM }, ...(p || [])]); }} style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #94a3b8', backgroundColor: '#f1f5f9', color: '#0f172a', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Modifier profil</button>
+                  <button type="button" onClick={() => { if (typeof setEncaissementModal === 'function') setEncaissementModal({ membreId: m.id || null, membreNom: nomM, montant: String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20), annee: anneeActuelle, mode: 'especes' }); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Encaisser (Esp./Cheque)</button>
+                  <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement -> Encaisser</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
+        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
+          Diagramme (Droite 1)
+          <select value={optDiagrammeRight1} onChange={(e) => setOptDiagrammeRight1(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
+            <option value="barres_annuelles">Diagramme : Cotisations par annee</option>
+            <option value="camembert_modes">Diagramme : Especes / Cheque / Virement</option>
+            <option value="tendance_recouvrement">Diagramme : Taux de recouvrement</option>
+          </select>
+        </label>
+        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
+          Power BI (Droite 2)
+          <select value={optPowerBIRight2} onChange={(e) => setOptPowerBIRight2(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
+            <option value="modele_cotisations">Power BI : Jeu de donnees Cotisations</option>
+            <option value="audit_transparence">Power BI : Piste d'audit & confirmations</option>
+            <option value="rapprochement_bancaire">Power BI : Rapprochement RIB & virements</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div style={{ marginTop: '10px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f1f5f9', fontSize: '11px', color: '#334155' }}>
+      <strong>Transparence active :</strong> Croise = <code>{optCroiseLeft1}</code> | Dynamique = <code>{optDynamiqueLeft2}</code> | Diagramme = <code>{optDiagrammeRight1}</code> | Power BI = <code>{optPowerBIRight2}</code> | Mouvements archives : <strong>{(historiqueCotisations || []).length}</strong>
+    </div>
+  </div>,
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
