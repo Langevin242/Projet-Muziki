@@ -5530,6 +5530,8 @@ export default function App() {
 
 
 
+
+
 /* MUZIKI_BRAND_FOOTER_LANGEVINCOM */
 (function () {
   if (typeof window === "undefined") return;
@@ -5544,8 +5546,8 @@ export default function App() {
     instagram: "https://instagram.com/langevincom"
   };
 
-  let capturedTopLogoHtml = "";
   let capturedTopLogoSvg = null;
+  let capturedTopLogoHtml = "";
 
   function getInfo() {
     try {
@@ -5584,56 +5586,80 @@ export default function App() {
       }
       return span;
     }
-    const fallback = document.createElement("span");
-    fallback.textContent = "M";
-    fallback.style.fontWeight = "900";
-    return fallback;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "18");
+    svg.setAttribute("height", "18");
+    svg.style.display = "block";
+    svg.style.flexShrink = "0";
+
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "1");
+    rect.setAttribute("y", "1");
+    rect.setAttribute("width", "22");
+    rect.setAttribute("height", "22");
+    rect.setAttribute("rx", "6");
+    rect.setAttribute("fill", "#0f172a");
+    svg.appendChild(rect);
+
+    const bars = [
+      { x: "6", y: "10", h: "7", c: "#38bdf8" },
+      { x: "11", y: "6", h: "11", c: "#facc15" },
+      { x: "16", y: "8", h: "9", c: "#4ade80" }
+    ];
+    bars.forEach((b) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      el.setAttribute("x", b.x);
+      el.setAttribute("y", b.y);
+      el.setAttribute("width", "2.6");
+      el.setAttribute("height", b.h);
+      el.setAttribute("rx", "1.2");
+      el.setAttribute("fill", b.c);
+      svg.appendChild(el);
+    });
+    return svg;
   }
 
-  function hideTopMuzikiBrand() {
+  function maskAndMoveTopMuziki() {
     if (!document.body) return;
-    const candidates = Array.from(document.querySelectorAll("header *, nav *, div, span, a, button, h1, h2"));
-    for (let i = 0; i < candidates.length; i++) {
-      const el = candidates[i];
+    const nodes = Array.from(document.querySelectorAll("div, span, a, button, header, nav"));
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
       if (!el || !el.closest) continue;
       if (el.id === "muziki-footer-btn" || el.closest("#muziki-footer-btn") || el.closest("#muziki-dev-modal")) continue;
 
       const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (!rect || rect.top > 240 || rect.height === 0 || rect.width === 0) continue;
+      if (!rect || rect.top > 180 || rect.height === 0 || rect.width === 0) continue;
 
       const txt = (el.textContent || "").trim();
-      const hasMedia = el.querySelector && el.querySelector("svg, img, canvas");
+      const parentTxt = (el.parentElement && (el.parentElement.textContent || "").trim()) || "";
 
-      if (txt === "Muziki" && el.children.length <= 2 && rect.width < 260) {
-        const container = el.parentElement;
-        if (container && container.children.length <= 3 && (container.textContent || "").trim() === "Muziki") {
-          const media = container.querySelector("svg, img");
-          if (media) {
-            if (!capturedTopLogoSvg && media.tagName.toLowerCase() === "svg") {
-              capturedTopLogoSvg = media.cloneNode(true);
-            } else if (!capturedTopLogoHtml) {
-              capturedTopLogoHtml = media.outerHTML;
-            }
+      if (txt === "Muziki" && rect.left > window.innerWidth * 0.45 && rect.width < 220) {
+        const media = el.parentElement && el.parentElement.querySelector ? el.parentElement.querySelector("svg, img") : null;
+        if (media) {
+          if (!capturedTopLogoSvg && media.tagName.toLowerCase() === "svg") {
+            capturedTopLogoSvg = media.cloneNode(true);
+          } else if (!capturedTopLogoHtml) {
+            capturedTopLogoHtml = media.outerHTML;
           }
-          if (container.style.display !== "none") {
-            container.style.setProperty("display", "none", "important");
-          }
-        } else if (el.style.display !== "none") {
+        }
+        if (el.parentElement && el.parentElement.children.length <= 4 && el.parentElement.getBoundingClientRect().left > window.innerWidth * 0.45) {
+          el.parentElement.style.setProperty("display", "none", "important");
+        } else {
           el.style.setProperty("display", "none", "important");
         }
-      } else if (!txt && hasMedia && rect.width <= 90 && rect.height <= 90) {
-        const nextTxt = (el.nextElementSibling && (el.nextElementSibling.textContent || "").trim()) || "";
-        const parentTxt = (el.parentElement && (el.parentElement.textContent || "").trim()) || "";
-        if (nextTxt === "Muziki" || parentTxt === "Muziki") {
-          const media = el.tagName.toLowerCase() === "svg" || el.tagName.toLowerCase() === "img" ? el : el.querySelector("svg, img");
-          if (media) {
-            if (!capturedTopLogoSvg && media.tagName.toLowerCase() === "svg") {
-              capturedTopLogoSvg = media.cloneNode(true);
-            } else if (!capturedTopLogoHtml) {
-              capturedTopLogoHtml = media.outerHTML;
+      } else if (!txt && rect.left > window.innerWidth * 0.45 && rect.width <= 80 && rect.height <= 80) {
+        const hasSvgOrImg = el.querySelector && el.querySelector("svg, img, canvas");
+        if (hasSvgOrImg || ["svg", "img", "canvas"].includes(el.tagName.toLowerCase())) {
+          if (parentTxt.includes("Muziki") || parentTxt.includes("ESSAI")) {
+            const media = el.tagName.toLowerCase() === "svg" || el.tagName.toLowerCase() === "img" ? el : el.querySelector("svg, img");
+            if (media) {
+              if (!capturedTopLogoSvg && media.tagName.toLowerCase() === "svg") {
+                capturedTopLogoSvg = media.cloneNode(true);
+              } else if (!capturedTopLogoHtml) {
+                capturedTopLogoHtml = media.outerHTML;
+              }
             }
-          }
-          if (el.style.display !== "none") {
             el.style.setProperty("display", "none", "important");
           }
         }
@@ -5753,7 +5779,7 @@ export default function App() {
 
   function syncBottomLeftButton() {
     if (!document.body) return;
-    hideTopMuzikiBrand();
+    maskAndMoveTopMuziki();
 
     let btn = document.getElementById("muziki-footer-btn");
     if (!btn) {
@@ -5789,51 +5815,6 @@ export default function App() {
   } else {
     syncBottomLeftButton();
   }
-  setInterval(syncBottomLeftButton, 800);
+  setInterval(syncBottomLeftButton, 600);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
-
-
-/* MUZIKI_HIDE_TOP_RIGHT_BRAND */
-(function () {
-  if (typeof window === "undefined") return;
-
-  function hideTopRightMuziki() {
-    if (!document.body) return;
-    const nodes = Array.from(document.querySelectorAll("div, span, a, button, header, nav"));
-    for (let i = 0; i < nodes.length; i++) {
-      const el = nodes[i];
-      if (!el || !el.closest) continue;
-      if (el.id === "muziki-footer-btn" || el.closest("#muziki-footer-btn") || el.closest("#muziki-dev-modal")) continue;
-
-      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (!rect || rect.top > 180 || rect.height === 0 || rect.width === 0) continue;
-
-      const txt = (el.textContent || "").trim();
-      const parentTxt = (el.parentElement && (el.parentElement.textContent || "").trim()) || "";
-
-      if (txt === "Muziki" && rect.left > window.innerWidth * 0.45 && rect.width < 220) {
-        if (el.parentElement && el.parentElement.children.length <= 4 && el.parentElement.getBoundingClientRect().left > window.innerWidth * 0.45) {
-          el.parentElement.style.setProperty("display", "none", "important");
-        } else {
-          el.style.setProperty("display", "none", "important");
-        }
-      } else if (!txt && rect.left > window.innerWidth * 0.45 && rect.width <= 80 && rect.height <= 80) {
-        const hasSvgOrImg = el.querySelector && el.querySelector("svg, img, canvas");
-        if (hasSvgOrImg || ["svg", "img", "canvas"].includes(el.tagName.toLowerCase())) {
-          if (parentTxt.includes("Muziki") || parentTxt.includes("ESSAI")) {
-            el.style.setProperty("display", "none", "important");
-          }
-        }
-      }
-    }
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", hideTopRightMuziki);
-  } else {
-    hideTopRightMuziki();
-  }
-  setInterval(hideTopRightMuziki, 600);
-})();
-/* END_MUZIKI_HIDE_TOP_RIGHT_BRAND */
