@@ -4662,12 +4662,17 @@ export default function App() {
 
 
 
+
+
 /* MUZIKI_DIRECT_UI_CONTROLLER */
 (function () {
   if (typeof window === "undefined") return;
 
   const FAQ_LIST = [{"q":"1. Comment configurer mon association ?","a":"Renseignez le nom, la cotisation mensuelle, la devise, le pays et l'e-mail lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Comment fonctionne l'essai gratuit ?","a":"L'application propose un essai complet de 30 jours avec compteur des jours restants."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon l'API."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie."}];
   let voiceReplyEnabled = true;
+  let isApplying = false;
+  let lastRun = 0;
+  let pendingTimer = null;
 
   function themeForCountry(raw) {
     const p = String(raw || "France").trim().toLowerCase();
@@ -4716,11 +4721,9 @@ export default function App() {
   function ensureModalAndFooter() {
     if (!document.body) return;
 
-    // Retirer tout ancien bouton flottant en bas a droite
     const oldFloating = document.getElementById("muziki-sup-btn");
     if (oldFloating) oldFloating.remove();
 
-    // Ajouter "Muziki" en tout petit en bas de page
     if (!document.getElementById("muziki-tiny-footer")) {
       const tiny = document.createElement("div");
       tiny.id = "muziki-tiny-footer";
@@ -4936,9 +4939,12 @@ export default function App() {
     document.body.appendChild(modal);
   }
 
-  function applyUi() {
+  function applyUiNow() {
+    if (isApplying || !document.body) return;
+    const now = Date.now();
+    if (now - lastRun < 600) return;
+    isApplying = true;
     try {
-      if (!document.body) return;
       ensureModalAndFooter();
 
       let pays = window.MUZIKI_PAYS_ACTIF || "France";
@@ -4949,28 +4955,27 @@ export default function App() {
       const th = themeForCountry(pays);
 
       const els = Array.from(document.querySelectorAll("button, a, div, p, span"));
-      els.forEach((el) => {
-        if (el.closest && (el.closest("#muziki-sup-modal") || el.id === "muziki-tiny-footer")) return;
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (el.closest && (el.closest("#muziki-sup-modal") || el.id === "muziki-tiny-footer")) continue;
         const raw = el.textContent || "";
         const norm = raw.replace(/\s+/g, " ").trim().toLowerCase();
 
-        // Masquer suivi global et dashboard client
         if (
           (norm.startsWith("suivi global des installations muziki") && raw.length < 360) ||
           (norm.startsWith("notifications envoyees a ") && raw.length < 160) ||
           (raw.includes("Cotisation attendue") && raw.includes("Paiement :") && raw.length < 220)
         ) {
-          el.style.setProperty("display", "none", "important");
-          return;
+          if (el.style.display !== "none") el.style.setProperty("display", "none", "important");
+          continue;
         }
         if (/^dashboard(\s*\(\d+\))?$/i.test(norm) && el.children.length <= 2) {
-          el.style.setProperty("display", "none", "important");
-          return;
+          if (el.style.display !== "none") el.style.setProperty("display", "none", "important");
+          continue;
         }
 
-        // Pillule support existante : renommer en "Aide et Support" sans adresse mail
         if (el.children.length <= 2 && (norm.startsWith("support (") || norm === "support et aide" || norm === "aide et support")) {
-          el.textContent = "Aide et Support";
+          if (el.textContent !== "Aide et Support") el.textContent = "Aide et Support";
           el.style.setProperty("text-align", "center", "important");
           el.style.setProperty("display", "inline-flex", "important");
           el.style.setProperty("align-items", "center", "important");
@@ -4983,7 +4988,7 @@ export default function App() {
               if (typeof window.__OPEN_MUZIKI_HELP__ === "function") window.__OPEN_MUZIKI_HELP__();
             });
           }
-          return;
+          continue;
         }
 
         const isRole =
@@ -5015,44 +5020,50 @@ export default function App() {
               if (norm.startsWith("presid") || norm.startsWith("présid")) window.__MUZIKI_ACTIVE_ROLE__ = "president";
               else if (norm.startsWith("tresor") || norm.startsWith("trésor")) window.__MUZIKI_ACTIVE_ROLE__ = "tresorerie";
               else window.__MUZIKI_ACTIVE_ROLE__ = "secretaire";
-              setTimeout(applyUi, 0);
-              setTimeout(applyUi, 100);
+              scheduleApply(120);
             });
           }
         } else if (/^(accueil|<- arriere|<- arrière)$/i.test(norm) && el.children.length <= 2 && !el.dataset.mHomeBound) {
           el.dataset.mHomeBound = "1";
           el.addEventListener("click", () => {
             window.__MUZIKI_ACTIVE_ROLE__ = "";
-            setTimeout(applyUi, 0);
-            setTimeout(applyUi, 100);
+            scheduleApply(120);
           });
         }
-      });
+      }
 
       const showPred = window.__MUZIKI_ACTIVE_ROLE__ === "president" || window.__MUZIKI_ACTIVE_ROLE__ === "tresorerie";
-      Array.from(document.querySelectorAll("div, section")).forEach((box) => {
-        if (box.closest && box.closest("#muziki-sup-modal")) return;
+      const boxes = Array.from(document.querySelectorAll("div, section"));
+      for (let j = 0; j < boxes.length; j++) {
+        const box = boxes[j];
+        if (box.closest && box.closest("#muziki-sup-modal")) continue;
         const txt = box.textContent || "";
         if (txt.length > 0 && txt.length < 450 && !txt.includes("Suivi global des installations") && (txt.includes("TRESORIE PREDICTIVE") || txt.includes("Projection 30j")) && txt.includes("Radar & Simulateur")) {
-          box.style.setProperty("display", showPred ? "" : "none", "important");
+          const targetDisp = showPred ? "" : "none";
+          if (box.style.display !== targetDisp) box.style.setProperty("display", targetDisp, "important");
         }
-      });
-    } catch {}
+      }
+    } catch {} finally {
+      lastRun = Date.now();
+      isApplying = false;
+    }
+  }
+
+  function scheduleApply(delay = 250) {
+    if (pendingTimer) clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(applyUiNow, delay);
   }
 
   if (!window.__MUZIKI_MOBILE_UI_BOOTED__) {
     window.__MUZIKI_MOBILE_UI_BOOTED__ = true;
-    const start = () => {
-      applyUi();
-      if (document.body) {
-        const obs = new MutationObserver(applyUi);
-        obs.observe(document.body, { childList: true, subtree: true });
-      }
+    const boot = () => {
+      applyUiNow();
+      setTimeout(() => scheduleApply(50), 650);
     };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-    else start();
-    window.addEventListener("storage", applyUi);
-    window.addEventListener("muziki:pays-change", applyUi);
-    setInterval(applyUi, 300);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+    window.addEventListener("storage", () => scheduleApply(200));
+    window.addEventListener("muziki:pays-change", () => scheduleApply(200));
+    document.addEventListener("click", () => scheduleApply(350), { passive: true });
   }
 })();
