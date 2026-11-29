@@ -6607,3 +6607,122 @@ export default function App() {
   setInterval(syncHiddenArchivedCards, 350);
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
+
+/* MUZIKI_FIX_DUPLICATES_EDIT */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_FIX_DUPLICATES_EDIT__) return;
+  window.__MUZIKI_FIX_DUPLICATES_EDIT__ = true;
+
+  let lastEditedMemberRaw = "";
+
+  function normKey(s) {
+    return String(s || "")
+      .toLowerCase()
+      .replace(/[^a-zàâäéèêëîïôöùûüç0-9 ]+/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function getMemberCard(btn) {
+    let cur = btn.parentElement;
+    let chosen = cur;
+    for (let i = 0; i < 6 && cur; i++) {
+      const txt = cur.textContent || "";
+      const editCount = (txt.match(/\bModifier\b/g) || []).length;
+      if (editCount === 1) {
+        chosen = cur;
+      } else if (editCount > 1) {
+        break;
+      }
+      cur = cur.parentElement;
+    }
+    return chosen;
+  }
+
+  function getCardDisplayName(card) {
+    if (!card) return "";
+    const heading = card.querySelector("h1, h2, h3, h4, strong, b");
+    const raw = heading ? (heading.textContent || "") : ((card.textContent || "").split(/[\r\n]+/)[0] || "");
+    return raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
+  }
+
+  function deduplicateVisibleMembers() {
+    if (!document.body) return;
+    const seen = new Set();
+    const buttons = Array.from(document.querySelectorAll("button"));
+    buttons.forEach((btn) => {
+      const label = (btn.textContent || "").trim();
+      if (!/^Modifier$/i.test(label)) return;
+      const card = getMemberCard(btn);
+      if (!card) return;
+      if (card.style.display === "none") return;
+
+      const rawName = getCardDisplayName(card);
+      const key = normKey(rawName);
+      if (!key) return;
+
+      if (seen.has(key)) {
+        card.style.setProperty("display", "none", "important");
+        card.dataset.muzikiDuplicateHidden = "1";
+      } else {
+        seen.add(key);
+        if (card.dataset.muzikiDuplicateHidden === "1") {
+          card.style.removeProperty("display");
+          delete card.dataset.muzikiDuplicateHidden;
+        }
+      }
+    });
+  }
+
+  function syncEditModalWithClickedMember() {
+    if (!lastEditedMemberRaw || !document.body) return;
+    const inputs = Array.from(document.querySelectorAll("input[type='text'], input:not([type])")).filter((inp) => {
+      const style = window.getComputedStyle(inp);
+      if (style.display === "none" || style.visibility === "hidden") return false;
+      const ph = (inp.placeholder || "").toLowerCase();
+      if (ph.indexOf("rechercher") !== -1) return false;
+      return true;
+    });
+
+    if (inputs.length === 0) return;
+    const nameInput = inputs[0];
+    if (nameInput.dataset.muzikiSyncedFor !== lastEditedMemberRaw && document.activeElement !== nameInput) {
+      const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
+      if (descriptor && typeof descriptor.set === "function") {
+        descriptor.set.call(nameInput, lastEditedMemberRaw);
+      } else {
+        nameInput.value = lastEditedMemberRaw;
+      }
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+      nameInput.dataset.muzikiSyncedFor = lastEditedMemberRaw;
+    }
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const label = (btn.textContent || "").trim();
+    if (/^Modifier$/i.test(label)) {
+      const card = getMemberCard(btn);
+      const name = getCardDisplayName(card);
+      if (name) {
+        lastEditedMemberRaw = name;
+        setTimeout(syncEditModalWithClickedMember, 40);
+      }
+    }
+  }, true);
+
+  function tick() {
+    deduplicateVisibleMembers();
+    syncEditModalWithClickedMember();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", tick);
+  } else {
+    tick();
+  }
+  setInterval(tick, 350);
+})();
+/* END_MUZIKI_FIX_DUPLICATES_EDIT */
