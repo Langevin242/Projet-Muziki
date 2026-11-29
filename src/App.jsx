@@ -6608,12 +6608,52 @@ export default function App() {
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
 
-/* MUZIKI_FIX_DUPLICATES_EDIT */
+/* MUZIKI_SAFE_EDIT_NO_BLANK */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_FIX_DUPLICATES_EDIT__) return;
-  window.__MUZIKI_FIX_DUPLICATES_EDIT__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_SAFE_EDIT_NO_BLANK__) return;
+  window.__MUZIKI_SAFE_EDIT_NO_BLANK__ = true;
 
-  let lastEditedMemberRaw = "";
+  let lastEditedName = "";
+  let editJustClickedAt = 0;
+
+  function showRecoveryBanner(reasonText) {
+    if (!document.body) return;
+    const root = document.getElementById("root");
+    const isBlank = !root || root.childElementCount === 0 || (root.innerText || "").trim().length === 0;
+    if (!isBlank) return;
+
+    let box = document.getElementById("muziki-safe-recovery");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "muziki-safe-recovery";
+      box.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#f8fafc;color:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;font-family:system-ui,-apple-system,sans-serif;";
+      const title = document.createElement("div");
+      title.style.cssText = "font-size:16px;font-weight:800;";
+      title.textContent = "Affichage interrompu lors de la modification";
+      const msg = document.createElement("div");
+      msg.style.cssText = "font-size:13px;color:#475569;max-width:420px;";
+      msg.textContent = reasonText || "Un rendu a rencontre une erreur. Recharger la vue permet de reprendre immediatement.";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "Recharger la page";
+      btn.style.cssText = "padding:10px 16px;border:none;border-radius:10px;background:#0f172a;color:#fff;font-weight:700;cursor:pointer;";
+      btn.onclick = () => window.location.reload();
+      box.appendChild(title);
+      box.appendChild(msg);
+      box.appendChild(btn);
+      document.body.appendChild(box);
+    }
+  }
+
+  window.addEventListener("error", (ev) => {
+    const detail = ev && ev.message ? String(ev.message) : "";
+    setTimeout(() => showRecoveryBanner(detail), 80);
+  });
+
+  window.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev && ev.reason ? String(ev.reason.message || ev.reason) : "";
+    setTimeout(() => showRecoveryBanner(reason), 80);
+  });
 
   function normKey(s) {
     return String(s || "")
@@ -6623,80 +6663,52 @@ export default function App() {
       .trim();
   }
 
-  function getMemberCard(btn) {
+  function restoreHiddenAncestors() {
+    if (!document.body) return;
+    const hidden = Array.from(document.querySelectorAll("[data-muziki-duplicate-hidden='1']"));
+    hidden.forEach((el) => {
+      el.style.removeProperty("display");
+      delete el.dataset.muzikiDuplicateHidden;
+    });
+  }
+
+  function getDirectMemberRow(btn) {
     let cur = btn.parentElement;
-    let chosen = cur;
-    for (let i = 0; i < 6 && cur; i++) {
+    for (let i = 0; i < 4 && cur; i++) {
       const txt = cur.textContent || "";
-      const editCount = (txt.match(/\bModifier\b/g) || []).length;
-      if (editCount === 1) {
-        chosen = cur;
-      } else if (editCount > 1) {
-        break;
+      const nbModifier = (txt.match(/\bModifier\b/g) || []).length;
+      if (nbModifier === 1 && cur.children.length <= 6) {
+        return cur;
       }
+      if (nbModifier > 1) break;
       cur = cur.parentElement;
     }
-    return chosen;
+    return null;
   }
 
-  function getCardDisplayName(card) {
-    if (!card) return "";
-    const heading = card.querySelector("h1, h2, h3, h4, strong, b");
-    const raw = heading ? (heading.textContent || "") : ((card.textContent || "").split(/[\r\n]+/)[0] || "");
-    return raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
-  }
-
-  function deduplicateVisibleMembers() {
+  function deduplicateOnlyLeafRows() {
     if (!document.body) return;
+    if (Date.now() - editJustClickedAt < 1500) return;
     const seen = new Set();
     const buttons = Array.from(document.querySelectorAll("button"));
     buttons.forEach((btn) => {
-      const label = (btn.textContent || "").trim();
-      if (!/^Modifier$/i.test(label)) return;
-      const card = getMemberCard(btn);
-      if (!card) return;
-      if (card.style.display === "none") return;
-
-      const rawName = getCardDisplayName(card);
+      const txt = (btn.textContent || "").trim();
+      if (!/^Modifier$/i.test(txt)) return;
+      const row = getDirectMemberRow(btn);
+      if (!row) return;
+      const head = row.querySelector("h1, h2, h3, h4, strong, b, span, div");
+      const rawName = (head ? head.textContent : row.textContent || "")
+        .replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "")
+        .trim();
       const key = normKey(rawName);
       if (!key) return;
-
       if (seen.has(key)) {
-        card.style.setProperty("display", "none", "important");
-        card.dataset.muzikiDuplicateHidden = "1";
+        row.style.setProperty("display", "none", "important");
+        row.dataset.muzikiDuplicateHidden = "1";
       } else {
         seen.add(key);
-        if (card.dataset.muzikiDuplicateHidden === "1") {
-          card.style.removeProperty("display");
-          delete card.dataset.muzikiDuplicateHidden;
-        }
       }
     });
-  }
-
-  function syncEditModalWithClickedMember() {
-    if (!lastEditedMemberRaw || !document.body) return;
-    const inputs = Array.from(document.querySelectorAll("input[type='text'], input:not([type])")).filter((inp) => {
-      const style = window.getComputedStyle(inp);
-      if (style.display === "none" || style.visibility === "hidden") return false;
-      const ph = (inp.placeholder || "").toLowerCase();
-      if (ph.indexOf("rechercher") !== -1) return false;
-      return true;
-    });
-
-    if (inputs.length === 0) return;
-    const nameInput = inputs[0];
-    if (nameInput.dataset.muzikiSyncedFor !== lastEditedMemberRaw && document.activeElement !== nameInput) {
-      const descriptor = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
-      if (descriptor && typeof descriptor.set === "function") {
-        descriptor.set.call(nameInput, lastEditedMemberRaw);
-      } else {
-        nameInput.value = lastEditedMemberRaw;
-      }
-      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-      nameInput.dispatchEvent(new Event("change", { bubbles: true }));
-      nameInput.dataset.muzikiSyncedFor = lastEditedMemberRaw;
-    }
   }
 
   document.addEventListener("click", (ev) => {
@@ -6704,25 +6716,24 @@ export default function App() {
     if (!btn) return;
     const label = (btn.textContent || "").trim();
     if (/^Modifier$/i.test(label)) {
-      const card = getMemberCard(btn);
-      const name = getCardDisplayName(card);
-      if (name) {
-        lastEditedMemberRaw = name;
-        setTimeout(syncEditModalWithClickedMember, 40);
+      editJustClickedAt = Date.now();
+      restoreHiddenAncestors();
+      const row = getDirectMemberRow(btn);
+      if (row) {
+        const head = row.querySelector("h1, h2, h3, h4, strong, b");
+        lastEditedName = (head ? head.textContent : row.textContent || "")
+          .replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "")
+          .trim();
       }
+      setTimeout(showRecoveryBanner, 120);
     }
   }, true);
 
-  function tick() {
-    deduplicateVisibleMembers();
-    syncEditModalWithClickedMember();
-  }
-
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", tick);
+    document.addEventListener("DOMContentLoaded", deduplicateOnlyLeafRows);
   } else {
-    tick();
+    deduplicateOnlyLeafRows();
   }
-  setInterval(tick, 350);
+  setInterval(deduplicateOnlyLeafRows, 600);
 })();
-/* END_MUZIKI_FIX_DUPLICATES_EDIT */
+/* END_MUZIKI_SAFE_EDIT_NO_BLANK */
