@@ -205,7 +205,10 @@ function genererBadgeNumerique(membre) {
   return `MZK-${String(membre.id || 0).padStart(3, '0')}-${String(hash).padStart(6, '0')}`;
 }
 
+
 export default function App() {
+  const [membreSelectionne, setMembreSelectionne] = useState(null);
+
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
@@ -336,7 +339,6 @@ export default function App() {
   const [docContenu, setDocContenu] = useState('');
 
   const [toast, setToast] = useState({ show: false, message: '' });
-  const [membreSelectionne, setMembreSelectionne] = useState(null);
   const [actionMotif, setActionMotif] = useState(null);
   const [etatFinancierMembre, setEtatFinancierMembre] = useState(null);
   const [docApercuImpression, setDocApercuImpression] = useState(null);
