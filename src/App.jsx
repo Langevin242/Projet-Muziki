@@ -6922,3 +6922,136 @@ export default function App() {
   setInterval(syncEncaisserZeroAndAutoStamp, 300);
 })();
 /* END_MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE */
+
+/* MUZIKI_BANNER_REALTIME */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_BANNER_REALTIME__) return;
+  window.__MUZIKI_BANNER_REALTIME__ = true;
+
+  function formatReadableItem(item) {
+    if (item == null) return "";
+    if (typeof item === "string" || typeof item === "number" || typeof item === "boolean") {
+      return String(item).trim();
+    }
+    if (Array.isArray(item)) {
+      return item.map(formatReadableItem).filter(Boolean).join(" · ");
+    }
+    if (typeof item === "object") {
+      const nom = item.nom || item.lastName || "";
+      const prenom = item.prenom || item.firstName || "";
+      const person = (prenom + " " + nom).trim();
+      const label = item.label || item.titre || item.title || item.message || item.motif || item.name || person;
+      const montant = item.montant != null ? (String(item.montant) + " EUR") : "";
+      const dateInfo = item.dateHeure || item.horodatage || item.date || "";
+      const parts = [label, montant, dateInfo].map((x) => String(x || "").trim()).filter(Boolean);
+      if (parts.length > 0) return parts.join(" - ");
+      const vals = Object.values(item)
+        .filter((v) => v != null && typeof v !== "object" && typeof v !== "function")
+        .map((v) => String(v).trim())
+        .filter(Boolean);
+      return vals.slice(0, 3).join(" · ");
+    }
+    return "";
+  }
+
+  function computeRealtimeSummary() {
+    let totalEncaisse = 0;
+    let nbEncaissements = 0;
+    let dernierLibelle = "";
+
+    try {
+      const jRaw = localStorage.getItem("muziki_journal_encaissements");
+      const jList = jRaw ? JSON.parse(jRaw) : [];
+      if (Array.isArray(jList) && jList.length > 0) {
+        nbEncaissements = jList.length;
+        jList.forEach((row) => {
+          const m = Number(row && row.montant != null ? row.montant : 0);
+          if (Number.isFinite(m)) totalEncaisse += m;
+        });
+        dernierLibelle = formatReadableItem(jList[0]);
+      }
+    } catch (e) {}
+
+    if (!dernierLibelle) {
+      try {
+        const hRaw = localStorage.getItem("muziki_encaissements_horodates");
+        const hList = hRaw ? JSON.parse(hRaw) : [];
+        if (Array.isArray(hList) && hList.length > 0) {
+          dernierLibelle = formatReadableItem(hList[0]);
+        }
+      } catch (e) {}
+    }
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const ss = String(now.getSeconds()).padStart(2, "0");
+    const clock = hh + "h" + mm + ":" + ss;
+
+    if (dernierLibelle) {
+      return "Temps reel (" + clock + ") · " + dernierLibelle + " · Encaissements : " + nbEncaissements + " (" + totalEncaisse + " EUR)";
+    }
+    return "Temps reel (" + clock + ") · Cotisation base : 25 EUR/mois · Encaissements : " + nbEncaissements + " (" + totalEncaisse + " EUR)";
+  }
+
+  function sanitizeObjectStringsInDom() {
+    if (!document.body) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+    const textNodes = [];
+    let node = walker.nextNode();
+    while (node) {
+      if (node.nodeValue && node.nodeValue.indexOf("[object Object]") !== -1) {
+        textNodes.push(node);
+      }
+      node = walker.nextNode();
+    }
+
+    textNodes.forEach((tn) => {
+      const parent = tn.parentElement;
+      const isBanner = Boolean(
+        parent &&
+        (parent.id === "muziki-live-banner" ||
+         (parent.style && (parent.style.backgroundColor.indexOf("rgb(254") !== -1 || parent.style.background.indexOf("#fef") !== -1 || parent.style.background.indexOf("#fff") !== -1)))
+      );
+      if (isBanner) {
+        tn.nodeValue = computeRealtimeSummary();
+      } else {
+        tn.nodeValue = tn.nodeValue
+          .replace(/,\s*\[object Object\]/g, "")
+          .replace(/\[object Object\]\s*,?/g, "")
+          .replace(/\[object Object\]/g, "");
+      }
+    });
+  }
+
+  function ensureRealtimeBanner() {
+    if (!document.body) return;
+    sanitizeObjectStringsInDom();
+
+    const soldeEl = Array.from(document.querySelectorAll("div, span, p, strong, h2, h3")).find((el) => {
+      return (el.textContent || "").trim() === "Solde du compte";
+    });
+    if (!soldeEl) return;
+
+    const card = soldeEl.closest("div");
+    const grid = card ? card.parentElement : null;
+    if (!grid || !grid.parentElement) return;
+
+    let banner = document.getElementById("muziki-live-banner");
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = "muziki-live-banner";
+      banner.style.cssText = "margin:0 0 12px;padding:10px 14px;border-radius:14px;background:linear-gradient(90deg,#fef9c3,#ffedd5);border:1px solid #fcd34d;color:#78350f;font-size:12px;font-weight:700;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      grid.parentElement.insertBefore(banner, grid);
+    }
+    banner.textContent = computeRealtimeSummary();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", ensureRealtimeBanner);
+  } else {
+    ensureRealtimeBanner();
+  }
+  setInterval(ensureRealtimeBanner, 1000);
+})();
+/* END_MUZIKI_BANNER_REALTIME */
