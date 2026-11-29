@@ -7270,3 +7270,82 @@ export default function App() {
   setInterval(tickStep2, 800);
 })();
 /* END_MUZIKI_STEP2_THREE_PILLARS */
+
+/* MUZIKI_FIX_INSERT_BEFORE */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_FIX_INSERT_BEFORE__) return;
+  window.__MUZIKI_FIX_INSERT_BEFORE__ = true;
+
+  // 1. Garde-fou global sur Node.prototype.insertBefore et removeChild pour eviter NotFoundError
+  try {
+    const origInsertBefore = Node.prototype.insertBefore;
+    Node.prototype.insertBefore = function (newNode, referenceNode) {
+      try {
+        if (!referenceNode) {
+          return this.appendChild(newNode);
+        }
+        if (referenceNode.parentNode !== this) {
+          return this.appendChild(newNode);
+        }
+        return origInsertBefore.call(this, newNode, referenceNode);
+      } catch (e) {
+        try {
+          return this.appendChild(newNode);
+        } catch (e2) {
+          return newNode;
+        }
+      }
+    };
+
+    const origRemoveChild = Node.prototype.removeChild;
+    Node.prototype.removeChild = function (child) {
+      try {
+        if (!child || child.parentNode !== this) {
+          return child;
+        }
+        return origRemoveChild.call(this, child);
+      } catch (e) {
+        return child;
+      }
+    };
+  } catch (e) {}
+
+  // 2. Placer le bandeau et les widgets hors des nœuds mutes par React
+  function getExternalOverlayHost() {
+    if (!document.body) return null;
+    let host = document.getElementById("muziki-external-widgets-host");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "muziki-external-widgets-host";
+      host.style.cssText = "width:100%;max-width:480px;margin:8px auto;padding:0 12px;box-sizing:border-box;";
+      const root = document.getElementById("root");
+      if (root && root.parentNode) {
+        root.parentNode.insertBefore(host, root);
+      } else {
+        document.body.appendChild(host);
+      }
+    }
+    return host;
+  }
+
+  function relocateInjectedNodesSafely() {
+    if (!document.body) return;
+    const host = getExternalOverlayHost();
+    if (!host) return;
+    const ids = ["muziki-live-banner", "muziki-mobile-tcd-diag", "muziki-relance-rapide"];
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el && el.parentElement !== host) {
+        host.appendChild(el);
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", relocateInjectedNodesSafely);
+  } else {
+    relocateInjectedNodesSafely();
+  }
+  setInterval(relocateInjectedNodesSafely, 700);
+})();
+/* END_MUZIKI_FIX_INSERT_BEFORE */
