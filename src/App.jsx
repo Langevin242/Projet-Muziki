@@ -3,43 +3,72 @@
   if (typeof window === "undefined" || window.__MUZIKI_ZERO_ACTIVE__) return;
   window.__MUZIKI_ZERO_ACTIVE__ = true;
 
-  const isBlankMode = () => localStorage.getItem("muziki_blank_mode") === "1";
+  const isBlankMode = () => localStorage.getItem("muziki_demo_mode") !== "1";
 
   window.resetMuzikiToZero = function () {
     try {
       const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k !== "muziki_blank_mode") keysToRemove.push(k);
+        if (k) keysToRemove.push(k);
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
+      localStorage.removeItem("muziki_demo_mode");
       localStorage.setItem("muziki_blank_mode", "1");
       window.location.reload();
     } catch {}
+  };
+
+  const zeroPayload = {
+    solde: 0,
+    reste_net: 0,
+    prets: 0,
+    depenses: 0,
+    membres: [],
+    transactions: [],
+    retards: [],
+    score: 0,
+    recouvrement: 0
   };
 
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
     window.fetch = async function (input, init) {
       const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
-      if (isBlankMode() && url.includes("projet-muziki.onrender.com/api/") && (!init || !init.method || init.method.toUpperCase() === "GET")) {
-        if (url.includes("/membres")) {
+      const method = (init && init.method ? init.method : "GET").toUpperCase();
+      if (isBlankMode() && url.includes("projet-muziki.onrender.com/api/") && method === "GET") {
+        if (url.includes("/membres") || url.includes("/retards") || url.includes("/transactions") || url.includes("/prets") || url.includes("/depenses")) {
           return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
         }
-        if (url.includes("/stats") || url.includes("/tresorerie") || url.includes("/dashboard") || url.includes("/etat")) {
-          return new Response(JSON.stringify({
-            solde: 0,
-            reste_net: 0,
-            prets: 0,
-            depenses: 0,
-            membres: [],
-            transactions: [],
-            retards: []
-          }), { status: 200, headers: { "Content-Type": "application/json" } });
-        }
+        return new Response(JSON.stringify(zeroPayload), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return origFetch.call(this, input, init);
     };
+  }
+
+  const amountRegex = /^-?\d[\d\s]*\s*\$?(EUR|FCFA|XAF|XOF|USD|CAD|CHF)$/i;
+  const currRegex = /(EUR|FCFA|XAF|XOF|USD|CAD|CHF)$/i;
+  const lateRegex = /^Membres en retard\s*\(\d+\)$/i;
+  const predRegex = /^Solde estime a 30 jours\s*:/i;
+
+  function zeroDomAmounts() {
+    if (!isBlankMode() || !document.body) return;
+    const nodes = document.querySelectorAll("div, p, span, strong, h1, h2, h3, h4");
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (el.children.length === 0 && el.textContent) {
+        const txt = el.textContent.trim();
+        if (amountRegex.test(txt)) {
+          const currMatch = txt.match(currRegex);
+          const curr = currMatch ? currMatch[1].toUpperCase() : "EUR";
+          el.textContent = "0 " + curr;
+        } else if (lateRegex.test(txt)) {
+          el.textContent = "Membres en retard (0)";
+        } else if (predRegex.test(txt)) {
+          el.textContent = "Solde estime a 30 jours : 0";
+        }
+      }
+    }
   }
 
   function injectResetButton() {
@@ -52,20 +81,22 @@
     const btn = document.createElement("button");
     btn.id = "muziki-zero-btn";
     btn.type = "button";
-    btn.textContent = isBlankMode() ? "Mode vierge (0) actif" : "Remettre à 0";
+    btn.textContent = isBlankMode() ? "Mode vierge (0) par defaut" : "Remettre à 0";
     btn.style.cssText = "padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;margin-left:6px;";
     btn.addEventListener("click", () => {
-      if (confirm("Supprimer toutes les sommes et donnees de demonstration pour repartir a 0 ?")) {
+      if (confirm("Remettre toutes les sommes et donnees a 0 ?")) {
         window.resetMuzikiToZero();
       }
     });
     bar.parentElement.appendChild(btn);
   }
 
-  setInterval(injectResetButton, 700);
+  setInterval(() => {
+    injectResetButton();
+    zeroDomAmounts();
+  }, 700);
 })();
 /* END_MUZIKI_ZERO_STATE */
-
 /* MUZIKI_API_SAFEGUARD */
 (function () {
   if (typeof window === "undefined" || window.__MUZIKI_SAFEGUARD_ACTIVE__) return;
