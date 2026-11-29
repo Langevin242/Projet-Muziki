@@ -103,6 +103,21 @@ export function DashboardInstallationsEditeur({ installations = [], onFermer = n
 }
 
 
+
+export function getStylePaysMenus(pays) {
+  const bg = getCouleursDrapeauPays(pays);
+  const p = String(pays || "").trim().toLowerCase();
+  const clair = p.includes("france") || p === "fr" || p.includes("canada");
+  return {
+    background: bg,
+    color: clair ? "#0f172a" : "#ffffff",
+    textShadow: clair ? "0 0 4px rgba(255,255,255,0.85)" : "0 1px 2px rgba(0,0,0,0.45)"
+  };
+}
+if (typeof window !== "undefined") {
+  window.MUZIKI_GET_PAYS_STYLE = getStylePaysMenus;
+}
+
 export function CoucheInstallationMuziki() {
   const [configInstallation, setConfigInstallation] = useState(() => {
     try {
