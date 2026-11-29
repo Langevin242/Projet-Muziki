@@ -6468,3 +6468,124 @@ export default function App() {
   setInterval(syncModalAndNotif, 500);
 })();
 /* END_MUZIKI_ENCAISSER_MODAL_FIX */
+
+/* MUZIKI_HIDE_REMOVED_MEMBERS */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_HIDE_REMOVED_MEMBERS__) return;
+  window.__MUZIKI_HIDE_REMOVED_MEMBERS__ = true;
+
+  const REMOVED_KEY = "muziki_membres_retires_liste";
+  let pendingMemberLabel = "";
+
+  function norm(s) {
+    return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function getRemovedSet() {
+    const set = new Set();
+    try {
+      const raw = localStorage.getItem(REMOVED_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr)) {
+        arr.forEach((item) => {
+          const n = norm(item && item.nom ? item.nom : item);
+          if (n) set.add(n);
+        });
+      }
+    } catch (e) {}
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k === REMOVED_KEY) continue;
+        if (/membre|retire|removed|archive|radiation/i.test(k)) {
+          const parsed = JSON.parse(localStorage.getItem(k) || "null");
+          if (Array.isArray(parsed)) {
+            parsed.forEach((m) => {
+              if (!m || typeof m !== "object") return;
+              const flag = m.retire === true || m.removed === true || m.actif === false || m.statut === "retire" || m.status === "removed";
+              if (flag) {
+                const full = norm(((m.prenom || "") + " " + (m.nom || "") + " " + (m.name || "")));
+                const last = norm(m.nom || m.name || "");
+                if (full) set.add(full);
+                if (last) set.add(last);
+              }
+            });
+          }
+        }
+      }
+    } catch (e) {}
+
+    return set;
+  }
+
+  function addRemovedMember(name, motif) {
+    const clean = norm(name);
+    if (!clean) return;
+    try {
+      const raw = localStorage.getItem(REMOVED_KEY);
+      const list = raw ? JSON.parse(raw) : [];
+      const safe = Array.isArray(list) ? list : [];
+      if (!safe.some((x) => norm(x && x.nom ? x.nom : x) === clean)) {
+        safe.push({ nom: String(name || "").trim(), motif: String(motif || "").trim(), date: new Date().toISOString() });
+        localStorage.setItem(REMOVED_KEY, JSON.stringify(safe));
+      }
+    } catch (e) {}
+  }
+
+  function extractCardMemberName(card) {
+    if (!card) return "";
+    const firstEl = card.querySelector("h1, h2, h3, h4, strong, div, span, p");
+    const raw = firstEl ? (firstEl.textContent || "") : (card.textContent || "");
+    return raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
+  }
+
+  function applyRemovedMembersFilter() {
+    if (!document.body) return;
+    const removed = getRemovedSet();
+    if (removed.size === 0) return;
+
+    const buttons = Array.from(document.querySelectorAll("button"));
+    buttons.forEach((btn) => {
+      const txt = (btn.textContent || "").trim();
+      if (/^Retirer(\s*\(motif\))?$/i.test(txt)) {
+        const card = btn.closest("div");
+        if (!card) return;
+        const memberName = extractCardMemberName(card);
+        const parts = memberName.split(" ");
+        const lastName = norm(parts[parts.length - 1] || memberName);
+        const isMatch = removed.has(norm(memberName)) || (lastName && removed.has(lastName));
+        if (isMatch) {
+          card.style.setProperty("display", "none", "important");
+        }
+      }
+    });
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const label = (btn.textContent || "").trim().toLowerCase();
+
+    if (label.indexOf("retirer") !== -1) {
+      const card = btn.closest("div");
+      if (card) {
+        const extracted = extractCardMemberName(card);
+        if (extracted) pendingMemberLabel = extracted;
+      }
+    }
+
+    if (pendingMemberLabel && (label.indexOf("valider") !== -1 || label.indexOf("confirmer") !== -1 || label.indexOf("enregistrer") !== -1 || label.indexOf("retirer") !== -1)) {
+      addRemovedMember(pendingMemberLabel, "");
+      setTimeout(applyRemovedMembersFilter, 40);
+    }
+  }, true);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyRemovedMembersFilter);
+  } else {
+    applyRemovedMembersFilter();
+  }
+  setInterval(applyRemovedMembersFilter, 350);
+})();
+/* END_MUZIKI_HIDE_REMOVED_MEMBERS */
