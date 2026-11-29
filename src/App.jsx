@@ -5526,13 +5526,14 @@ export default function App() {
   }
 })();
 
+
+
 /* MUZIKI_BRAND_FOOTER_LANGEVINCOM */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_BRAND_FOOTER_ACTIVE__) return;
-  window.__MUZIKI_BRAND_FOOTER_ACTIVE__ = true;
+  if (typeof window === "undefined") return;
 
-  const STORAGE_KEY = "muziki_langevincom_info";
-  const DEFAULT_DEV = {
+  const DEV_KEY = "muziki_langevincom_info";
+  const DEFAULT_INFO = {
     studio: "LANGEVINCOM",
     tel: "+33 0 00 00 00 00",
     mail: "contact@langevincom.fr",
@@ -5541,208 +5542,192 @@ export default function App() {
     instagram: "https://instagram.com/langevincom"
   };
 
-  function loadDevInfo() {
+  function getInfo() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") return { ...DEFAULT_DEV, ...parsed };
-      }
-    } catch {}
-    return { ...DEFAULT_DEV };
+      const raw = localStorage.getItem(DEV_KEY);
+      return raw ? { ...DEFAULT_INFO, ...JSON.parse(raw) } : { ...DEFAULT_INFO };
+    } catch {
+      return { ...DEFAULT_INFO };
+    }
   }
 
-  function saveDevInfo(info) {
+  function setInfo(val) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(info));
+      localStorage.setItem(DEV_KEY, JSON.stringify(val));
     } catch {}
   }
 
-  function createLogoSvg() {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
+  function makeLogo() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("width", "16");
     svg.setAttribute("height", "16");
     svg.style.display = "block";
     svg.style.flexShrink = "0";
 
-    const bg = document.createElementNS(ns, "rect");
-    bg.setAttribute("x", "1");
-    bg.setAttribute("y", "1");
-    bg.setAttribute("width", "22");
-    bg.setAttribute("height", "22");
-    bg.setAttribute("rx", "6");
-    bg.setAttribute("fill", "#0f172a");
-    svg.appendChild(bg);
+    const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    rect.setAttribute("x", "1");
+    rect.setAttribute("y", "1");
+    rect.setAttribute("width", "22");
+    rect.setAttribute("height", "22");
+    rect.setAttribute("rx", "6");
+    rect.setAttribute("fill", "#0f172a");
+    svg.appendChild(rect);
 
     const bars = [
-      { x: "6", y: "10", h: "7", fill: "#38bdf8" },
-      { x: "11", y: "6", h: "11", fill: "#facc15" },
-      { x: "16", y: "8", h: "9", fill: "#4ade80" }
+      { x: "6", y: "10", h: "7", c: "#38bdf8" },
+      { x: "11", y: "6", h: "11", c: "#facc15" },
+      { x: "16", y: "8", h: "9", c: "#4ade80" }
     ];
     bars.forEach((b) => {
-      const r = document.createElementNS(ns, "rect");
-      r.setAttribute("x", b.x);
-      r.setAttribute("y", b.y);
-      r.setAttribute("width", "2.6");
-      r.setAttribute("height", b.h);
-      r.setAttribute("rx", "1.2");
-      r.setAttribute("fill", b.fill);
-      svg.appendChild(r);
+      const el = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      el.setAttribute("x", b.x);
+      el.setAttribute("y", b.y);
+      el.setAttribute("width", "2.6");
+      el.setAttribute("height", b.h);
+      el.setAttribute("rx", "1.2");
+      el.setAttribute("fill", b.c);
+      svg.appendChild(el);
     });
-
     return svg;
   }
 
-  function openInfoModal() {
-    let modal = document.getElementById("muziki-about-dev-modal");
-    if (modal) modal.remove();
+  function showModal() {
+    const prev = document.getElementById("muziki-dev-modal");
+    if (prev) prev.remove();
 
-    const info = loadDevInfo();
+    const info = getInfo();
+    const wrap = document.createElement("div");
+    wrap.id = "muziki-dev-modal";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.65);padding:14px;font-family:system-ui,-apple-system,sans-serif;";
 
-    modal = document.createElement("div");
-    modal.id = "muziki-about-dev-modal";
-    modal.style.cssText = "position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.6);padding:14px;font-family:system-ui,-apple-system,sans-serif;";
+    const panel = document.createElement("div");
+    panel.style.cssText = "width:100%;max-width:480px;max-height:88vh;overflow-y:auto;background:#fff;color:#0f172a;border-radius:16px;padding:18px;box-shadow:0 20px 45px rgba(0,0,0,0.35);";
 
-    const box = document.createElement("div");
-    box.style.cssText = "width:100%;max-width:500px;max-height:88vh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:18px;padding:18px;box-shadow:0 24px 50px rgba(0,0,0,0.35);border:1px solid #e2e8f0;";
+    const top = document.createElement("div");
+    top.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;";
 
-    const header = document.createElement("div");
-    header.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;";
+    const left = document.createElement("div");
+    left.style.cssText = "display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;";
+    left.appendChild(makeLogo());
+    const lbl = document.createElement("span");
+    lbl.textContent = "Muziki — Application & LANGEVINCOM";
+    left.appendChild(lbl);
 
-    const brandLeft = document.createElement("div");
-    brandLeft.style.cssText = "display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;";
-    brandLeft.appendChild(createLogoSvg());
-    const titleSpan = document.createElement("span");
-    titleSpan.textContent = "Muziki — A propos & Developpeur";
-    brandLeft.appendChild(titleSpan);
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Fermer";
+    close.style.cssText = "border:none;background:#0f172a;color:#fff;border-radius:8px;padding:6px 11px;font-weight:700;font-size:12px;cursor:pointer;";
+    close.onclick = () => wrap.remove();
 
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.textContent = "Fermer";
-    closeBtn.style.cssText = "border:none;background:#0f172a;color:#ffffff;border-radius:8px;padding:6px 12px;font-weight:700;font-size:12px;cursor:pointer;";
-    closeBtn.addEventListener("click", () => modal.remove());
+    top.appendChild(left);
+    top.appendChild(close);
 
-    header.appendChild(brandLeft);
-    header.appendChild(closeBtn);
+    const desc = document.createElement("p");
+    desc.style.cssText = "margin:0 0 12px;padding:11px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;font-size:13px;line-height:1.5;";
+    desc.textContent = "Muziki est une application de gestion associative dediee au suivi des membres, des cotisations, des roles (President, Tresorerie, Secretaire) et de la tresorerie predictive.";
 
-    const appDesc = document.createElement("div");
-    appDesc.style.cssText = "background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin-bottom:14px;font-size:13px;line-height:1.5;";
-    appDesc.innerHTML = "<strong>Muziki</strong> est une application de gestion associative dediee au suivi des membres, des cotisations, des roles (President, Tresorerie, Secretaire) et de la tresorerie predictive.";
+    const devBox = document.createElement("div");
+    devBox.style.cssText = "padding:12px;background:#f1f5f9;border-radius:10px;font-size:13px;line-height:1.6;margin-bottom:12px;";
+    devBox.innerHTML =
+      "<div><strong>Developpeur :</strong> " + info.studio + "</div>" +
+      "<div><strong>Telephone :</strong> <a href='tel:" + info.tel.replace(/s+/g, "") + "' style='color:#1d4ed8;'>" + info.tel + "</a></div>" +
+      "<div><strong>Mail :</strong> <a href='mailto:" + info.mail + "' style='color:#1d4ed8;'>" + info.mail + "</a></div>" +
+      "<div><strong>Reseaux sociaux :</strong> " +
+      "<a href='" + info.facebook + "' target='_blank' rel='noopener noreferrer' style='color:#1d4ed8;'>Facebook</a> · " +
+      "<a href='" + info.linkedin + "' target='_blank' rel='noopener noreferrer' style='color:#1d4ed8;'>LinkedIn</a> · " +
+      "<a href='" + info.instagram + "' target='_blank' rel='noopener noreferrer' style='color:#1d4ed8;'>Instagram</a></div>";
 
-    const devTitle = document.createElement("div");
-    devTitle.textContent = "Informations developpeur — LANGEVINCOM";
-    devTitle.style.cssText = "font-weight:800;font-size:14px;margin-bottom:8px;color:#0f172a;";
-
-    const metaList = document.createElement("div");
-    metaList.style.cssText = "display:flex;flex-direction:column;gap:6px;font-size:13px;margin-bottom:14px;background:#f1f5f9;padding:12px;border-radius:12px;";
-    metaList.innerHTML = [
-      `<div><strong>Developpeur :</strong> ${info.studio}</div>`,
-      `<div><strong>Telephone :</strong> <a href="tel:${info.tel.replace(/\s+/g, "")}" style="color:#1d4ed8;text-decoration:none;">${info.tel}</a></div>`,
-      `<div><strong>Mail :</strong> <a href="mailto:${info.mail}" style="color:#1d4ed8;text-decoration:none;">${info.mail}</a></div>`,
-      `<div><strong>Reseaux sociaux :</strong> <a href="${info.facebook}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;">Facebook</a> · <a href="${info.linkedin}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;">LinkedIn</a> · <a href="${info.instagram}" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;">Instagram</a></div>`
-    ].join("");
-
-    const editDetails = document.createElement("details");
-    editDetails.style.cssText = "border:1px solid #cbd5e1;border-radius:12px;padding:10px 12px;background:#ffffff;";
-    const editSummary = document.createElement("summary");
-    editSummary.textContent = "Modifier les coordonnees LANGEVINCOM";
-    editSummary.style.cssText = "font-weight:700;font-size:12px;cursor:pointer;color:#334155;";
+    const details = document.createElement("details");
+    details.style.cssText = "border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;";
+    const sum = document.createElement("summary");
+    sum.textContent = "Modifier les informations LANGEVINCOM";
+    sum.style.cssText = "font-size:12px;font-weight:700;cursor:pointer;color:#334155;";
 
     const form = document.createElement("form");
     form.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-top:10px;";
 
-    const mkInput = (labelTxt, val) => {
-      const wrap = document.createElement("label");
-      wrap.style.cssText = "display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:#334155;";
-      wrap.textContent = labelTxt;
-      const inp = document.createElement("input");
-      inp.type = "text";
-      inp.value = val;
-      inp.style.cssText = "padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;font-weight:400;";
-      wrap.appendChild(inp);
-      return { wrap, inp };
+    const makeField = (labelText, value) => {
+      const l = document.createElement("label");
+      l.style.cssText = "display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:#334155;";
+      l.textContent = labelText;
+      const i = document.createElement("input");
+      i.type = "text";
+      i.value = value;
+      i.style.cssText = "padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px;font-weight:400;";
+      l.appendChild(i);
+      return { l, i };
     };
 
-    const fTel = mkInput("Telephone", info.tel);
-    const fMail = mkInput("Adresse e-mail", info.mail);
-    const fFb = mkInput("Page Facebook", info.facebook);
-    const fLi = mkInput("Page LinkedIn", info.linkedin);
-    const fIg = mkInput("Page Instagram", info.instagram);
+    const fTel = makeField("Telephone", info.tel);
+    const fMail = makeField("Mail", info.mail);
+    const fFb = makeField("Facebook", info.facebook);
+    const fLi = makeField("LinkedIn", info.linkedin);
+    const fIg = makeField("Instagram", info.instagram);
 
-    const saveBtn = document.createElement("button");
-    saveBtn.type = "submit";
-    saveBtn.textContent = "Enregistrer les infos LANGEVINCOM";
-    saveBtn.style.cssText = "margin-top:4px;padding:9px 12px;border-radius:10px;border:none;background:#1d4ed8;color:#ffffff;font-weight:700;font-size:13px;cursor:pointer;";
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.textContent = "Enregistrer";
+    save.style.cssText = "padding:8px 12px;border:none;border-radius:8px;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;cursor:pointer;";
 
-    form.appendChild(fTel.wrap);
-    form.appendChild(fMail.wrap);
-    form.appendChild(fFb.wrap);
-    form.appendChild(fLi.wrap);
-    form.appendChild(fIg.wrap);
-    form.appendChild(saveBtn);
+    form.appendChild(fTel.l);
+    form.appendChild(fMail.l);
+    form.appendChild(fFb.l);
+    form.appendChild(fLi.l);
+    form.appendChild(fIg.l);
+    form.appendChild(save);
 
-    form.addEventListener("submit", (ev) => {
-      ev.preventDefault();
-      saveDevInfo({
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      setInfo({
         studio: "LANGEVINCOM",
-        tel: fTel.inp.value.trim() || DEFAULT_DEV.tel,
-        mail: fMail.inp.value.trim() || DEFAULT_DEV.mail,
-        facebook: fFb.inp.value.trim() || DEFAULT_DEV.facebook,
-        linkedin: fLi.inp.value.trim() || DEFAULT_DEV.linkedin,
-        instagram: fIg.inp.value.trim() || DEFAULT_DEV.instagram
+        tel: fTel.i.value.trim() || DEFAULT_INFO.tel,
+        mail: fMail.i.value.trim() || DEFAULT_INFO.mail,
+        facebook: fFb.i.value.trim() || DEFAULT_INFO.facebook,
+        linkedin: fLi.i.value.trim() || DEFAULT_INFO.linkedin,
+        instagram: fIg.i.value.trim() || DEFAULT_INFO.instagram
       });
-      openInfoModal();
-    });
+      showModal();
+    };
 
-    editDetails.appendChild(editSummary);
-    editDetails.appendChild(form);
+    details.appendChild(sum);
+    details.appendChild(form);
 
-    box.appendChild(header);
-    box.appendChild(appDesc);
-    box.appendChild(devTitle);
-    box.appendChild(metaList);
-    box.appendChild(editDetails);
-    modal.appendChild(box);
-
-    modal.addEventListener("click", (ev) => {
-      if (ev.target === modal) modal.remove();
-    });
-
-    document.body.appendChild(modal);
+    panel.appendChild(top);
+    panel.appendChild(desc);
+    panel.appendChild(devBox);
+    panel.appendChild(details);
+    wrap.appendChild(panel);
+    wrap.onclick = (e) => { if (e.target === wrap) wrap.remove(); };
+    document.body.appendChild(wrap);
   }
 
-  function ensureBottomBrandLink() {
-    if (!document.body) return;
+  function mountFooter() {
+    if (!document.body || document.getElementById("muziki-footer-btn")) return;
     const oldTiny = document.getElementById("muziki-tiny-footer");
     if (oldTiny) oldTiny.remove();
 
-    let trigger = document.getElementById("muziki-bottom-brand-trigger");
-    if (!trigger) {
-      trigger = document.createElement("button");
-      trigger.id = "muziki-bottom-brand-trigger";
-      trigger.type = "button";
-      trigger.title = "Decouvrir l'application Muziki et le developpeur LANGEVINCOM";
-      trigger.style.cssText = "position:fixed;left:10px;bottom:8px;z-index:99995;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;border:1px solid rgba(15,23,42,0.16);background:rgba(255,255,255,0.92);color:#0f172a;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(15,23,42,0.12);backdrop-filter:blur(4px);pointer-events:auto;";
-      trigger.appendChild(createLogoSvg());
-      const txt = document.createElement("span");
-      txt.textContent = "Muziki";
-      trigger.appendChild(txt);
-      trigger.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        openInfoModal();
-      });
-      document.body.appendChild(trigger);
-    }
+    const btn = document.createElement("button");
+    btn.id = "muziki-footer-btn";
+    btn.type = "button";
+    btn.style.cssText = "position:fixed;left:10px;bottom:8px;z-index:2147483646;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid rgba(15,23,42,0.18);background:rgba(255,255,255,0.95);color:#0f172a;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.12);";
+    btn.appendChild(makeLogo());
+    const t = document.createElement("span");
+    t.textContent = "Muziki";
+    btn.appendChild(t);
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showModal();
+    };
+    document.body.appendChild(btn);
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", ensureBottomBrandLink);
+    document.addEventListener("DOMContentLoaded", mountFooter);
   } else {
-    ensureBottomBrandLink();
+    mountFooter();
   }
-  setInterval(ensureBottomBrandLink, 1200);
+  setInterval(mountFooter, 1500);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
