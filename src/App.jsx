@@ -2226,36 +2226,9 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* SIMULATEUR WHAT-IF */}
-                <div style={cardStyle}>
-                  <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '13px', color: '#1e293b' }}>
-                    Simulateur What-If (Scenario de caisse)
-                  </p>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569', marginBottom: '4px' }}>
-                    <span>Recouvrement simule : <strong>{simRecouvrementPct}%</strong></span>
-                    <span>Ajustement : <strong>{Number(simAjustementCaisse || 0).toLocaleString()} ${deviseDefaut}</strong></span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={simRecouvrementPct}
-                    onChange={(e) => setSimRecouvrementPct(Number(e.target.value))}
-                    style={{ width: '100%', marginBottom: '8px' }}
-                  />
-                  <input
-                    type="number"
-                    placeholder="Ajustement ponctuel (+/- ${deviseDefaut})"
-                    value={simAjustementCaisse}
-                    onChange={(e) => setSimAjustementCaisse(e.target.value)}
-                    style={{ ...inputStyle, marginBottom: '8px', fontSize: '13px', padding: '8px 10px' }}
-                  />
-                  <p style={{ margin: 0, fontSize: '12px', fontWeight: '800', color: '#047857' }}>
-                    Scenario simule a 30j : {projectionSimulee30j.toLocaleString()} ${deviseDefaut}
-                  </p>
-                </div>
+                
 
-                <div
+                 <div
                   style={{
                     backgroundColor: '#ecfdf5',
                     border: '1px solid #10b981',
