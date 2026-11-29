@@ -6608,10 +6608,10 @@ export default function App() {
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
 
-/* MUZIKI_EXPAND_MEMBER_EDIT_FIELDS */
+/* MUZIKI_PRESERVE_MEMBER_EDIT */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_EXPAND_MEMBER_EDIT_FIELDS__) return;
-  window.__MUZIKI_EXPAND_MEMBER_EDIT_FIELDS__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_PRESERVE_MEMBER_EDIT__) return;
+  window.__MUZIKI_PRESERVE_MEMBER_EDIT__ = true;
 
   const PROFILES_KEY = "muziki_membres_fiches_completes";
   const MEMBERS_STORE_KEY = "muziki_membres_actifs_clean";
@@ -6671,7 +6671,7 @@ export default function App() {
   function findCardByButton(btn) {
     let cur = btn.parentElement;
     let best = cur;
-    for (let i = 0; i < 6 && cur; i++) {
+    for (let i = 0; i < 7 && cur; i++) {
       const txt = cur.textContent || "";
       const c = (txt.match(/\bModifier\b/g) || []).length;
       if (c === 1) best = cur;
@@ -6679,6 +6679,101 @@ export default function App() {
       cur = cur.parentElement;
     }
     return best;
+  }
+
+  function extractExistingFromStorageAndCard(card, fallbackLabel) {
+    const cardText = card ? (card.innerText || card.textContent || "") : "";
+    const linesArr = cardText
+      .split(/[\r\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s && !/^(Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR)$/i.test(s));
+
+    const headingEl = card ? card.querySelector("h1, h2, h3, h4, strong, b") : null;
+    const rawName = (headingEl ? headingEl.textContent : (linesArr[0] || fallbackLabel || ""))
+      .replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "")
+      .trim();
+
+    const parts = rawName.split(/\s+/).filter(Boolean);
+    let prenom = parts.length > 1 ? parts[0] : "";
+    let nom = parts.length > 1 ? parts.slice(1).join(" ") : rawName;
+    let telephone = "";
+    let email = "";
+    let adresse = "";
+    let nomFemme = "";
+    let nomsEnfants = "";
+    let nombreEnfants = "0";
+    let dateNaissance = "";
+    let dateAdhesion = "";
+    let cotisation = "25";
+
+    // Extraire telephone ou mail presents directement sur la carte
+    const telMatch = cardText.match(/(\+?\d[\d\s.-]{6,}\d)/);
+    if (telMatch) telephone = telMatch[1].trim();
+    const mailMatch = cardText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+    if (mailMatch) email = mailMatch[0].trim();
+
+    const targetNorm = normText(rawName);
+    const targetKey = fullNameKey(nom, prenom) || targetNorm;
+
+    // Chercher dans toutes les cles localStorage existantes
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        const parsed = JSON.parse(localStorage.getItem(k) || "null");
+        const candidates = [];
+        if (Array.isArray(parsed)) {
+          parsed.forEach((item) => { if (item && typeof item === "object") candidates.push(item); });
+        } else if (parsed && typeof parsed === "object") {
+          Object.values(parsed).forEach((v) => { if (v && typeof v === "object") candidates.push(v); });
+          candidates.push(parsed);
+        }
+
+        for (let j = 0; j < candidates.length; j++) {
+          const c = candidates[j];
+          const cFull = normText(((c.prenom || c.firstName || "") + " " + (c.nom || c.lastName || c.name || c.fullDisplay || "")).trim());
+          const cKey = fullNameKey(c.nom || c.lastName || c.name || "", c.prenom || c.firstName || "");
+          const isMatch = Boolean(
+            (targetKey && cKey && cKey === targetKey) ||
+            (targetNorm && cFull && (cFull === targetNorm || cFull.indexOf(targetNorm) !== -1 || targetNorm.indexOf(cFull) !== -1))
+          );
+          if (!isMatch) continue;
+
+          if (c.nom || c.lastName) nom = String(c.nom || c.lastName).trim() || nom;
+          if (c.prenom || c.firstName) prenom = String(c.prenom || c.firstName).trim() || prenom;
+          if (c.nomFemme || c.epouse || c.femme || c.conjointe) nomFemme = String(c.nomFemme || c.epouse || c.femme || c.conjointe).trim() || nomFemme;
+          if (c.nomsEnfants || c.enfantsNoms || c.enfants) {
+            nomsEnfants = Array.isArray(c.enfants) ? c.enfants.join(", ") : String(c.nomsEnfants || c.enfantsNoms || c.enfants).trim();
+          }
+          if (c.nombreEnfants != null) nombreEnfants = String(c.nombreEnfants);
+          else if (c.nbEnfants != null) nombreEnfants = String(c.nbEnfants);
+          if (c.telephone || c.tel || c.phone) telephone = String(c.telephone || c.tel || c.phone).trim() || telephone;
+          if (c.adresse || c.address) adresse = String(c.adresse || c.address).trim() || adresse;
+          if (c.email || c.mail) email = String(c.email || c.mail).trim() || email;
+          if (c.dateNaissance || c.naissance || c.birthDate) dateNaissance = String(c.dateNaissance || c.naissance || c.birthDate).trim() || dateNaissance;
+          if (c.dateAdhesion || c.adhesion || c.joinDate) dateAdhesion = String(c.dateAdhesion || c.adhesion || c.joinDate).trim() || dateAdhesion;
+          if (c.cotisation != null && Number(c.cotisation) > 0) cotisation = String(c.cotisation);
+          else if (c.montantCotisation != null && Number(c.montantCotisation) > 0) cotisation = String(c.montantCotisation);
+        }
+      }
+    } catch (e) {}
+
+    return {
+      card: card,
+      lookupKey: fullNameKey(nom, prenom) || targetKey,
+      fullDisplay: ((prenom + " " + nom).trim()) || rawName || "Membre",
+      nom: nom,
+      prenom: prenom,
+      nomFemme: nomFemme,
+      nomsEnfants: nomsEnfants,
+      nombreEnfants: nombreEnfants,
+      telephone: telephone,
+      adresse: adresse,
+      email: email,
+      dateNaissance: dateNaissance,
+      dateAdhesion: dateAdhesion,
+      cotisation: cotisation
+    };
   }
 
   function collectExistingFullNameKeys() {
@@ -6718,28 +6813,10 @@ export default function App() {
     setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3500);
   }
 
-  function openFullMemberEditModal(memberInfo) {
-    if (!document.body || !memberInfo) return;
+  function openFullMemberEditModal(initial) {
+    if (!document.body || !initial) return;
     const prev = document.getElementById("muziki-clean-edit-modal");
     if (prev) prev.remove();
-
-    const lookupKey = fullNameKey(memberInfo.nom, memberInfo.prenom) || normText(memberInfo.fullDisplay);
-    const savedMap = loadProfiles();
-    const savedProfile = (lookupKey && savedMap[lookupKey]) || {};
-
-    const initial = {
-      nom: savedProfile.nom || memberInfo.nom || "",
-      prenom: savedProfile.prenom || memberInfo.prenom || "",
-      nomFemme: savedProfile.nomFemme || "",
-      nomsEnfants: savedProfile.nomsEnfants || "",
-      nombreEnfants: savedProfile.nombreEnfants != null ? String(savedProfile.nombreEnfants) : "0",
-      telephone: savedProfile.telephone || memberInfo.telephone || "",
-      adresse: savedProfile.adresse || "",
-      email: savedProfile.email || "",
-      dateNaissance: savedProfile.dateNaissance || "",
-      dateAdhesion: savedProfile.dateAdhesion || "",
-      cotisation: savedProfile.cotisation != null ? String(savedProfile.cotisation) : String(memberInfo.cotisation || 25)
-    };
 
     const overlay = document.createElement("div");
     overlay.id = "muziki-clean-edit-modal";
@@ -6753,7 +6830,7 @@ export default function App() {
 
     const hTitle = document.createElement("div");
     hTitle.style.cssText = "font-size:16px;font-weight:800;color:#0f172a;";
-    const displayTitle = (initial.prenom + " " + initial.nom).trim() || memberInfo.fullDisplay || "Membre";
+    const displayTitle = ((initial.prenom + " " + initial.nom).trim()) || initial.fullDisplay || "Membre";
     hTitle.textContent = "Modifier le membre : " + displayTitle;
 
     const btnClose = document.createElement("button");
@@ -6772,7 +6849,7 @@ export default function App() {
       lbl.textContent = labelTxt;
       const inp = document.createElement("input");
       inp.type = inputType || "text";
-      inp.value = val || "";
+      inp.value = val != null ? String(val) : "";
       if (placeholderTxt) inp.placeholder = placeholderTxt;
       if (inputType === "number") {
         inp.min = "0";
@@ -6793,9 +6870,8 @@ export default function App() {
     const fMail = makeField("Mail", initial.email, "email", "exemple@domaine.fr");
     const fNaissance = makeField("Date de naissance", initial.dateNaissance, "date", "");
     const fAdhesion = makeField("Date d'adhesion", initial.dateAdhesion, "date", "");
-    const fCotis = makeField("Cotisation mensuelle (EUR)", initial.cotisation, "number", "25");
+    const fCotis = makeField("Cotisation mensuelle (EUR)", initial.cotisation || "25", "number", "25");
 
-    // Auto-calculer le nombre d'enfants si des noms sont saisis et que le champ reste a 0
     fEnfantsNoms.inp.addEventListener("blur", () => {
       const listNames = fEnfantsNoms.inp.value.split(/[,;/]+/).map((s) => s.trim()).filter(Boolean);
       if (listNames.length > 0 && (!fEnfantsNb.inp.value || Number(fEnfantsNb.inp.value) === 0)) {
@@ -6821,49 +6897,47 @@ export default function App() {
     btnSave.textContent = "Enregistrer";
     btnSave.style.cssText = "padding:9px 14px;border-radius:10px;border:none;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;";
     btnSave.onclick = () => {
-      const nextNom = fNom.inp.value.trim();
-      const nextPrenom = fPrenom.inp.value.trim();
-      const nextFull = (nextPrenom + " " + nextNom).trim() || nextNom || nextPrenom || displayTitle;
+      const nextNom = fNom.inp.value.trim() || initial.nom;
+      const nextPrenom = fPrenom.inp.value.trim() || initial.prenom;
+      const nextFull = ((nextPrenom + " " + nextNom).trim()) || nextNom || nextPrenom || displayTitle;
       const parsedNbEnfants = fEnfantsNb.inp.value !== "" ? Math.max(0, Number(fEnfantsNb.inp.value) || 0) : fEnfantsNoms.inp.value.split(/[,;/]+/).map((s) => s.trim()).filter(Boolean).length;
       const cotisVal = Number(fCotis.inp.value);
-      const finalCotis = Number.isFinite(cotisVal) && cotisVal > 0 ? cotisVal : 25;
+      const finalCotis = Number.isFinite(cotisVal) && cotisVal > 0 ? cotisVal : (Number(initial.cotisation) > 0 ? Number(initial.cotisation) : 25);
 
-      const record = {
+      const prevMap = loadProfiles();
+      const oldProfile = (initial.lookupKey && prevMap[initial.lookupKey]) || {};
+
+      const record = Object.assign({}, oldProfile, {
         nom: nextNom || nextFull,
         prenom: nextPrenom,
         fullDisplay: nextFull,
-        nomFemme: fFemme.inp.value.trim(),
-        nomsEnfants: fEnfantsNoms.inp.value.trim(),
+        nomFemme: fFemme.inp.value.trim() || oldProfile.nomFemme || "",
+        nomsEnfants: fEnfantsNoms.inp.value.trim() || oldProfile.nomsEnfants || "",
         nombreEnfants: parsedNbEnfants,
-        telephone: fTel.inp.value.trim(),
-        adresse: fAdresse.inp.value.trim(),
-        email: fMail.inp.value.trim(),
-        dateNaissance: fNaissance.inp.value.trim(),
-        dateAdhesion: fAdhesion.inp.value.trim(),
+        telephone: fTel.inp.value.trim() || oldProfile.telephone || "",
+        adresse: fAdresse.inp.value.trim() || oldProfile.adresse || "",
+        email: fMail.inp.value.trim() || oldProfile.email || "",
+        dateNaissance: fNaissance.inp.value.trim() || oldProfile.dateNaissance || "",
+        dateAdhesion: fAdhesion.inp.value.trim() || oldProfile.dateAdhesion || "",
         cotisation: finalCotis,
         retire: false,
         updatedAt: new Date().toISOString()
-      };
+      });
 
       const nextKey = fullNameKey(record.nom, record.prenom) || normText(nextFull);
-      if (lookupKey && lookupKey !== nextKey) {
-        const currentMap = loadProfiles();
-        delete currentMap[lookupKey];
-        try { localStorage.setItem(PROFILES_KEY, JSON.stringify(currentMap)); } catch (e) {}
-      }
       saveProfile(nextKey, record);
 
       const membersList = getSavedMembers();
       const idx = membersList.findIndex((m) => {
         const mk = fullNameKey(m.nom, m.prenom) || normText(m.fullDisplay || m.nom);
-        return (lookupKey && mk === lookupKey) || (nextKey && mk === nextKey);
+        return (initial.lookupKey && mk === initial.lookupKey) || (nextKey && mk === nextKey);
       });
       if (idx !== -1) membersList[idx] = Object.assign({}, membersList[idx], record);
       else membersList.push(record);
       saveMembers(membersList);
 
-      if (memberInfo.card) {
-        const headEl = memberInfo.card.querySelector("h1, h2, h3, h4, strong, b");
+      if (initial.card) {
+        const headEl = initial.card.querySelector("h1, h2, h3, h4, strong, b");
         if (headEl) headEl.textContent = nextFull;
       }
       overlay.remove();
@@ -6911,7 +6985,7 @@ export default function App() {
     }
   }, true);
 
-  // Intercepter le clic sur Modifier et ouvrir la fiche complete du membre clique
+  // Intercepter le clic sur Modifier et ouvrir la fiche complete pre-remplie avec l'existant
   document.addEventListener("click", (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
     if (!btn) return;
@@ -6921,21 +6995,9 @@ export default function App() {
       ev.preventDefault();
       ev.stopPropagation();
       const card = findCardByButton(btn);
-      const headEl = card ? card.querySelector("h1, h2, h3, h4, strong, b") : null;
-      const rawName = headEl ? (headEl.textContent || "") : ((card && card.textContent) || "");
-      const cleaned = rawName.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
-      const parts = cleaned.split(/\s+/).filter(Boolean);
-      const prenom = parts.length > 1 ? parts[0] : "";
-      const nom = parts.length > 1 ? parts.slice(1).join(" ") : cleaned;
-      openFullMemberEditModal({
-        card: card,
-        fullDisplay: cleaned,
-        nom: nom,
-        prenom: prenom,
-        telephone: "",
-        cotisation: 25
-      });
+      const prepared = extractExistingFromStorageAndCard(card, "");
+      openFullMemberEditModal(prepared);
     }
   }, true);
 })();
-/* END_MUZIKI_EXPAND_MEMBER_EDIT_FIELDS */
+/* END_MUZIKI_PRESERVE_MEMBER_EDIT */
