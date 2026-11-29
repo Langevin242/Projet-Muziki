@@ -4660,11 +4660,14 @@ export default function App() {
 
 
 
+
+
 /* MUZIKI_DIRECT_UI_CONTROLLER */
 (function () {
   if (typeof window === "undefined") return;
 
-  const FAQ_DATA = [{"q":"1. Comment configurer mon association ?","a":"Renseignez le nom, la cotisation mensuelle, la devise, le pays et l'e-mail lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Comment fonctionne l'essai gratuit ?","a":"L'application propose un essai complet de 30 jours avec compteur des jours restants."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon l'API."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Support et aide puis choisissez Chat IA, FAQ ou Messagerie."}];
+  const FAQ_LIST = [{"q":"1. Comment configurer mon association ?","a":"Renseignez le nom, la cotisation mensuelle, la devise, le pays et l'e-mail lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Comment fonctionne l'essai gratuit ?","a":"L'application propose un essai complet de 30 jours avec compteur des jours restants."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon l'API."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie."}];
+  let voiceReplyEnabled = true;
 
   function themeForCountry(raw) {
     const p = String(raw || "France").trim().toLowerCase();
@@ -4686,28 +4689,47 @@ export default function App() {
     return { bg: "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#0f172a", shadow: "0 0 6px rgba(255,255,255,0.95)" };
   }
 
-  function aiResponse(text) {
+  function chatReply(text) {
     const q = String(text || "").toLowerCase();
-    if (q.includes("tresor") || q.includes("predict") || q.includes("radar")) {
+    if (q.includes("tresor") || q.includes("trésor") || q.includes("predict")) {
       return "La Tresorerie Predictive projette l'evolution financiere a 30 jours et n'apparait que dans President et Tresorerie.";
     }
-    if (q.includes("cotis") || q.includes("montant") || q.includes("paiement")) {
+    if (q.includes("cotis") || q.includes("montant")) {
       return "Les cotisations suivent le montant mensuel et la devise configures lors de l'installation.";
     }
-    if (q.includes("pays") || q.includes("couleur") || q.includes("drapeau")) {
+    if (q.includes("pays") || q.includes("couleur")) {
       return "Les boutons President, Tresorier et Secretaire prennent les couleurs du pays d'installation.";
     }
-    return "Assistant Muziki : je peux vous repondre sur President, Tresorier, Secretaire, la Tresorerie Predictive et les cotisations.";
+    return "Assistant Muziki : posez votre question sur President, Tresorier, Secretaire, la Tresorerie Predictive ou les cotisations.";
   }
 
-  function ensureSupportUi() {
-    if (!document.body || document.getElementById("muziki-sup-btn")) return;
+  function speakText(txt) {
+    try {
+      if (!voiceReplyEnabled || typeof window.speechSynthesis === "undefined") return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(txt);
+      utter.lang = "fr-FR";
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  }
 
-    const btn = document.createElement("button");
-    btn.id = "muziki-sup-btn";
-    btn.type = "button";
-    btn.textContent = "Support et aide";
-    btn.style.cssText = "position:fixed;right:14px;bottom:14px;z-index:99998;padding:12px 18px;border-radius:999px;border:none;background:#0f172a;color:#ffffff;font-weight:800;font-size:14px;box-shadow:0 8px 22px rgba(15,23,42,0.3);cursor:pointer;text-align:center;";
+  function ensureModalAndFooter() {
+    if (!document.body) return;
+
+    // Retirer tout ancien bouton flottant en bas a droite
+    const oldFloating = document.getElementById("muziki-sup-btn");
+    if (oldFloating) oldFloating.remove();
+
+    // Ajouter "Muziki" en tout petit en bas de page
+    if (!document.getElementById("muziki-tiny-footer")) {
+      const tiny = document.createElement("div");
+      tiny.id = "muziki-tiny-footer";
+      tiny.textContent = "Muziki";
+      tiny.style.cssText = "position:fixed;left:10px;bottom:6px;z-index:99990;font-size:10px;line-height:1;color:rgba(15,23,42,0.45);letter-spacing:0.4px;pointer-events:none;user-select:none;";
+      document.body.appendChild(tiny);
+    }
+
+    if (document.getElementById("muziki-sup-modal")) return;
 
     const modal = document.createElement("div");
     modal.id = "muziki-sup-modal";
@@ -4719,7 +4741,7 @@ export default function App() {
     const topBar = document.createElement("div");
     topBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#0f172a;color:#ffffff;";
     const hTitle = document.createElement("span");
-    hTitle.textContent = "Support et aide";
+    hTitle.textContent = "Aide et Support";
     hTitle.style.fontWeight = "800";
     const closeBtn = document.createElement("button");
     closeBtn.type = "button";
@@ -4730,19 +4752,19 @@ export default function App() {
 
     const tabRow = document.createElement("div");
     tabRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:10px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;";
-    const bAi = document.createElement("button");
-    bAi.type = "button";
-    bAi.textContent = "Chat IA";
+    const bChat = document.createElement("button");
+    bChat.type = "button";
+    bChat.textContent = "Chat";
     const bFaq = document.createElement("button");
     bFaq.type = "button";
     bFaq.textContent = "FAQ (10 Q/R)";
     const bMail = document.createElement("button");
     bMail.type = "button";
     bMail.textContent = "Messagerie";
-    [bAi, bFaq, bMail].forEach((b) => {
+    [bChat, bFaq, bMail].forEach((b) => {
       b.style.cssText = "padding:9px 6px;border-radius:10px;border:none;font-weight:700;font-size:12px;cursor:pointer;text-align:center;";
     });
-    tabRow.appendChild(bAi);
+    tabRow.appendChild(bChat);
     tabRow.appendChild(bFaq);
     tabRow.appendChild(bMail);
 
@@ -4750,19 +4772,39 @@ export default function App() {
     content.style.cssText = "padding:14px;overflow-y:auto;flex:1;";
 
     function markTab(active) {
-      [bAi, bFaq, bMail].forEach((b) => {
+      [bChat, bFaq, bMail].forEach((b) => {
         b.style.background = b === active ? "#0f172a" : "#e2e8f0";
         b.style.color = b === active ? "#ffffff" : "#0f172a";
       });
     }
 
-    function openAi() {
-      markTab(bAi);
+    function openChat() {
+      markTab(bChat);
       content.innerHTML = "";
+
+      const voiceBar = document.createElement("div");
+      voiceBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;";
+      const micBtn = document.createElement("button");
+      micBtn.type = "button";
+      micBtn.textContent = "Micro vocal";
+      micBtn.style.cssText = "padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;";
+
+      const ttsBtn = document.createElement("button");
+      ttsBtn.type = "button";
+      ttsBtn.textContent = voiceReplyEnabled ? "Lecture vocale : ON" : "Lecture vocale : OFF";
+      ttsBtn.style.cssText = "padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;";
+      ttsBtn.addEventListener("click", () => {
+        voiceReplyEnabled = !voiceReplyEnabled;
+        ttsBtn.textContent = voiceReplyEnabled ? "Lecture vocale : ON" : "Lecture vocale : OFF";
+      });
+
+      voiceBar.appendChild(micBtn);
+      voiceBar.appendChild(ttsBtn);
+
       const list = document.createElement("div");
-      list.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:240px;overflow-y:auto;";
+      list.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:220px;overflow-y:auto;";
       const hi = document.createElement("div");
-      hi.textContent = "Bonjour ! Posez-moi une question sur Muziki.";
+      hi.textContent = "Bonjour ! Ecrivez ou utilisez le micro vocal.";
       hi.style.cssText = "background:#f1f5f9;padding:10px 12px;border-radius:12px;font-size:13px;";
       list.appendChild(hi);
 
@@ -4770,7 +4812,7 @@ export default function App() {
       form.style.cssText = "display:flex;gap:8px;";
       const input = document.createElement("input");
       input.type = "text";
-      input.placeholder = "Votre question...";
+      input.placeholder = "Votre message...";
       input.required = true;
       input.style.cssText = "flex:1;padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;";
       const submit = document.createElement("button");
@@ -4780,6 +4822,36 @@ export default function App() {
       form.appendChild(input);
       form.appendChild(submit);
 
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRec) {
+        micBtn.addEventListener("click", () => {
+          try {
+            const rec = new SpeechRec();
+            rec.lang = "fr-FR";
+            micBtn.textContent = "Ecoute...";
+            rec.onresult = (ev) => {
+              const spoken = ev.results?.[0]?.[0]?.transcript || "";
+              if (spoken) {
+                input.value = spoken;
+                form.dispatchEvent(new Event("submit", { cancelable: true }));
+              }
+            };
+            rec.onend = () => { micBtn.textContent = "Micro vocal"; };
+            rec.onerror = () => { micBtn.textContent = "Micro vocal"; };
+            rec.start();
+          } catch {
+            micBtn.textContent = "Micro vocal";
+          }
+        });
+      } else {
+        micBtn.addEventListener("click", () => {
+          const note = document.createElement("div");
+          note.textContent = "Reconnaissance vocale non supportee sur ce navigateur.";
+          note.style.cssText = "font-size:12px;color:#64748b;margin-bottom:6px;";
+          list.appendChild(note);
+        });
+      }
+
       form.addEventListener("submit", (ev) => {
         ev.preventDefault();
         const val = input.value.trim();
@@ -4787,15 +4859,18 @@ export default function App() {
         const u = document.createElement("div");
         u.textContent = val;
         u.style.cssText = "align-self:flex-end;background:#2563eb;color:#ffffff;padding:9px 12px;border-radius:12px;font-size:13px;max-width:85%;";
+        const reply = chatReply(val);
         const a = document.createElement("div");
-        a.textContent = aiResponse(val);
+        a.textContent = reply;
         a.style.cssText = "align-self:flex-start;background:#f1f5f9;color:#0f172a;padding:10px 12px;border-radius:12px;font-size:13px;max-width:90%;";
         list.appendChild(u);
         list.appendChild(a);
         input.value = "";
         list.scrollTop = list.scrollHeight;
+        speakText(reply);
       });
 
+      content.appendChild(voiceBar);
       content.appendChild(list);
       content.appendChild(form);
     }
@@ -4803,7 +4878,7 @@ export default function App() {
     function openFaq() {
       markTab(bFaq);
       content.innerHTML = "";
-      FAQ_DATA.forEach((item) => {
+      FAQ_LIST.forEach((item) => {
         const det = document.createElement("details");
         det.style.cssText = "margin-bottom:8px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#f8fafc;";
         const sum = document.createElement("summary");
@@ -4825,7 +4900,7 @@ export default function App() {
       form.style.cssText = "display:flex;flex-direction:column;gap:10px;";
       const subj = document.createElement("input");
       subj.type = "text";
-      subj.placeholder = "Sujet du mail";
+      subj.placeholder = "Sujet du message";
       subj.required = true;
       subj.style.cssText = "padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;";
       const bodyTxt = document.createElement("textarea");
@@ -4847,25 +4922,24 @@ export default function App() {
       content.appendChild(form);
     }
 
-    bAi.addEventListener("click", openAi);
+    bChat.addEventListener("click", openChat);
     bFaq.addEventListener("click", openFaq);
     bMail.addEventListener("click", openMail);
     closeBtn.addEventListener("click", () => { modal.style.display = "none"; });
     modal.addEventListener("click", (ev) => { if (ev.target === modal) modal.style.display = "none"; });
-    btn.addEventListener("click", () => { openAi(); modal.style.display = "flex"; });
+    window.__OPEN_MUZIKI_HELP__ = () => { openChat(); modal.style.display = "flex"; };
 
     card.appendChild(topBar);
     card.appendChild(tabRow);
     card.appendChild(content);
     modal.appendChild(card);
-    document.body.appendChild(btn);
     document.body.appendChild(modal);
   }
 
-  function applyMobileUi() {
+  function applyUi() {
     try {
       if (!document.body) return;
-      ensureSupportUi();
+      ensureModalAndFooter();
 
       let pays = window.MUZIKI_PAYS_ACTIF || "France";
       try {
@@ -4876,10 +4950,11 @@ export default function App() {
 
       const els = Array.from(document.querySelectorAll("button, a, div, p, span"));
       els.forEach((el) => {
-        if (el.closest && (el.closest("#muziki-sup-modal") || el.id === "muziki-sup-btn")) return;
+        if (el.closest && (el.closest("#muziki-sup-modal") || el.id === "muziki-tiny-footer")) return;
         const raw = el.textContent || "";
         const norm = raw.replace(/\s+/g, " ").trim().toLowerCase();
 
+        // Masquer suivi global et dashboard client
         if (
           (norm.startsWith("suivi global des installations muziki") && raw.length < 360) ||
           (norm.startsWith("notifications envoyees a ") && raw.length < 160) ||
@@ -4888,9 +4963,26 @@ export default function App() {
           el.style.setProperty("display", "none", "important");
           return;
         }
-
         if (/^dashboard(\s*\(\d+\))?$/i.test(norm) && el.children.length <= 2) {
           el.style.setProperty("display", "none", "important");
+          return;
+        }
+
+        // Pillule support existante : renommer en "Aide et Support" sans adresse mail
+        if (el.children.length <= 2 && (norm.startsWith("support (") || norm === "support et aide" || norm === "aide et support")) {
+          el.textContent = "Aide et Support";
+          el.style.setProperty("text-align", "center", "important");
+          el.style.setProperty("display", "inline-flex", "important");
+          el.style.setProperty("align-items", "center", "important");
+          el.style.setProperty("justify-content", "center", "important");
+          if (!el.dataset.mHelpBound) {
+            el.dataset.mHelpBound = "1";
+            el.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (typeof window.__OPEN_MUZIKI_HELP__ === "function") window.__OPEN_MUZIKI_HELP__();
+            });
+          }
           return;
         }
 
@@ -4923,16 +5015,16 @@ export default function App() {
               if (norm.startsWith("presid") || norm.startsWith("présid")) window.__MUZIKI_ACTIVE_ROLE__ = "president";
               else if (norm.startsWith("tresor") || norm.startsWith("trésor")) window.__MUZIKI_ACTIVE_ROLE__ = "tresorerie";
               else window.__MUZIKI_ACTIVE_ROLE__ = "secretaire";
-              setTimeout(applyMobileUi, 0);
-              setTimeout(applyMobileUi, 100);
+              setTimeout(applyUi, 0);
+              setTimeout(applyUi, 100);
             });
           }
         } else if (/^(accueil|<- arriere|<- arrière)$/i.test(norm) && el.children.length <= 2 && !el.dataset.mHomeBound) {
           el.dataset.mHomeBound = "1";
           el.addEventListener("click", () => {
             window.__MUZIKI_ACTIVE_ROLE__ = "";
-            setTimeout(applyMobileUi, 0);
-            setTimeout(applyMobileUi, 100);
+            setTimeout(applyUi, 0);
+            setTimeout(applyUi, 100);
           });
         }
       });
@@ -4951,16 +5043,16 @@ export default function App() {
   if (!window.__MUZIKI_MOBILE_UI_BOOTED__) {
     window.__MUZIKI_MOBILE_UI_BOOTED__ = true;
     const start = () => {
-      applyMobileUi();
+      applyUi();
       if (document.body) {
-        const obs = new MutationObserver(applyMobileUi);
+        const obs = new MutationObserver(applyUi);
         obs.observe(document.body, { childList: true, subtree: true });
       }
     };
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
     else start();
-    window.addEventListener("storage", applyMobileUi);
-    window.addEventListener("muziki:pays-change", applyMobileUi);
-    setInterval(applyMobileUi, 300);
+    window.addEventListener("storage", applyUi);
+    window.addEventListener("muziki:pays-change", applyUi);
+    setInterval(applyUi, 300);
   }
 })();
