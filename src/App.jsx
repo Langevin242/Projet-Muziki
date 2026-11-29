@@ -35,7 +35,7 @@ const MEMBRES_MUZIKI_REQUIS = [
 ];
 
 const DEVISES_DISPONIBLES = [
-  { code: "EUR", label: "EUR ()" },
+  { code: "EUR", label: "EUR (€)" },
   { code: "USD", label: "USD ($)" },
   { code: "CDF", label: "CDF (FC)" },
   { code: "XAF", label: "XAF (FCFA)" }
@@ -604,7 +604,12 @@ export default function App() {
         axios.get(`${API}/api/absences`)
       ]);
 
-      const membresActifs = appliquerFiltreEtOverrides(rMembres.data || []);
+      const brutsApi = Array.isArray(rMembres.data) ? rMembres.data : [];
+      const candidats = brutsApi.length > 0 ? brutsApi : chargerMembresParDefaut();
+      let membresActifs = appliquerFiltreEtOverrides(candidats);
+      if (!Array.isArray(membresActifs) || membresActifs.length === 0) {
+        membresActifs = chargerMembresParDefaut();
+      }
       setMembres(membresActifs);
       setDashboard(rDash.data || null);
       setDocs(rDocs.data || []);
@@ -622,7 +627,10 @@ export default function App() {
         return next;
       });
     } catch {
-      setMembres((prev) => appliquerFiltreEtOverrides(prev));
+      setMembres((prev) => {
+        const res = appliquerFiltreEtOverrides(prev);
+        return Array.isArray(res) && res.length > 0 ? res : chargerMembresParDefaut();
+      });
     }
   };
 
@@ -1509,7 +1517,7 @@ export default function App() {
                           <span style={{ fontSize: "11px", color: "#64748b" }}>{genererBadgeNumerique(m)}</span>
                         </div>
                         <div style={{ fontSize: "12px", color: "#475569" }}>
-                          {m.telephone || "Sans telephone"} {m.email ? `• ${m.email}` : ""}
+                          {m.telephone ? `Tel : ${m.telephone}` : "Tel absent"} {m.telephone && m.email ? "• " : ""}{m.email || ""}
                         </div>
                         <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" }}>
                           <button type="button" onClick={(e) => ouvrirModaleEditionMembre(m, e)} style={{ padding: "4px 8px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer", fontSize: "12px" }}>Modifier</button>
