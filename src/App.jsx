@@ -6608,132 +6608,255 @@ export default function App() {
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
 
-/* MUZIKI_SAFE_EDIT_NO_BLANK */
+/* MUZIKI_NOM_PRENOM_DUP_MODIFIER */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_SAFE_EDIT_NO_BLANK__) return;
-  window.__MUZIKI_SAFE_EDIT_NO_BLANK__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_NOM_PRENOM_DUP_MODIFIER__) return;
+  window.__MUZIKI_NOM_PRENOM_DUP_MODIFIER__ = true;
 
-  let lastEditedName = "";
-  let editJustClickedAt = 0;
+  const MEMBERS_STORE_KEY = "muziki_membres_actifs_clean";
+  let activeEditTarget = null;
 
-  function showRecoveryBanner(reasonText) {
-    if (!document.body) return;
-    const root = document.getElementById("root");
-    const isBlank = !root || root.childElementCount === 0 || (root.innerText || "").trim().length === 0;
-    if (!isBlank) return;
-
-    let box = document.getElementById("muziki-safe-recovery");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "muziki-safe-recovery";
-      box.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#f8fafc;color:#0f172a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;font-family:system-ui,-apple-system,sans-serif;";
-      const title = document.createElement("div");
-      title.style.cssText = "font-size:16px;font-weight:800;";
-      title.textContent = "Affichage interrompu lors de la modification";
-      const msg = document.createElement("div");
-      msg.style.cssText = "font-size:13px;color:#475569;max-width:420px;";
-      msg.textContent = reasonText || "Un rendu a rencontre une erreur. Recharger la vue permet de reprendre immediatement.";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = "Recharger la page";
-      btn.style.cssText = "padding:10px 16px;border:none;border-radius:10px;background:#0f172a;color:#fff;font-weight:700;cursor:pointer;";
-      btn.onclick = () => window.location.reload();
-      box.appendChild(title);
-      box.appendChild(msg);
-      box.appendChild(btn);
-      document.body.appendChild(box);
-    }
-  }
-
-  window.addEventListener("error", (ev) => {
-    const detail = ev && ev.message ? String(ev.message) : "";
-    setTimeout(() => showRecoveryBanner(detail), 80);
-  });
-
-  window.addEventListener("unhandledrejection", (ev) => {
-    const reason = ev && ev.reason ? String(ev.reason.message || ev.reason) : "";
-    setTimeout(() => showRecoveryBanner(reason), 80);
-  });
-
-  function normKey(s) {
+  function normText(s) {
     return String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
-      .replace(/[^a-zàâäéèêëîïôöùûüç0-9 ]+/gi, " ")
+      .replace(/[^a-z0-9 ]+/g, " ")
       .replace(/\s+/g, " ")
       .trim();
   }
 
-  function restoreHiddenAncestors() {
-    if (!document.body) return;
-    const hidden = Array.from(document.querySelectorAll("[data-muziki-duplicate-hidden='1']"));
-    hidden.forEach((el) => {
-      el.style.removeProperty("display");
-      delete el.dataset.muzikiDuplicateHidden;
-    });
-  }
-
-  function getDirectMemberRow(btn) {
-    let cur = btn.parentElement;
-    for (let i = 0; i < 4 && cur; i++) {
-      const txt = cur.textContent || "";
-      const nbModifier = (txt.match(/\bModifier\b/g) || []).length;
-      if (nbModifier === 1 && cur.children.length <= 6) {
-        return cur;
-      }
-      if (nbModifier > 1) break;
-      cur = cur.parentElement;
+  function fullNameKey(nom, prenom) {
+    const a = normText(nom);
+    const b = normText(prenom);
+    if (a && b) {
+      return [a, b].sort().join("|");
     }
-    return null;
+    const parts = (a + " " + b).trim().split(" ").filter(Boolean).sort();
+    return parts.join("|");
   }
 
-  function deduplicateOnlyLeafRows() {
-    if (!document.body) return;
-    if (Date.now() - editJustClickedAt < 1500) return;
-    const seen = new Set();
+  function getSavedMembers() {
+    try {
+      const raw = localStorage.getItem(MEMBERS_STORE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveMembers(list) {
+    try {
+      localStorage.setItem(MEMBERS_STORE_KEY, JSON.stringify(list));
+    } catch (e) {}
+  }
+
+  function collectExistingFullNameKeys() {
+    const keys = new Set();
+    getSavedMembers().forEach((m) => {
+      if (!m || m.retire) return;
+      const k = fullNameKey(m.nom, m.prenom);
+      if (k) keys.add(k);
+    });
+
     const buttons = Array.from(document.querySelectorAll("button"));
     buttons.forEach((btn) => {
-      const txt = (btn.textContent || "").trim();
-      if (!/^Modifier$/i.test(txt)) return;
-      const row = getDirectMemberRow(btn);
-      if (!row) return;
-      const head = row.querySelector("h1, h2, h3, h4, strong, b, span, div");
-      const rawName = (head ? head.textContent : row.textContent || "")
-        .replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "")
-        .trim();
-      const key = normKey(rawName);
-      if (!key) return;
-      if (seen.has(key)) {
-        row.style.setProperty("display", "none", "important");
-        row.dataset.muzikiDuplicateHidden = "1";
-      } else {
-        seen.add(key);
+      if (!/^Modifier$/i.test((btn.textContent || "").trim())) return;
+      const card = findCardByButton(btn);
+      if (!card || card.style.display === "none") return;
+      const titleEl = card.querySelector("h1, h2, h3, h4, strong, b");
+      const raw = titleEl ? titleEl.textContent : ((card.textContent || "").split(/[\r\n]+/)[0] || "");
+      const cleaned = raw.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
+      const k = fullNameKey(cleaned, "");
+      if (k && k.indexOf("|") !== -1) {
+        keys.add(k);
       }
     });
+
+    return keys;
   }
 
+  function findCardByButton(btn) {
+    let cur = btn.parentElement;
+    let best = cur;
+    for (let i = 0; i < 6 && cur; i++) {
+      const txt = cur.textContent || "";
+      const c = (txt.match(/\bModifier\b/g) || []).length;
+      if (c === 1) best = cur;
+      else if (c > 1) break;
+      cur = cur.parentElement;
+    }
+    return best;
+  }
+
+  function showDupAlert(msg) {
+    if (!document.body) return;
+    const prev = document.getElementById("muziki-dup-toast");
+    if (prev) prev.remove();
+    const toast = document.createElement("div");
+    toast.id = "muziki-dup-toast";
+    toast.style.cssText = "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:92vw;padding:12px 16px;border-radius:12px;background:#fef2f2;border:1.5px solid #ef4444;color:#991b1b;font-size:13px;font-weight:700;box-shadow:0 10px 25px rgba(15,23,42,0.18);text-align:center;";
+    toast.textContent = msg;
+    document.body.appendChild(toast);
+    setTimeout(() => { if (toast.parentNode) toast.remove(); }, 3500);
+  }
+
+  function openSafeEditModal(memberInfo) {
+    if (!document.body || !memberInfo) return;
+    const prev = document.getElementById("muziki-clean-edit-modal");
+    if (prev) prev.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "muziki-clean-edit-modal";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:14px;font-family:system-ui,-apple-system,sans-serif;";
+
+    const box = document.createElement("div");
+    box.style.cssText = "width:100%;max-width:420px;background:#ffffff;color:#0f172a;border-radius:16px;padding:18px;box-shadow:0 20px 45px rgba(0,0,0,0.28);display:flex;flex-direction:column;gap:12px;";
+
+    const head = document.createElement("div");
+    head.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+    const hTitle = document.createElement("div");
+    hTitle.style.cssText = "font-size:16px;font-weight:800;";
+    hTitle.textContent = "Modifier le membre : " + (memberInfo.fullDisplay || memberInfo.nom || "");
+    const btnClose = document.createElement("button");
+    btnClose.type = "button";
+    btnClose.textContent = "Fermer";
+    btnClose.style.cssText = "border:none;background:#e2e8f0;color:#0f172a;border-radius:8px;padding:6px 10px;font-weight:700;font-size:12px;cursor:pointer;";
+    btnClose.onclick = () => overlay.remove();
+    head.appendChild(hTitle);
+    head.appendChild(btnClose);
+
+    const makeInp = (labelTxt, val) => {
+      const lbl = document.createElement("label");
+      lbl.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:#334155;";
+      lbl.textContent = labelTxt;
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.value = val || "";
+      inp.style.cssText = "padding:9px 11px;border-radius:10px;border:1px solid #cbd5e1;font-size:14px;font-weight:500;color:#0f172a;";
+      lbl.appendChild(inp);
+      return { lbl, inp };
+    };
+
+    const fNom = makeInp("Nom", memberInfo.nom);
+    const fPrenom = makeInp("Prenom", memberInfo.prenom);
+    const fTel = makeInp("Telephone", memberInfo.telephone);
+    const fCotis = makeInp("Cotisation mensuelle (EUR)", memberInfo.cotisation || "25");
+
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:4px;";
+
+    const btnCancel = document.createElement("button");
+    btnCancel.type = "button";
+    btnCancel.textContent = "Annuler";
+    btnCancel.style.cssText = "padding:9px 14px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;cursor:pointer;";
+    btnCancel.onclick = () => overlay.remove();
+
+    const btnSave = document.createElement("button");
+    btnSave.type = "button";
+    btnSave.textContent = "Enregistrer";
+    btnSave.style.cssText = "padding:9px 14px;border-radius:10px;border:none;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;";
+    btnSave.onclick = () => {
+      const nextNom = fNom.inp.value.trim();
+      const nextPrenom = fPrenom.inp.value.trim();
+      const nextFull = (nextPrenom + " " + nextNom).trim() || nextNom || nextPrenom;
+      if (!nextFull) return;
+
+      const list = getSavedMembers();
+      const oldKey = fullNameKey(memberInfo.nom, memberInfo.prenom);
+      const idx = list.findIndex((m) => fullNameKey(m.nom, m.prenom) === oldKey);
+      const updated = {
+        nom: nextNom || nextFull,
+        prenom: nextPrenom,
+        fullDisplay: nextFull,
+        telephone: fTel.inp.value.trim(),
+        cotisation: Number(fCotis.inp.value) > 0 ? Number(fCotis.inp.value) : 25,
+        retire: false
+      };
+      if (idx !== -1) list[idx] = updated;
+      else list.push(updated);
+      saveMembers(list);
+
+      if (memberInfo.card) {
+        const headEl = memberInfo.card.querySelector("h1, h2, h3, h4, strong, b");
+        if (headEl) headEl.textContent = nextFull;
+      }
+      overlay.remove();
+    };
+
+    actions.appendChild(btnCancel);
+    actions.appendChild(btnSave);
+
+    box.appendChild(head);
+    box.appendChild(fNom.lbl);
+    box.appendChild(fPrenom.lbl);
+    box.appendChild(fTel.lbl);
+    box.appendChild(fCotis.lbl);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+    document.body.appendChild(overlay);
+  }
+
+  // Bloquer l'ajout d'un membre si nom + prenom existe deja
   document.addEventListener("click", (ev) => {
     const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
     if (!btn) return;
-    const label = (btn.textContent || "").trim();
-    if (/^Modifier$/i.test(label)) {
-      editJustClickedAt = Date.now();
-      restoreHiddenAncestors();
-      const row = getDirectMemberRow(btn);
-      if (row) {
-        const head = row.querySelector("h1, h2, h3, h4, strong, b");
-        lastEditedName = (head ? head.textContent : row.textContent || "")
-          .replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "")
-          .trim();
+    const txt = (btn.textContent || "").trim().toLowerCase();
+
+    if (/ajouter.*membre|enregistrer.*membre|valider.*membre|ajouter/i.test(txt) && !/retirer|modifier|encaisser/i.test(txt)) {
+      const formScope = btn.closest("form, div, section") || document.body;
+      const inputs = Array.from(formScope.querySelectorAll("input[type='text'], input:not([type])"));
+      let nomVal = "";
+      let prenomVal = "";
+      inputs.forEach((inp) => {
+        const hint = ((inp.labels && inp.labels[0] && inp.labels[0].textContent) || inp.placeholder || inp.name || inp.id || "").toLowerCase();
+        if (hint.indexOf("prenom") !== -1) prenomVal = inp.value.trim();
+        else if (hint.indexOf("nom") !== -1 && hint.indexOf("prenom") === -1) nomVal = inp.value.trim();
+      });
+      if (!nomVal && !prenomVal && inputs.length >= 2) {
+        nomVal = (inputs[0].value || "").trim();
+        prenomVal = (inputs[1].value || "").trim();
       }
-      setTimeout(showRecoveryBanner, 120);
+      const candidateKey = fullNameKey(nomVal, prenomVal);
+      if (candidateKey && candidateKey.indexOf("|") !== -1) {
+        const existing = collectExistingFullNameKeys();
+        if (existing.has(candidateKey)) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          showDupAlert("Doublon refuse : un membre avec ce nom et prenom existe deja.");
+        }
+      }
     }
   }, true);
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", deduplicateOnlyLeafRows);
-  } else {
-    deduplicateOnlyLeafRows();
-  }
-  setInterval(deduplicateOnlyLeafRows, 600);
+  // Intercepter proprement le clic sur Modifier pour cibler le bon membre sans page blanche
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    if (btn.closest("#muziki-clean-edit-modal")) return;
+    const label = (btn.textContent || "").trim();
+    if (/^Modifier$/i.test(label)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const card = findCardByButton(btn);
+      const headEl = card ? card.querySelector("h1, h2, h3, h4, strong, b") : null;
+      const rawName = headEl ? (headEl.textContent || "") : ((card && card.textContent) || "");
+      const cleaned = rawName.replace(/Modifier|Contacter|Retirer\s*\(motif\)|Retirer|NON A JOUR|A JOUR/gi, "").trim();
+      const parts = cleaned.split(/\s+/).filter(Boolean);
+      const prenom = parts.length > 1 ? parts[0] : "";
+      const nom = parts.length > 1 ? parts.slice(1).join(" ") : cleaned;
+      activeEditTarget = {
+        card: card,
+        fullDisplay: cleaned,
+        nom: nom,
+        prenom: prenom,
+        telephone: "",
+        cotisation: 25
+      };
+      openSafeEditModal(activeEditTarget);
+    }
+  }, true);
 })();
-/* END_MUZIKI_SAFE_EDIT_NO_BLANK */
+/* END_MUZIKI_NOM_PRENOM_DUP_MODIFIER */
