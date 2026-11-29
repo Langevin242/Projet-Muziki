@@ -1,158 +1,150 @@
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME */
 (function () {
-  if (typeof window === "undefined" || window.__MUZIKI_MEMBERS_TIME_ACTIVE__) return;
-  window.__MUZIKI_MEMBERS_TIME_ACTIVE__ = true;
+  if (typeof window === "undefined" || window.__MUZIKI_MEMBERS_TIME_V4__) return;
+  window.__MUZIKI_MEMBERS_TIME_V4__ = true;
 
-  const TARGET_MEMBERS = ["Alfred Mbandza","Brice Mbandza","Brice Matingou","Arnaud Nzoungou","Dalin Basimba","Hilaire Mbemba","Jacque Mousikanda","Gheotry Malonga","Tchitche Ngoma","Kembela Bihemi","Rock Vounzi","Karl Koubemba"];
-  const MEMBER_OBJECTS = TARGET_MEMBERS.map((fullName, idx) => {
+  const MEMBERS = ["Alfred Mbandza","Brice Mbandza","Brice Matingou","Arnaud Nzoungou","Dalin Basimba","Hilaire Mbemba","Jacque Mousikanda","Gheotry Malonga","Tchitche Ngoma","Kembela Bihemi","Rock Vounzi","Karl Koubemba"];
+  const MEMBER_ITEMS = MEMBERS.map((fullName, idx) => {
     const parts = fullName.split(" ");
-    const prenom = parts[0] || fullName;
-    const nom = parts.slice(1).join(" ") || fullName;
-    return { id: String(idx + 1), _id: String(idx + 1), membre_id: String(idx + 1), prenom, nom, name: fullName, fullName };
+    return {
+      id: idx + 1,
+      _id: idx + 1,
+      membre_id: idx + 1,
+      prenom: parts[0] || fullName,
+      nom: parts.slice(1).join(" ") || fullName,
+      name: fullName,
+      fullName
+    };
   });
 
-  function formatPaymentDateTime(dateObj = new Date()) {
-    try {
-      const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-      const mois = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
-      const jNom = jours[dateObj.getDay()] || "";
-      const jourNum = String(dateObj.getDate()).padStart(2, "0");
-      const mNom = mois[dateObj.getMonth()] || "";
-      const annee = dateObj.getFullYear();
-      const hh = String(dateObj.getHours()).padStart(2, "0");
-      const mm = String(dateObj.getMinutes()).padStart(2, "0");
-      return `${jNom} ${jourNum} ${mNom} ${annee} a ${hh}h${mm}`;
-    } catch {
-      return new Date().toLocaleString("fr-FR");
-    }
+  function formatFrDateTime(d = new Date()) {
+    const jours = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+    const mois = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
+    const j = jours[d.getDay()] || "";
+    const num = String(d.getDate()).padStart(2, "0");
+    const m = mois[d.getMonth()] || "";
+    const y = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${j} ${num} ${m} ${y} a ${hh}h${mm}`;
   }
 
-  let lastPaymentStamp = formatPaymentDateTime();
-  let lastSelectedMember = TARGET_MEMBERS[0] || "Membre";
+  let lastStamp = formatFrDateTime();
+  let activeMember = MEMBERS[9] || MEMBERS[0];
+  let activeMemberId = "10";
 
-  function syncMembersStorage() {
-    try {
-      localStorage.setItem("muziki_membres", JSON.stringify(MEMBER_OBJECTS));
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k) continue;
-        if (/membre/i.test(k)) {
-          localStorage.setItem(k, JSON.stringify(MEMBER_OBJECTS));
-        }
-      }
-    } catch {}
+  function resolveId(nameOrVal) {
+    const s = String(nameOrVal || "").trim().toLowerCase();
+    if (/^\d+$/.test(s)) return s;
+    const idx = MEMBERS.findIndex((m) => m.toLowerCase() === s || s.includes(m.toLowerCase()) || m.toLowerCase().includes(s));
+    return idx >= 0 ? String(idx + 1) : (activeMemberId || "1");
   }
 
-  syncMembersStorage();
-
-  function resolveMemberIdFromLabel(label) {
-    const clean = String(label || "").trim().toLowerCase();
-    const idx = TARGET_MEMBERS.findIndex((m) => m.toLowerCase() === clean || clean.includes(m.toLowerCase()) || m.toLowerCase().includes(clean));
-    return idx >= 0 ? String(idx + 1) : "1";
+  function fixUrl(u) {
+    if (typeof u !== "string" || !u.includes("/api/payer/")) return u;
+    lastStamp = formatFrDateTime();
+    const idToUse = resolveId(activeMemberId || activeMember);
+    return u.replace(/\/api\/payer\/(undefined|null|[a-zA-Z0-9_%-]+)?(\?|$)/i, (match, cur, end) => {
+      const cleanId = (!cur || cur === "undefined" || cur === "null") ? idToUse : cur;
+      return `/api/payer/${encodeURIComponent(cleanId)}${end || ""}`;
+    });
   }
 
   const origFetch = window.fetch;
   if (typeof origFetch === "function") {
     window.fetch = async function (input, init) {
-      let url = typeof input === "string" ? input : (input && input.url ? input.url : "");
-      const method = (init && init.method ? init.method : "GET").toUpperCase();
-
-      if (url.includes("/api/payer/")) {
-        lastPaymentStamp = formatPaymentDateTime();
-        const fixedId = resolveMemberIdFromLabel(lastSelectedMember);
-        url = url.replace(/\/api\/payer\/(undefined|null|[a-zA-Z0-9_%-]+)?(\?|$)/i, (m, curId, tail) => {
-          const validId = curId && curId !== "undefined" && curId !== "null" ? curId : fixedId;
-          return `/api/payer/${validId}${tail || ""}`;
-        });
-        if (typeof input === "string") input = url;
-        else if (input && typeof input.url === "string") input = new Request(url, input);
+      if (typeof input === "string") {
+        input = fixUrl(input);
+      } else if (input && typeof input.url === "string") {
+        const nextUrl = fixUrl(input.url);
+        if (nextUrl !== input.url) input = new Request(nextUrl, input);
       }
-
-      const resp = await origFetch.call(this, input, init);
-      if (method === "GET" && url.includes("/api/") && (url.includes("membre") || url.includes("retard") || url.includes("dashboard") || url.includes("tresorerie"))) {
+      const res = await origFetch.call(this, input, init);
+      const reqUrl = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      const method = (init && init.method ? init.method : "GET").toUpperCase();
+      if (method === "GET" && reqUrl.includes("/api/") && (reqUrl.includes("membre") || reqUrl.includes("retard") || reqUrl.includes("dashboard") || reqUrl.includes("tresorerie"))) {
         try {
-          const clone = resp.clone();
-          const data = await clone.json();
-          if (Array.isArray(data)) {
-            return new Response(JSON.stringify(MEMBER_OBJECTS), { status: 200, headers: { "Content-Type": "application/json" } });
+          const json = await res.clone().json();
+          if (Array.isArray(json)) {
+            return new Response(JSON.stringify(MEMBER_ITEMS), { status: 200, headers: { "Content-Type": "application/json" } });
           }
-          if (data && typeof data === "object") {
-            if (Array.isArray(data.membres)) data.membres = MEMBER_OBJECTS;
-            if (Array.isArray(data.retards)) data.retards = MEMBER_OBJECTS;
-            return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+          if (json && typeof json === "object") {
+            if (Array.isArray(json.membres)) json.membres = MEMBER_ITEMS;
+            if (Array.isArray(json.retards)) json.retards = MEMBER_ITEMS;
+            return new Response(JSON.stringify(json), { status: 200, headers: { "Content-Type": "application/json" } });
           }
         } catch {}
       }
-      return resp;
+      return res;
     };
   }
 
-  function applyMemberListAndPaymentTime() {
+  const origXhrOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+    return origXhrOpen.call(this, method, fixUrl(url), ...rest);
+  };
+
+  function syncDom() {
     if (!document.body) return;
 
-    // Mettre a jour les listes <select> de membres si elles contiennent d'anciens noms
-    const selects = document.querySelectorAll("select");
-    for (let s = 0; s < selects.length; s++) {
-      const sel = selects[s];
-      const opts = Array.from(sel.options || []);
-      const hasJeanMukendi = opts.some((o) => /jean mukendi/i.test(o.text || ""));
-      if (hasJeanMukendi) {
-        const prevVal = sel.value;
+    document.querySelectorAll("select").forEach((sel) => {
+      const hasOld = Array.from(sel.options || []).some((o) => /jean mukendi/i.test(o.text || ""));
+      if (hasOld) {
         sel.innerHTML = "";
-        TARGET_MEMBERS.forEach((name, i) => {
-          const op = document.createElement("option");
-          op.value = String(i + 1);
-          op.textContent = name;
-          sel.appendChild(op);
+        MEMBERS.forEach((fullName, i) => {
+          const opt = document.createElement("option");
+          opt.value = String(i + 1);
+          opt.textContent = fullName;
+          sel.appendChild(opt);
         });
-        if (prevVal) sel.value = prevVal;
-        const curOpt = sel.options[sel.selectedIndex];
-        if (curOpt) lastSelectedMember = curOpt.textContent;
+        sel.value = activeMemberId || "1";
       }
-    }
-
-    // Remplacer les lignes de membres / notifications / encaissement
-    const nodes = document.querySelectorAll("div, p, span, strong, li, label");
-    for (let i = 0; i < nodes.length; i++) {
-      const el = nodes[i];
-      if (el.children.length === 0 && el.textContent) {
-        const txt = el.textContent.trim();
-        if (/^Jean Mukendi$/i.test(txt)) {
-          el.textContent = TARGET_MEMBERS[0];
-        } else if (txt.includes("Derniere notif membre") || txt.includes("est confirmee par la tresorerie Muziki")) {
-          const memberName = lastSelectedMember || "Membre";
-          let updated = txt.replace(/Bonjour\s+(undefined|Membre)/gi, "Bonjour " + memberName);
-          if (!updated.includes("Paye le ")) {
-            updated = updated.replace(/\.$/, "") + ` (Paye le ${lastPaymentStamp}).`;
-          }
-          if (el.textContent !== updated) el.textContent = updated;
+      if (sel.options && sel.selectedIndex >= 0) {
+        const txt = (sel.options[sel.selectedIndex].text || "").trim();
+        if (MEMBERS.includes(txt)) {
+          activeMember = txt;
+          activeMemberId = resolveId(txt);
         }
       }
-    }
+    });
 
-    // Ajouter l'indication du jour et de l'heure dans la zone d'encaissement si absente
-    const encHeading = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, p, strong")).find((n) =>
+    document.querySelectorAll("div, p, span, strong, li, label").forEach((el) => {
+      if (!el.textContent) return;
+      const txt = el.textContent.trim();
+      if (el.children.length === 0 && /^Jean Mukendi$/i.test(txt)) {
+        el.textContent = MEMBERS[0];
+      } else if (el.children.length === 0 && (txt.includes("Derniere notif membre") || txt.includes("est confirmee par la tresorerie Muziki"))) {
+        let next = txt.replace(/Bonjour\s+(undefined|Membre)/gi, "Bonjour " + activeMember);
+        if (!next.includes("Paye le ")) {
+          next = next.replace(/\.?$/, "") + ` (Paye le ${lastStamp}).`;
+        }
+        if (el.textContent !== next) el.textContent = next;
+      }
+    });
+
+    const heading = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, p, strong")).find((n) =>
       n.children.length <= 1 && /encaissement automatique/i.test((n.textContent || "").trim())
     );
-    if (encHeading && encHeading.parentElement) {
-      let badge = encHeading.parentElement.querySelector("[data-muziki-pay-time='1']");
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.setAttribute("data-muziki-pay-time", "1");
-        badge.style.cssText = "font-size:12px;color:#334155;margin:4px 0 8px;font-weight:600;";
-        encHeading.insertAdjacentElement("afterend", badge);
+    if (heading && heading.parentElement) {
+      let infoBadge = heading.parentElement.querySelector("[data-muziki-pay-dt='1']");
+      if (!infoBadge) {
+        infoBadge = document.createElement("div");
+        infoBadge.setAttribute("data-muziki-pay-dt", "1");
+        infoBadge.style.cssText = "font-size:12px;color:#334155;margin:4px 0 8px;font-weight:600;";
+        heading.insertAdjacentElement("afterend", infoBadge);
       }
-      const labelText = `Jour et heure du paiement : ${lastPaymentStamp}`;
-      if (badge.textContent !== labelText) badge.textContent = labelText;
+      const expected = `Jour et heure du paiement : ${lastStamp}`;
+      if (infoBadge.textContent !== expected) infoBadge.textContent = expected;
     }
   }
 
   document.addEventListener("change", (ev) => {
-    const el = ev.target;
-    if (el && el.tagName === "SELECT" && el.options && el.selectedIndex >= 0) {
-      const txt = (el.options[el.selectedIndex].textContent || "").trim();
-      if (TARGET_MEMBERS.some((m) => m.toLowerCase() === txt.toLowerCase())) {
-        lastSelectedMember = txt;
+    const sel = ev.target;
+    if (sel && sel.tagName === "SELECT" && sel.options && sel.selectedIndex >= 0) {
+      const txt = (sel.options[sel.selectedIndex].text || "").trim();
+      if (MEMBERS.includes(txt)) {
+        activeMember = txt;
+        activeMemberId = resolveId(txt);
       }
     }
   }, true);
@@ -162,22 +154,23 @@
     if (!btn) return;
     const label = (btn.textContent || "").trim().toLowerCase();
     if (label.includes("encaisser") || label.includes("declencher") || label.includes("déclencher")) {
-      lastPaymentStamp = formatPaymentDateTime();
+      lastStamp = formatFrDateTime();
       const row = btn.closest("div, li, tr, section");
       if (row) {
         const sel = row.querySelector("select");
         if (sel && sel.options && sel.selectedIndex >= 0) {
-          lastSelectedMember = (sel.options[sel.selectedIndex].textContent || "").trim();
+          const txt = (sel.options[sel.selectedIndex].text || "").trim();
+          if (txt) { activeMember = txt; activeMemberId = resolveId(txt); }
         } else {
-          const firstLine = (row.textContent || "").replace(/Contacter|Encaisser/gi, "").split("\n")[0].trim();
-          if (firstLine && firstLine.length < 60) lastSelectedMember = firstLine;
+          const matched = MEMBERS.find((m) => (row.textContent || "").includes(m));
+          if (matched) { activeMember = matched; activeMemberId = resolveId(matched); }
         }
       }
-      setTimeout(applyMemberListAndPaymentTime, 100);
+      setTimeout(syncDom, 100);
     }
   }, true);
 
-  setInterval(applyMemberListAndPaymentTime, 700);
+  setInterval(syncDom, 700);
 })();
 /* END_MUZIKI_MEMBERS_AND_PAYMENT_TIME */
 /* MUZIKI_ZERO_STATE */
