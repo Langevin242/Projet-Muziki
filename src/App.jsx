@@ -5792,3 +5792,48 @@ export default function App() {
   setInterval(syncBottomLeftButton, 800);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
+
+
+/* MUZIKI_HIDE_TOP_RIGHT_BRAND */
+(function () {
+  if (typeof window === "undefined") return;
+
+  function hideTopRightMuziki() {
+    if (!document.body) return;
+    const nodes = Array.from(document.querySelectorAll("div, span, a, button, header, nav"));
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i];
+      if (!el || !el.closest) continue;
+      if (el.id === "muziki-footer-btn" || el.closest("#muziki-footer-btn") || el.closest("#muziki-dev-modal")) continue;
+
+      const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!rect || rect.top > 180 || rect.height === 0 || rect.width === 0) continue;
+
+      const txt = (el.textContent || "").trim();
+      const parentTxt = (el.parentElement && (el.parentElement.textContent || "").trim()) || "";
+
+      if (txt === "Muziki" && rect.left > window.innerWidth * 0.45 && rect.width < 220) {
+        if (el.parentElement && el.parentElement.children.length <= 4 && el.parentElement.getBoundingClientRect().left > window.innerWidth * 0.45) {
+          el.parentElement.style.setProperty("display", "none", "important");
+        } else {
+          el.style.setProperty("display", "none", "important");
+        }
+      } else if (!txt && rect.left > window.innerWidth * 0.45 && rect.width <= 80 && rect.height <= 80) {
+        const hasSvgOrImg = el.querySelector && el.querySelector("svg, img, canvas");
+        if (hasSvgOrImg || ["svg", "img", "canvas"].includes(el.tagName.toLowerCase())) {
+          if (parentTxt.includes("Muziki") || parentTxt.includes("ESSAI")) {
+            el.style.setProperty("display", "none", "important");
+          }
+        }
+      }
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", hideTopRightMuziki);
+  } else {
+    hideTopRightMuziki();
+  }
+  setInterval(hideTopRightMuziki, 600);
+})();
+/* END_MUZIKI_HIDE_TOP_RIGHT_BRAND */
