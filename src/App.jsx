@@ -1,3 +1,71 @@
+/* MUZIKI_ZERO_STATE */
+(function () {
+  if (typeof window === "undefined" || window.__MUZIKI_ZERO_ACTIVE__) return;
+  window.__MUZIKI_ZERO_ACTIVE__ = true;
+
+  const isBlankMode = () => localStorage.getItem("muziki_blank_mode") === "1";
+
+  window.resetMuzikiToZero = function () {
+    try {
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k !== "muziki_blank_mode") keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+      localStorage.setItem("muziki_blank_mode", "1");
+      window.location.reload();
+    } catch {}
+  };
+
+  const origFetch = window.fetch;
+  if (typeof origFetch === "function") {
+    window.fetch = async function (input, init) {
+      const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (isBlankMode() && url.includes("projet-muziki.onrender.com/api/") && (!init || !init.method || init.method.toUpperCase() === "GET")) {
+        if (url.includes("/membres")) {
+          return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+        if (url.includes("/stats") || url.includes("/tresorerie") || url.includes("/dashboard") || url.includes("/etat")) {
+          return new Response(JSON.stringify({
+            solde: 0,
+            reste_net: 0,
+            prets: 0,
+            depenses: 0,
+            membres: [],
+            transactions: [],
+            retards: []
+          }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }
+      }
+      return origFetch.call(this, input, init);
+    };
+  }
+
+  function injectResetButton() {
+    if (!document.body || document.getElementById("muziki-zero-btn")) return;
+    const bar = Array.from(document.querySelectorAll("button")).find((b) =>
+      /parametres installation|paramètres installation/i.test((b.textContent || "").trim())
+    );
+    if (!bar || !bar.parentElement) return;
+
+    const btn = document.createElement("button");
+    btn.id = "muziki-zero-btn";
+    btn.type = "button";
+    btn.textContent = isBlankMode() ? "Mode vierge (0) actif" : "Remettre à 0";
+    btn.style.cssText = "padding:6px 12px;border-radius:999px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;margin-left:6px;";
+    btn.addEventListener("click", () => {
+      if (confirm("Supprimer toutes les sommes et donnees de demonstration pour repartir a 0 ?")) {
+        window.resetMuzikiToZero();
+      }
+    });
+    bar.parentElement.appendChild(btn);
+  }
+
+  setInterval(injectResetButton, 700);
+})();
+/* END_MUZIKI_ZERO_STATE */
+
 /* MUZIKI_API_SAFEGUARD */
 (function () {
   if (typeof window === "undefined" || window.__MUZIKI_SAFEGUARD_ACTIVE__) return;
