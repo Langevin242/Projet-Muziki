@@ -330,53 +330,102 @@ function masquerDeviseRole() {
 export default function App() {
   /* MUZIKI_PAYS_MENU_COLOR */
   useEffect(() => {
-    const applyCountryColors = () => {
+    const getPaysColors = (paysRaw) => {
+      const p = String(paysRaw || "France").trim().toLowerCase();
+      if (p.includes("congo") && !p.includes("rd") && !p.includes("democratique")) {
+        return { bg: "linear-gradient(135deg, #16a34a 0% 38%, #facc15 38% 62%, #dc2626 62% 100%)", fg: "#ffffff" };
+      }
+      if (p.includes("rdc") || p.includes("rd congo") || p.includes("democratique")) {
+        return { bg: "linear-gradient(135deg, #0284c7 0% 55%, #facc15 55% 78%, #dc2626 78% 100%)", fg: "#ffffff" };
+      }
+      if (p.includes("belgique") || p.includes("belgium")) {
+        return { bg: "linear-gradient(90deg, #0f172a 0% 33.3%, #facc15 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#ffffff" };
+      }
+      if (p.includes("suisse") || p.includes("switzerland")) {
+        return { bg: "#dc2626", fg: "#ffffff" };
+      }
+      if (p.includes("canada")) {
+        return { bg: "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)", fg: "#0f172a" };
+      }
+      return { bg: "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#0f172a" };
+    };
+
+    const syncUI = () => {
       try {
         const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
-        const p = String(cfg?.pays || window.MUZIKI_PAYS_ACTIF || "France").trim().toLowerCase();
-        let bg = "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)";
-        let fg = "#0f172a";
-        if (p.includes("congo") && !p.includes("rd") && !p.includes("democratique")) {
-          bg = "linear-gradient(135deg, #16a34a 0% 38%, #facc15 38% 62%, #dc2626 62% 100%)";
-          fg = "#ffffff";
-        } else if (p.includes("rdc") || p.includes("rd congo") || p.includes("democratique")) {
-          bg = "linear-gradient(135deg, #0284c7 0% 55%, #facc15 55% 78%, #dc2626 78% 100%)";
-          fg = "#ffffff";
-        } else if (p.includes("belgique") || p.includes("belgium")) {
-          bg = "linear-gradient(90deg, #0f172a 0% 33.3%, #facc15 33.3% 66.6%, #dc2626 66.6% 100%)";
-          fg = "#ffffff";
-        } else if (p.includes("suisse") || p.includes("switzerland")) {
-          bg = "#dc2626";
-          fg = "#ffffff";
-        } else if (p.includes("canada")) {
-          bg = "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)";
-          fg = "#0f172a";
+        const { bg, fg } = getPaysColors(cfg?.pays || window.MUZIKI_PAYS_ACTIF || "France");
+
+        // 1. Colorer les 3 boutons de role (President, Tresorier / Tresorerie, Secretaire)
+        const roleBtns = Array.from(document.querySelectorAll("button, a, [role=button]")).filter((el) => {
+          const t = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          return t === "president" || t === "président" || t === "tresorier" || t === "trésorier" || t === "tresorerie" || t === "trésorerie" || t === "secretaire" || t === "secrétaire";
+        });
+
+        let activeRole = window.__MUZIKI_ACTIVE_ROLE__ || "";
+        roleBtns.forEach((btn) => {
+          btn.style.setProperty("background", bg, "important");
+          btn.style.setProperty("color", fg, "important");
+          btn.style.setProperty("font-weight", "800", "important");
+          btn.style.setProperty("border-color", "rgba(15, 23, 42, 0.25)", "important");
+          if (!btn.dataset.muzikiRoleBound) {
+            btn.dataset.muzikiRoleBound = "1";
+            btn.addEventListener("click", () => {
+              const txt = (btn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+              if (txt.startsWith("presid") || txt.startsWith("présid")) activeRole = "president";
+              else if (txt.startsWith("tresor") || txt.startsWith("trésor")) activeRole = "tresorerie";
+              else if (txt.startsWith("secret") || txt.startsWith("secrét")) activeRole = "secretaire";
+              window.__MUZIKI_ACTIVE_ROLE__ = activeRole;
+              syncUI();
+            });
+          }
+        });
+
+        const accueilBtn = Array.from(document.querySelectorAll("button, a")).find((el) => /^(accueil|<- arriere|<- arrière)$/i.test((el.textContent || "").trim()));
+        if (accueilBtn && !accueilBtn.dataset.muzikiHomeBound) {
+          accueilBtn.dataset.muzikiHomeBound = "1";
+          accueilBtn.addEventListener("click", () => {
+            window.__MUZIKI_ACTIVE_ROLE__ = "";
+            syncUI();
+          });
         }
-        document.querySelectorAll("button, a, [role=button]").forEach((el) => {
-          const txt = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
-          if (txt === "president" || txt === "président" || txt === "tresorier" || txt === "trésorier" || txt === "tresorerie" || txt === "trésorerie" || txt === "secretaire" || txt === "secrétaire") {
-            el.style.background = bg;
-            el.style.color = fg;
-            el.style.fontWeight = "800";
+
+        // 2. N'afficher TRESORIE PREDICTIVE que dans President ou Tresorerie/Tresorier (jamais sur l'accueil ni Secretaire)
+        const allowPredictive = activeRole === "president" || activeRole === "tresorerie";
+        const allBlocks = Array.from(document.querySelectorAll("div, section, article"));
+        for (let i = allBlocks.length - 1; i >= 0; i--) {
+          const blk = allBlocks[i];
+          const rawText = blk.textContent || "";
+          if (rawText.includes("TRESORIE PREDICTIVE") && rawText.length < 700) {
+            blk.style.setProperty("display", allowPredictive ? "" : "none", "important");
+            break;
+          }
+        }
+
+        // 3. Masquer le bouton flottant Support (langevincom@gmail.com) en bas d'ecran
+        document.querySelectorAll("a, button, div").forEach((el) => {
+          const t = (el.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+          if (t === "support (langevincom@gmail.com)" && el.children.length === 0) {
+            el.style.setProperty("display", "none", "important");
           }
         });
       } catch {}
     };
-    applyCountryColors();
-    const obs = new MutationObserver(applyCountryColors);
+
+    syncUI();
+    const obs = new MutationObserver(syncUI);
     obs.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("storage", applyCountryColors);
-    window.addEventListener("muziki:pays-change", applyCountryColors);
-    const id = setInterval(applyCountryColors, 800);
+    window.addEventListener("storage", syncUI);
+    window.addEventListener("muziki:pays-change", syncUI);
+    const timer = setInterval(syncUI, 500);
     return () => {
       obs.disconnect();
-      clearInterval(id);
-      window.removeEventListener("storage", applyCountryColors);
-      window.removeEventListener("muziki:pays-change", applyCountryColors);
+      clearInterval(timer);
+      window.removeEventListener("storage", syncUI);
+      window.removeEventListener("muziki:pays-change", syncUI);
     };
   }, []);
 
-  const [membreSelectionne, setMembreSelectionne] = useState(null);
+const [membreSelectionne, setMembreSelectionne] = useState(null);
 
 
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
