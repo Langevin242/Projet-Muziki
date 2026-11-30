@@ -7536,3 +7536,227 @@ export default function App() {
 })();
 /* MUZIKI_SOLDE_TABS_FIX_END */
 
+/* MUZIKI_NEXT_MEETING_START */
+(function initMuzikiNextMeetingCreator() {
+  if (typeof window === "undefined") return;
+
+  const STORAGE_KEY = "muziki_prochaine_reunion";
+  const PANEL_ID = "muziki-next-meeting-panel";
+  const SUMMARY_ID = "muziki-next-meeting-summary";
+
+  const loadMeeting = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      date: "",
+      heure: "",
+      lieuType: "chez_membre",
+      membreNom: "",
+      adresseMembre: "",
+      lieuAutre: ""
+    };
+  };
+
+  const saveMeeting = (data) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  };
+
+  const esc = (val) => String(val || "").replace(/'/g, "&#39;");
+
+  const formatMeetingSummary = (data) => {
+    if (!data || (!data.date && !data.adresseMembre && !data.lieuAutre && !data.membreNom)) {
+      return "";
+    }
+    const datePart = data.date
+      ? "Date : " + data.date + (data.heure ? " \u00e0 " + data.heure : "")
+      : "";
+
+    let lieuPart = "";
+    if (data.lieuType === "chez_membre") {
+      const qui = data.membreNom ? " chez " + data.membreNom : " chez un membre";
+      const adr = data.adresseMembre ? " \u2014 Adresse : " + data.adresseMembre : "";
+      lieuPart = "Lieu : R\u00e9union" + qui + adr;
+    } else {
+      lieuPart = "Lieu : " + (data.lieuAutre || "\u00c0 d\u00e9finir");
+    }
+
+    return [datePart, lieuPart].filter(Boolean).join(" | ");
+  };
+
+  const renderSummaryBanner = () => {
+    const data = loadMeeting();
+    const summaryText = formatMeetingSummary(data);
+    let banner = document.getElementById(SUMMARY_ID);
+
+    if (!summaryText) {
+      if (banner) banner.remove();
+      return;
+    }
+
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = SUMMARY_ID;
+      banner.style.cssText = [
+        "margin:10px auto",
+        "width:calc(100% - 24px)",
+        "max-width:960px",
+        "padding:10px 14px",
+        "border-radius:10px",
+        "background:#ecfeff",
+        "border:1px solid #0891b2",
+        "color:#0f172a",
+        "font-size:13px",
+        "font-weight:600",
+        "box-sizing:border-box"
+      ].join(";");
+    }
+
+    banner.textContent = "Prochaine r\u00e9union : " + summaryText;
+
+    const root = document.getElementById("root") || document.body;
+    if (banner.parentElement !== root) {
+      root.insertBefore(banner, root.firstChild);
+    }
+  };
+
+  const openOrToggleMeetingPanel = () => {
+    let panel = document.getElementById(PANEL_ID);
+    if (panel) {
+      panel.remove();
+      return;
+    }
+
+    const current = loadMeeting();
+    panel = document.createElement("div");
+    panel.id = PANEL_ID;
+    panel.style.cssText = [
+      "position:fixed",
+      "top:64px",
+      "right:16px",
+      "z-index:9999",
+      "width:min(420px, calc(100vw - 32px))",
+      "background:#ffffff",
+      "border:1px solid #cbd5e1",
+      "border-radius:12px",
+      "padding:16px",
+      "box-shadow:0 12px 30px rgba(15,23,42,0.18)",
+      "color:#0f172a",
+      "font-size:13px",
+      "box-sizing:border-box"
+    ].join(";");
+
+    panel.innerHTML =
+      "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
+        "<strong style='font-size:14px;'>Lieu et date de la prochaine r\u00e9union</strong>" +
+        "<button type='button' id='muziki-close-meeting' style='border:none;background:transparent;font-size:16px;cursor:pointer;'>&times;</button>" +
+      "</div>" +
+      "<label style='display:block;margin-bottom:8px;font-weight:600;'>Date de la r\u00e9union" +
+        "<input type='date' id='muziki-meeting-date' value='" + esc(current.date) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+      "</label>" +
+      "<label style='display:block;margin-bottom:8px;font-weight:600;'>Heure (optionnel)" +
+        "<input type='time' id='muziki-meeting-time' value='" + esc(current.heure) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+      "</label>" +
+      "<label style='display:block;margin-bottom:8px;font-weight:600;'>Type de lieu" +
+        "<select id='muziki-meeting-lieu-type' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;'>" +
+          "<option value='chez_membre' " + (current.lieuType === "chez_membre" ? "selected" : "") + ">Chez un membre</option>" +
+          "<option value='autre' " + (current.lieuType === "autre" ? "selected" : "") + ">Autre lieu / Salle / En ligne</option>" +
+        "</select>" +
+      "</label>" +
+      "<div id='muziki-membre-fields' style='display:" + (current.lieuType === "chez_membre" ? "block" : "none") + ";background:#f8fafc;padding:10px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:10px;'>" +
+        "<label style='display:block;margin-bottom:8px;font-weight:600;'>Nom du membre h\u00f4te" +
+          "<input type='text' id='muziki-meeting-membre' value='" + esc(current.membreNom) + "' placeholder='Ex. : Kembela Bihemi' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+        "<label style='display:block;font-weight:600;'>Adresse compl\u00e8te chez le membre" +
+          "<input type='text' id='muziki-meeting-adresse' value='" + esc(current.adresseMembre) + "' placeholder='N\u00b0, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<div id='muziki-autre-fields' style='display:" + (current.lieuType !== "chez_membre" ? "block" : "none") + ";margin-bottom:10px;'>" +
+        "<label style='display:block;font-weight:600;'>Lieu de la r\u00e9union" +
+          "<input type='text' id='muziki-meeting-autre' value='" + esc(current.lieuAutre) + "' placeholder='Ex. : Salle municipale ou visio' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
+        "<button type='button' id='muziki-save-meeting' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
+      "</div>";
+
+    document.body.appendChild(panel);
+
+    const selectLieu = panel.querySelector("#muziki-meeting-lieu-type");
+    const membreBox = panel.querySelector("#muziki-membre-fields");
+    const autreBox = panel.querySelector("#muziki-autre-fields");
+
+    selectLieu.addEventListener("change", () => {
+      const isMembre = selectLieu.value === "chez_membre";
+      membreBox.style.display = isMembre ? "block" : "none";
+      autreBox.style.display = isMembre ? "none" : "block";
+    });
+
+    panel.querySelector("#muziki-close-meeting").addEventListener("click", () => panel.remove());
+
+    panel.querySelector("#muziki-save-meeting").addEventListener("click", () => {
+      const nextData = {
+        date: panel.querySelector("#muziki-meeting-date").value,
+        heure: panel.querySelector("#muziki-meeting-time").value,
+        lieuType: selectLieu.value,
+        membreNom: panel.querySelector("#muziki-meeting-membre").value.trim(),
+        adresseMembre: panel.querySelector("#muziki-meeting-adresse").value.trim(),
+        lieuAutre: panel.querySelector("#muziki-meeting-autre").value.trim()
+      };
+      saveMeeting(nextData);
+      renderSummaryBanner();
+      panel.remove();
+    });
+  };
+
+  const attachToCreateMenu = () => {
+    renderSummaryBanner();
+
+    const selects = Array.from(document.querySelectorAll("select")).filter(
+      (s) => !s.closest("#" + PANEL_ID)
+    );
+
+    selects.forEach((sel) => {
+      const optionsText = Array.from(sel.options).map((o) => (o.textContent || "").toLowerCase());
+      const looksLikeCreateMenu =
+        optionsText.some((t) => t.includes("cr\u00e9er") || t.includes("creer") || t.includes("nouveau") || t.includes("ajouter")) ||
+        (sel.getAttribute("aria-label") || "").toLowerCase().includes("cr\u00e9er") ||
+        (sel.getAttribute("aria-label") || "").toLowerCase().includes("creer");
+
+      if (!looksLikeCreateMenu) return;
+
+      const existingOpt = Array.from(sel.options).find((o) => o.value === "prochaine_reunion");
+      if (!existingOpt) {
+        const opt = document.createElement("option");
+        opt.value = "prochaine_reunion";
+        opt.textContent = "Lieu et date de la prochaine r\u00e9union";
+        sel.appendChild(opt);
+      }
+
+      if (!sel.dataset.muzikiMeetingBound) {
+        sel.dataset.muzikiMeetingBound = "1";
+        sel.addEventListener("change", () => {
+          if (sel.value === "prochaine_reunion") {
+            openOrToggleMeetingPanel();
+            sel.selectedIndex = 0;
+          }
+        });
+      }
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", attachToCreateMenu);
+  } else {
+    attachToCreateMenu();
+  }
+
+  const obs = new MutationObserver(() => attachToCreateMenu());
+  obs.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(attachToCreateMenu, 300);
+})();
+/* MUZIKI_NEXT_MEETING_END */
+
