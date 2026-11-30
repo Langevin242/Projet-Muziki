@@ -951,8 +951,8 @@ export default function App() {
     setMembres((prev) =>
       prev.filter(
         (m) =>
-          String(membreSelectionne?.id) !== String(actionMotif.id) &&
-          (membreSelectionne?.nom || '').trim().toLowerCase() !== (actionMotif.nom || '').trim().toLowerCase()
+          String(m?.id) !== String(actionMotif.id) &&
+          (m?.nom || '').trim().toLowerCase() !== (actionMotif.nom || '').trim().toLowerCase()
       )
     );
 
@@ -3327,9 +3327,18 @@ export default function App() {
                   />
 
                   {membres
-                    .filter((m) => (m.nom || '').toLowerCase().includes(recherche.toLowerCase()))
+                    .filter((m) => {
+                      const estRetire = (membresRetires || []).some(
+                        (r) =>
+                          (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
+                          ((r?.nom || '').trim().toLowerCase() !== '' &&
+                            (r?.nom || '').trim().toLowerCase() === (m?.nom || '').trim().toLowerCase())
+                      );
+                      if (estRetire) return false;
+                      return (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
+                    })
                     .map((m, idx) => {
-                      const detteM = getTotalPretsDuMembre(membreSelectionne?.nom);
+                      const detteM = getTotalPretsDuMembre(m?.nom);
                       return (
                         <div
                           key={m?.id ?? idx}
@@ -3342,18 +3351,18 @@ export default function App() {
                               <p
                                 style={{
                                   fontSize: '12px',
-                                  color: membreSelectionne?.statut === 'paye' ? '#059669' : '#ea580c',
+                                  color: m?.statut === 'paye' ? '#059669' : '#ea580c',
                                   fontWeight: '600',
                                   margin: '2px 0 0 0',
                                 }}
                               >
-                                {membreSelectionne?.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}
+                                {m?.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}
                                 {detteM > 0 ? ` • Dette : ${detteM.toLocaleString()} ${deviseDefaut}` : ''}
                               </p>
-                              {(membreSelectionne?.telephone || membreSelectionne?.email) && (
+                              {(m?.telephone || m?.email) && (
                                 <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0 0' }}>
-                                  {membreSelectionne?.telephone || ''} {membreSelectionne?.telephone && membreSelectionne?.email ? '• ' : ''}
-                                  {membreSelectionne?.email || ''}
+                                  {m?.telephone || ''} {m?.telephone && m?.email ? '• ' : ''}
+                                  {m?.email || ''}
                                 </p>
                               )}
                             </div>
