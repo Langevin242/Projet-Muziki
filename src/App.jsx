@@ -1272,21 +1272,23 @@ export default function App() {
     (acc, m, idx) => acc + getTotalCotiseMembre(m, idx),
     0
   );
-  const soldeCompte = dashboard ? Number(dashboard.tresorerie) : 0;
+  const soldeCompte = dashboard ? (Number(dashboard.tresorerie ?? dashboard.solde) || 0) : 0;
   const resteNetEstime = Math.max(0, soldeCompte - totalPretsEnCours);
   const tauxRecouvrementPct =
     membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
 
   const fluxMensuelAttendu = membres.length * COTISATION_MENSUELLE;
   const projection30j = Math.round(
-    soldeCompte + fluxMensuelAttendu * (tauxRecouvrementPct / 100) - totalPretsEnCours * 0.25
-  );
+    (Number(soldeCompte) || 0) +
+      (Number(fluxMensuelAttendu) || 0) * ((Number(tauxRecouvrementPct) || 0) / 100) -
+      (Number(totalPretsEnCours) || 0) * 0.25
+  ) || 0;
   const projectionSimulee30j = Math.round(
-    soldeCompte +
-      fluxMensuelAttendu * (simRecouvrementPct / 100) +
-      Number(simAjustementCaisse || 0) -
-      totalPretsEnCours * 0.25
-  );
+    (Number(soldeCompte) || 0) +
+      (Number(fluxMensuelAttendu) || 0) * ((Number(simRecouvrementPct) || 0) / 100) +
+      (Number(simAjustementCaisse) || 0) -
+      (Number(totalPretsEnCours) || 0) * 0.25
+  ) || 0;
   const scoreSanteFinanciere = Math.min(
     100,
     Math.max(15, Math.round(tauxRecouvrementPct * 0.75 + (soldeCompte >= totalPretsEnCours ? 25 : 5)))
