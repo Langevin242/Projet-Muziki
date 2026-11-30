@@ -631,14 +631,14 @@ export default function App() {
     const appliquerFiltreEtOverrides = (listeBrute) =>
       (listeBrute || [])
         .filter((m) => {
-          const statut = (membreSelectionne?.statut || '').trim().toLowerCase();
+          const statut = (m?.statut || '').trim().toLowerCase();
           if (STATUTS_RETIRES.includes(statut)) return false;
-          if (idsRetires.has(String(membreSelectionne?.id))) return false;
-          if (nomsRetires.has((membreSelectionne?.nom || '').trim().toLowerCase())) return false;
+          if (idsRetires.has(String(m?.id))) return false;
+          if (nomsRetires.has((m?.nom || '').trim().toLowerCase())) return false;
           return true;
         })
         .map((m) => {
-          const ov = overridesActuels[String(membreSelectionne?.id)];
+          const ov = overridesActuels[String(m?.id)];
           return ov ? { ...m, ...ov } : m;
         });
 
@@ -666,20 +666,30 @@ export default function App() {
                         distantsFiltres.map((m, idx) => String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase())
       );
       const locauxAajouter = locauxFiltres.filter((m) => {
-                        const cle = String(membreSelectionne?.id || '').trim() + '::' + String(membreSelectionne?.nom || '').trim().toLowerCase();
+        const cle = String(m?.id || '').trim() + '::' + String(m?.nom || '').trim().toLowerCase();
         const nomDejaPresent = distantsFiltres.some(
-          (d) => (d.nom || '').trim().toLowerCase() === (membreSelectionne?.nom || '').trim().toLowerCase()
+          (d) => (d.nom || '').trim().toLowerCase() === (m?.nom || '').trim().toLowerCase()
         );
         return !clesExistantes.has(cle) && !nomDejaPresent;
       });
       const membresActifs = [...distantsFiltres, ...locauxAajouter];
 
-      setMembres(membresActifs);
-      setDashboard(rDash.data || null);
-      setDocs(rDocs.data || []);
-      setDepenses(rDep.data || []);
-      setPrets(rPrets.data || []);
-      setAbsences(rAbs.data || []);
+      const estInstallConfiguree = Boolean(localStorage.getItem('muziki_install_validee'));
+      if (!estInstallConfiguree && locauxActuels.length === 0) {
+        setMembres([]);
+        setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });
+        setDocs([]);
+        setDepenses([]);
+        setPrets([]);
+        setAbsences([]);
+      } else {
+        setMembres(membresActifs);
+        setDashboard(rDash.data || null);
+        setDocs(rDocs.data || []);
+        setDepenses(rDep.data || []);
+        setPrets(rPrets.data || []);
+        setAbsences(rAbs.data || []);
+      }
 
       setMoisParMembre((prev) => {
         const next = { ...prev };
