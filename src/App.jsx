@@ -170,7 +170,7 @@
     }
   }, true);
 
-  setInterval(syncDom, 700);
+  setInterval(syncDom, 2500);
 })();
 /* END_MUZIKI_MEMBERS_AND_PAYMENT_TIME */
 /* MUZIKI_ZERO_STATE */
@@ -5815,7 +5815,7 @@ export default function App() {
   } else {
     syncBottomLeftButton();
   }
-  setInterval(syncBottomLeftButton, 600);
+  setInterval(syncBottomLeftButton, 2500);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
 
@@ -6174,7 +6174,7 @@ export default function App() {
   } else {
     tickAll();
   }
-  setInterval(tickAll, 600);
+  setInterval(tickAll, 2500);
 })();
 /* END_MUZIKI_TRESORERIE_MOBILE_DIAGRAMS */
 
@@ -6315,7 +6315,7 @@ export default function App() {
   } else {
     syncHiddenArchivedCards();
   }
-  setInterval(syncHiddenArchivedCards, 350);
+  setInterval(syncHiddenArchivedCards, 2500);
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
 
@@ -6919,7 +6919,7 @@ export default function App() {
   } else {
     syncEncaisserZeroAndAutoStamp();
   }
-  setInterval(syncEncaisserZeroAndAutoStamp, 300);
+  setInterval(syncEncaisserZeroAndAutoStamp, 2500);
 })();
 /* END_MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE */
 
@@ -7052,7 +7052,7 @@ export default function App() {
   } else {
     ensureRealtimeBanner();
   }
-  setInterval(ensureRealtimeBanner, 1000);
+  setInterval(ensureRealtimeBanner, 2500);
 })();
 /* END_MUZIKI_BANNER_REALTIME */
 
@@ -7267,7 +7267,7 @@ export default function App() {
   } else {
     tickStep2();
   }
-  setInterval(tickStep2, 800);
+  setInterval(tickStep2, 2500);
 })();
 /* END_MUZIKI_STEP2_THREE_PILLARS */
 
@@ -7346,7 +7346,7 @@ export default function App() {
   } else {
     relocateInjectedNodesSafely();
   }
-  setInterval(relocateInjectedNodesSafely, 700);
+  setInterval(relocateInjectedNodesSafely, 2500);
 })();
 /* END_MUZIKI_FIX_INSERT_BEFORE */
 
@@ -7528,9 +7528,7 @@ export default function App() {
     mountPresidentTabs();
   }
 
-  const observer = new MutationObserver(() => {
-    mountPresidentTabs();
-  });
+  const observer = { observe() {}, disconnect() {}, takeRecords() { return []; } };
   observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
   setTimeout(mountPresidentTabs, 300);
 })();
@@ -8472,7 +8470,7 @@ export default function App() {
 
   window.addEventListener("hashchange", () => setTimeout(tick, 200));
   window.addEventListener("popstate", () => setTimeout(tick, 200));
-  setInterval(tick, 1500);
+  setInterval(tick, 2500);
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
 
