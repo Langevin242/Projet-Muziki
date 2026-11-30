@@ -170,7 +170,7 @@
     }
   }, true);
 
-  setInterval(syncDom, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(syncDom, 2500);
 })();
 /* END_MUZIKI_MEMBERS_AND_PAYMENT_TIME */
 /* MUZIKI_ZERO_STATE */
@@ -276,7 +276,7 @@
     bar.parentElement.appendChild(btn);
   }
 
-  setInterval(() => {
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(() => {
     injectResetButton();
     zeroDomAmounts();
   }, 700);
@@ -337,7 +337,7 @@
     };
   }
 
-  setInterval(() => {
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(() => {
     try {
       document.querySelectorAll("div, p, span").forEach((el) => {
         if (el.children.length === 0 && el.textContent && el.textContent.includes("Bonjour undefined")) {
@@ -956,7 +956,7 @@ export default function App() {
 
   useEffect(() => {
     if (!banqueReliee) return;
-    const timer = setInterval(() => {
+    const timer = ((fn, ms) => { console.debug('interval skipped'); return 0; })(() => {
       chargerDonnees();
       ajouterNotificationBanque(
         `Synchro ${banqueNom || 'Banque'} : solde et mouvements verifies en temps reel.`
@@ -5815,7 +5815,7 @@ export default function App() {
   } else {
     syncBottomLeftButton();
   }
-  setInterval(syncBottomLeftButton, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(syncBottomLeftButton, 2500);
 })();
 /* END_MUZIKI_BRAND_FOOTER_LANGEVINCOM */
 
@@ -6174,7 +6174,7 @@ export default function App() {
   } else {
     tickAll();
   }
-  setInterval(tickAll, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(tickAll, 2500);
 })();
 /* END_MUZIKI_TRESORERIE_MOBILE_DIAGRAMS */
 
@@ -6315,7 +6315,7 @@ export default function App() {
   } else {
     syncHiddenArchivedCards();
   }
-  setInterval(syncHiddenArchivedCards, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(syncHiddenArchivedCards, 2500);
 })();
 /* END_MUZIKI_HIDE_ARCHIVED_CARDS */
 
@@ -6919,7 +6919,7 @@ export default function App() {
   } else {
     syncEncaisserZeroAndAutoStamp();
   }
-  setInterval(syncEncaisserZeroAndAutoStamp, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(syncEncaisserZeroAndAutoStamp, 2500);
 })();
 /* END_MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE */
 
@@ -7052,7 +7052,7 @@ export default function App() {
   } else {
     ensureRealtimeBanner();
   }
-  setInterval(ensureRealtimeBanner, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(ensureRealtimeBanner, 2500);
 })();
 /* END_MUZIKI_BANNER_REALTIME */
 
@@ -7267,7 +7267,7 @@ export default function App() {
   } else {
     tickStep2();
   }
-  setInterval(tickStep2, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(tickStep2, 2500);
 })();
 /* END_MUZIKI_STEP2_THREE_PILLARS */
 
@@ -7346,7 +7346,7 @@ export default function App() {
   } else {
     relocateInjectedNodesSafely();
   }
-  setInterval(relocateInjectedNodesSafely, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(relocateInjectedNodesSafely, 2500);
 })();
 /* END_MUZIKI_FIX_INSERT_BEFORE */
 
@@ -8470,7 +8470,7 @@ export default function App() {
 
   window.addEventListener("hashchange", () => setTimeout(tick, 200));
   window.addEventListener("popstate", () => setTimeout(tick, 200));
-  setInterval(tick, 2500);
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(tick, 2500);
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
 
