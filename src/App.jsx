@@ -7929,10 +7929,10 @@ export default function App() {
 /* MUZIKI_PUBLIER_REUNION_END */
 
 /* MUZIKI_PROFIL_MEMBRE_START */
-(function initMuzikiProfilEtSelectMembreStable() {
+(function initMuzikiProfilEtSelectMembreSafe() {
   if (typeof window === "undefined") return;
-  if (window.__MUZIKI_PROFIL_STABLE_LOADED__) return;
-  window.__MUZIKI_PROFIL_STABLE_LOADED__ = true;
+  if (window.__MUZIKI_PROFIL_SAFE_LOADED__) return;
+  window.__MUZIKI_PROFIL_SAFE_LOADED__ = true;
 
   const PROFILES_STORAGE_KEY = "muziki_profils_membres";
   const ADDR_STORAGE_KEY = "muziki_adresses_membres";
@@ -8033,7 +8033,7 @@ export default function App() {
 
     const nodes = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div"))
       .filter((el) => el.children.length === 0)
-      .slice(0, 12);
+      .slice(0, 10);
 
     for (const el of nodes) {
       const txt = (el.textContent || "").trim();
@@ -8161,18 +8161,14 @@ export default function App() {
     const sel = document.getElementById(SELECT_ID);
     const addrInput = document.getElementById("muziki-pub-adresse");
     const nameInput = document.getElementById("muziki-pub-membre");
-    if (sel && sel.value === memberName && addrInput) {
+    if (sel && sel.value === memberName && addrInput && addrInput.value !== newAddress) {
       addrInput.value = newAddress;
-      addrInput.dispatchEvent(new Event("input", { bubbles: true }));
-      addrInput.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    if (nameInput && nameInput.value.trim() === memberName && addrInput) {
+    if (nameInput && nameInput.value.trim() === memberName && addrInput && addrInput.value !== newAddress) {
       addrInput.value = newAddress;
-      addrInput.dispatchEvent(new Event("input", { bubbles: true }));
-      addrInput.dispatchEvent(new Event("change", { bubbles: true }));
     }
     const curMeeting = loadMeeting();
-    if (curMeeting.membreHote === memberName) {
+    if (curMeeting.membreHote === memberName && curMeeting.adresseMembre !== newAddress) {
       saveMeeting({ ...curMeeting, adresseMembre: newAddress });
     }
   };
@@ -8354,58 +8350,65 @@ export default function App() {
     });
   };
 
+  let isRunning = false;
   const cleanupModifierButtonsAndAddProfil = () => {
-    const allBtns = Array.from(document.querySelectorAll("button")).filter(
-      (btn) => !btn.closest("#" + MODAL_ID) && !btn.closest("#muziki-external-widgets-host")
-    );
+    if (isRunning || document.getElementById(MODAL_ID)) return;
+    isRunning = true;
+    try {
+      const allBtns = Array.from(document.querySelectorAll("button")).filter(
+        (btn) => !btn.closest("#" + MODAL_ID) && !btn.closest("#muziki-external-widgets-host")
+      );
 
-    allBtns.forEach((btn) => {
-      if (/^Modifier$/i.test((btn.textContent || "").trim())) {
-        btn.remove();
-      }
-    });
-
-    const retirerButtons = Array.from(document.querySelectorAll("button")).filter((btn) => {
-      if (btn.closest("#" + MODAL_ID) || btn.closest("#muziki-external-widgets-host")) return false;
-      if (btn.dataset.muzikiProfilBtn === "1") return false;
-      return /^Retirer/i.test((btn.textContent || "").trim());
-    });
-
-    retirerButtons.forEach((retirerBtn) => {
-      const parent = retirerBtn.parentElement;
-      if (!parent) return;
-      if (parent.querySelector("button[data-muziki-profil-btn='1']")) return;
-
-      let card = parent;
-      for (let i = 0; i < 4 && card.parentElement; i++) {
-        card = card.parentElement;
-        if (card.querySelectorAll("button").length >= 2) break;
-      }
-
-      const { memberName, statusText } = extractNameAndStatusFromCard(card);
-      if (!memberName || /^synth\u00e8se$/i.test(memberName)) return;
-
-      const profilBtn = document.createElement("button");
-      profilBtn.type = "button";
-      profilBtn.textContent = "Profil";
-      profilBtn.title = "Voir les informations du membre";
-      profilBtn.dataset.muzikiProfilBtn = "1";
-      profilBtn.dataset.muzikiMemberName = memberName;
-      profilBtn.style.cssText = retirerBtn.style.cssText || "";
-      profilBtn.style.border = "1px solid #0284c7";
-      profilBtn.style.background = "#f0f9ff";
-      profilBtn.style.color = "#0369a1";
-      profilBtn.style.fontWeight = "600";
-      profilBtn.style.cursor = "pointer";
-
-      profilBtn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openMemberProfileModal(memberName, statusText, card);
+      allBtns.forEach((btn) => {
+        if (/^Modifier$/i.test((btn.textContent || "").trim())) {
+          btn.remove();
+        }
       });
 
-      parent.appendChild(profilBtn);
-    });
+      const retirerButtons = Array.from(document.querySelectorAll("button")).filter((btn) => {
+        if (btn.closest("#" + MODAL_ID) || btn.closest("#muziki-external-widgets-host")) return false;
+        if (btn.dataset.muzikiProfilBtn === "1") return false;
+        return /^Retirer/i.test((btn.textContent || "").trim());
+      });
+
+      retirerButtons.forEach((retirerBtn) => {
+        const parent = retirerBtn.parentElement;
+        if (!parent) return;
+        if (parent.querySelector("button[data-muziki-profil-btn='1']")) return;
+
+        let card = parent;
+        for (let i = 0; i < 4 && card.parentElement; i++) {
+          card = card.parentElement;
+          if (card.querySelectorAll("button").length >= 2) break;
+        }
+
+        const { memberName, statusText } = extractNameAndStatusFromCard(card);
+        if (!memberName || /^synth\u00e8se$/i.test(memberName)) return;
+
+        const profilBtn = document.createElement("button");
+        profilBtn.type = "button";
+        profilBtn.textContent = "Profil";
+        profilBtn.title = "Voir les informations du membre";
+        profilBtn.dataset.muzikiProfilBtn = "1";
+        profilBtn.dataset.muzikiMemberName = memberName;
+        profilBtn.style.cssText = retirerBtn.style.cssText || "";
+        profilBtn.style.border = "1px solid #0284c7";
+        profilBtn.style.background = "#f0f9ff";
+        profilBtn.style.color = "#0369a1";
+        profilBtn.style.fontWeight = "600";
+        profilBtn.style.cursor = "pointer";
+
+        profilBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openMemberProfileModal(memberName, statusText, card);
+        });
+
+        parent.appendChild(profilBtn);
+      });
+    } finally {
+      isRunning = false;
+    }
   };
 
   const enhanceMeetingMemberDropdown = () => {
@@ -8433,15 +8436,12 @@ export default function App() {
       dropdown.addEventListener("change", () => {
         const chosen = dropdown.value;
         if (!chosen) return;
-        nameInput.value = chosen;
-        nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-        nameInput.dispatchEvent(new Event("change", { bubbles: true }));
-
+        if (nameInput.value !== chosen) {
+          nameInput.value = chosen;
+        }
         const prof = getMemberProfileData(chosen, "", null);
-        if (prof && prof.adresse) {
+        if (prof && prof.adresse && addrInput.value !== prof.adresse) {
           addrInput.value = prof.adresse;
-          addrInput.dispatchEvent(new Event("input", { bubbles: true }));
-          addrInput.dispatchEvent(new Event("change", { bubbles: true }));
         }
       });
     }
@@ -8458,25 +8458,21 @@ export default function App() {
     }
   };
 
-  let timerId = null;
-  const scheduleRun = () => {
-    if (timerId) clearTimeout(timerId);
-    timerId = setTimeout(() => {
-      timerId = null;
-      cleanupModifierButtonsAndAddProfil();
-      enhanceMeetingMemberDropdown();
-    }, 250);
+  const tick = () => {
+    if (document.getElementById(MODAL_ID)) return;
+    cleanupModifierButtonsAndAddProfil();
+    enhanceMeetingMemberDropdown();
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", scheduleRun);
+    document.addEventListener("DOMContentLoaded", () => setTimeout(tick, 200));
   } else {
-    scheduleRun();
+    setTimeout(tick, 200);
   }
 
-  document.addEventListener("click", scheduleRun);
-  window.addEventListener("hashchange", scheduleRun);
-  window.addEventListener("popstate", scheduleRun);
+  window.addEventListener("hashchange", () => setTimeout(tick, 200));
+  window.addEventListener("popstate", () => setTimeout(tick, 200));
+  setInterval(tick, 1500);
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
 
