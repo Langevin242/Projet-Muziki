@@ -7929,8 +7929,10 @@ export default function App() {
 /* MUZIKI_PUBLIER_REUNION_END */
 
 /* MUZIKI_PROFIL_MEMBRE_START */
-(function initMuzikiProfilEtSelectMembre() {
+(function initMuzikiProfilEtSelectMembreStable() {
   if (typeof window === "undefined") return;
+  if (window.__MUZIKI_PROFIL_STABLE_LOADED__) return;
+  window.__MUZIKI_PROFIL_STABLE_LOADED__ = true;
 
   const PROFILES_STORAGE_KEY = "muziki_profils_membres";
   const ADDR_STORAGE_KEY = "muziki_adresses_membres";
@@ -8022,27 +8024,27 @@ export default function App() {
       "non a jour",
       "non \u00e0 jour",
       "synth\u00e8se",
-      "synthese"
+      "synthese",
+      "membres",
+      "cotisations",
+      "odj & pv",
+      "archives"
     ]);
 
-    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      const parentTag = node.parentElement ? node.parentElement.tagName.toLowerCase() : "";
-      if (parentTag === "button" || parentTag === "input" || parentTag === "textarea" || parentTag === "select") {
-        continue;
-      }
-      const txt = (node.textContent || "").trim();
-      if (!txt) continue;
-      const lower = txt.toLowerCase();
+    const nodes = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div"))
+      .filter((el) => el.children.length === 0)
+      .slice(0, 12);
 
+    for (const el of nodes) {
+      const txt = (el.textContent || "").trim();
+      if (!txt) continue;
       if (/^(a jour|non a jour|non \u00e0 jour)$/i.test(txt)) {
         statusText = txt;
         continue;
       }
-
+      const lower = txt.toLowerCase();
       if (ignored.has(lower) || /^retirer/i.test(lower)) continue;
-      if (txt.length >= 2 && txt.length <= 55 && !memberName) {
+      if (!memberName && txt.length >= 2 && txt.length <= 55) {
         memberName = txt;
       }
     }
@@ -8114,7 +8116,7 @@ export default function App() {
 
     let cardAddr = "";
     if (cardEl) {
-      const txt = cardEl.innerText || "";
+      const txt = cardEl.textContent || "";
       const mAddr = txt.match(/(?:Adresse\s*:?\s*)([^\n]+)/i);
       if (mAddr && mAddr[1]) cardAddr = mAddr[1].trim();
     }
@@ -8146,22 +8148,10 @@ export default function App() {
       if (finalName && !/^synth\u00e8se$/i.test(finalName)) names.add(finalName);
     });
 
-    const cards = Array.from(document.querySelectorAll("div, li, article")).filter(
-      (el) =>
-        !el.closest("#" + MODAL_ID) &&
-        !el.closest("#muziki-external-widgets-host") &&
-        !el.querySelector("input, textarea, select")
-    );
-
-    cards.forEach((card) => {
-      const hasActionBtn = Array.from(card.querySelectorAll("button")).some((b) =>
-        /^(Contacter|Retirer.*|Profil)$/i.test((b.textContent || "").trim())
-      );
-      if (!hasActionBtn) return;
-      const { memberName } = extractNameAndStatusFromCard(card);
-      if (memberName && !/^synth\u00e8se$/i.test(memberName)) {
-        names.add(memberName);
-      }
+    const profilBtns = Array.from(document.querySelectorAll("button[data-muziki-profil-btn='1']"));
+    profilBtns.forEach((btn) => {
+      const mName = btn.dataset.muzikiMemberName || "";
+      if (mName && !/^synth\u00e8se$/i.test(mName)) names.add(mName);
     });
 
     return Array.from(names);
@@ -8365,37 +8355,32 @@ export default function App() {
   };
 
   const cleanupModifierButtonsAndAddProfil = () => {
-    const cards = Array.from(document.querySelectorAll("div, li, article")).filter(
-      (el) =>
-        !el.closest("#" + MODAL_ID) &&
-        !el.closest("#muziki-external-widgets-host") &&
-        !el.querySelector("input, textarea, select")
+    const allBtns = Array.from(document.querySelectorAll("button")).filter(
+      (btn) => !btn.closest("#" + MODAL_ID) && !btn.closest("#muziki-external-widgets-host")
     );
 
-    cards.forEach((card) => {
-      const allCardButtons = Array.from(card.querySelectorAll("button")).filter(
-        (btn) => !btn.closest("#" + MODAL_ID) && !btn.closest("#muziki-external-widgets-host")
-      );
-
-      const modifierBtn = allCardButtons.find((b) => /^Modifier$/i.test((b.textContent || "").trim()));
-      if (modifierBtn) {
-        modifierBtn.remove();
+    allBtns.forEach((btn) => {
+      if (/^Modifier$/i.test((btn.textContent || "").trim())) {
+        btn.remove();
       }
+    });
 
-      const remainingBtns = Array.from(card.querySelectorAll("button")).filter((btn) => {
-        if (btn.dataset.muzikiProfilBtn === "1") return false;
-        const t = (btn.textContent || "").trim();
-        return /^(Contacter|Retirer.*)$/i.test(t);
-      });
+    const retirerButtons = Array.from(document.querySelectorAll("button")).filter((btn) => {
+      if (btn.closest("#" + MODAL_ID) || btn.closest("#muziki-external-widgets-host")) return false;
+      if (btn.dataset.muzikiProfilBtn === "1") return false;
+      return /^Retirer/i.test((btn.textContent || "").trim());
+    });
 
-      if (remainingBtns.length < 2) return;
-      if (card.querySelector("button[data-muziki-profil-btn='1']")) return;
+    retirerButtons.forEach((retirerBtn) => {
+      const parent = retirerBtn.parentElement;
+      if (!parent) return;
+      if (parent.querySelector("button[data-muziki-profil-btn='1']")) return;
 
-      const retirerBtn =
-        remainingBtns.find((b) => /^Retirer/i.test((b.textContent || "").trim())) ||
-        remainingBtns[remainingBtns.length - 1];
-      const btnContainer = retirerBtn.parentElement;
-      if (!btnContainer) return;
+      let card = parent;
+      for (let i = 0; i < 4 && card.parentElement; i++) {
+        card = card.parentElement;
+        if (card.querySelectorAll("button").length >= 2) break;
+      }
 
       const { memberName, statusText } = extractNameAndStatusFromCard(card);
       if (!memberName || /^synth\u00e8se$/i.test(memberName)) return;
@@ -8405,6 +8390,7 @@ export default function App() {
       profilBtn.textContent = "Profil";
       profilBtn.title = "Voir les informations du membre";
       profilBtn.dataset.muzikiProfilBtn = "1";
+      profilBtn.dataset.muzikiMemberName = memberName;
       profilBtn.style.cssText = retirerBtn.style.cssText || "";
       profilBtn.style.border = "1px solid #0284c7";
       profilBtn.style.background = "#f0f9ff";
@@ -8418,7 +8404,7 @@ export default function App() {
         openMemberProfileModal(memberName, statusText, card);
       });
 
-      btnContainer.appendChild(profilBtn);
+      parent.appendChild(profilBtn);
     });
   };
 
@@ -8472,21 +8458,25 @@ export default function App() {
     }
   };
 
-  const runAll = () => {
-    cleanupModifierButtonsAndAddProfil();
-    enhanceMeetingMemberDropdown();
+  let timerId = null;
+  const scheduleRun = () => {
+    if (timerId) clearTimeout(timerId);
+    timerId = setTimeout(() => {
+      timerId = null;
+      cleanupModifierButtonsAndAddProfil();
+      enhanceMeetingMemberDropdown();
+    }, 250);
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", runAll);
+    document.addEventListener("DOMContentLoaded", scheduleRun);
   } else {
-    runAll();
+    scheduleRun();
   }
 
-  const observer = new MutationObserver(() => runAll());
-  observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
-  setTimeout(runAll, 250);
-  setTimeout(runAll, 700);
+  document.addEventListener("click", scheduleRun);
+  window.addEventListener("hashchange", scheduleRun);
+  window.addEventListener("popstate", scheduleRun);
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
 
