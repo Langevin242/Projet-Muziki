@@ -7760,3 +7760,171 @@ export default function App() {
 })();
 /* MUZIKI_NEXT_MEETING_END */
 
+/* MUZIKI_PUBLIER_REUNION_START */
+(function initMuzikiPublierReunion() {
+  if (typeof window === "undefined") return;
+
+  const STORAGE_KEY = "muziki_prochaine_reunion";
+  const BOX_ID = "muziki-publier-reunion-box";
+
+  const loadReunion = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      dateReunion: "",
+      heureReunion: "",
+      typeLieu: "chez_membre",
+      membreHote: "",
+      adresseMembre: "",
+      lieuAutre: ""
+    };
+  };
+
+  const saveReunion = (val) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
+    } catch (_) {}
+  };
+
+  const escHtml = (s) => String(s || "").replace(/'/g, "&#39;");
+
+  const buildReunionText = (val) => {
+    const parts = [];
+    if (val.dateReunion) {
+      parts.push("Prochaine r\u00e9union : " + val.dateReunion + (val.heureReunion ? " \u00e0 " + val.heureReunion : ""));
+    }
+    if (val.typeLieu === "chez_membre") {
+      const membre = val.membreHote ? " chez " + val.membreHote : " chez un membre";
+      const adr = val.adresseMembre ? " \u2014 Adresse : " + val.adresseMembre : "";
+      parts.push("Lieu : R\u00e9union" + membre + adr);
+    } else if (val.lieuAutre) {
+      parts.push("Lieu : " + val.lieuAutre);
+    }
+    return parts.join(" | ");
+  };
+
+  const injectIntoPublierForm = () => {
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    const isPublierScreen = /Publier un document/i.test(bodyText);
+    const existing = document.getElementById(BOX_ID);
+
+    if (!isPublierScreen) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const publishBtn = Array.from(document.querySelectorAll("button")).find((btn) => {
+      if (btn.closest("#" + BOX_ID) || btn.closest("#muziki-external-widgets-host")) return false;
+      return /^Publier$/i.test((btn.textContent || "").trim());
+    });
+
+    if (!publishBtn || !publishBtn.parentElement) return;
+    if (existing) return;
+
+    const current = loadReunion();
+    const box = document.createElement("div");
+    box.id = BOX_ID;
+    box.style.cssText = [
+      "margin:12px 0",
+      "padding:12px",
+      "border-radius:10px",
+      "background:#f8fafc",
+      "border:1px solid #cbd5e1",
+      "box-sizing:border-box",
+      "font-size:13px",
+      "color:#0f172a"
+    ].join(";");
+
+    box.innerHTML =
+      "<div style='font-weight:700;margin-bottom:8px;color:#334155;'>Lieu et date de la prochaine r\u00e9union</div>" +
+      "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;'>" +
+        "<label style='font-weight:600;font-size:12px;'>Date r\u00e9union" +
+          "<input type='date' id='muziki-pub-date' value='" + escHtml(current.dateReunion) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+        "<label style='font-weight:600;font-size:12px;'>Heure (optionnel)" +
+          "<input type='time' id='muziki-pub-heure' value='" + escHtml(current.heureReunion) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Lieu de la r\u00e9union" +
+        "<select id='muziki-pub-lieu-type' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;'>" +
+          "<option value='chez_membre' " + (current.typeLieu === "chez_membre" ? "selected" : "") + ">Chez un membre</option>" +
+          "<option value='autre' " + (current.typeLieu === "autre" ? "selected" : "") + ">Autre lieu / Salle / En ligne</option>" +
+        "</select>" +
+      "</label>" +
+      "<div id='muziki-pub-membre-wrap' style='display:" + (current.typeLieu === "chez_membre" ? "block" : "none") + ";'>" +
+        "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Nom du membre" +
+          "<input type='text' id='muziki-pub-membre' value='" + escHtml(current.membreHote) + "' placeholder='Nom du membre chez qui se tient la r\u00e9union' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+        "<label style='display:block;font-weight:600;font-size:12px;'>Adresse compl\u00e8te du membre" +
+          "<input type='text' id='muziki-pub-adresse' value='" + escHtml(current.adresseMembre) + "' placeholder='Adresse compl\u00e8te chez le membre' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<div id='muziki-pub-autre-wrap' style='display:" + (current.typeLieu !== "chez_membre" ? "block" : "none") + ";'>" +
+        "<label style='display:block;font-weight:600;font-size:12px;'>Pr\u00e9ciser le lieu" +
+          "<input type='text' id='muziki-pub-autre' value='" + escHtml(current.lieuAutre) + "' placeholder='Lieu de la prochaine r\u00e9union' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>";
+
+    publishBtn.parentElement.insertBefore(box, publishBtn);
+
+    const selLieu = box.querySelector("#muziki-pub-lieu-type");
+    const membreWrap = box.querySelector("#muziki-pub-membre-wrap");
+    const autreWrap = box.querySelector("#muziki-pub-autre-wrap");
+
+    const persistCurrent = () => {
+      const next = {
+        dateReunion: box.querySelector("#muziki-pub-date").value,
+        heureReunion: box.querySelector("#muziki-pub-heure").value,
+        typeLieu: selLieu.value,
+        membreHote: box.querySelector("#muziki-pub-membre").value.trim(),
+        adresseMembre: box.querySelector("#muziki-pub-adresse").value.trim(),
+        lieuAutre: box.querySelector("#muziki-pub-autre").value.trim()
+      };
+      saveReunion(next);
+      return next;
+    };
+
+    selLieu.addEventListener("change", () => {
+      const isMembre = selLieu.value === "chez_membre";
+      membreWrap.style.display = isMembre ? "block" : "none";
+      autreWrap.style.display = isMembre ? "none" : "block";
+      persistCurrent();
+    });
+
+    box.querySelectorAll("input").forEach((inp) => {
+      inp.addEventListener("input", persistCurrent);
+      inp.addEventListener("change", persistCurrent);
+    });
+
+    publishBtn.addEventListener("click", () => {
+      const infoText = buildReunionText(persistCurrent());
+      if (!infoText) return;
+      const textarea = document.querySelector("textarea");
+      if (textarea && !textarea.value.includes(infoText)) {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
+        const nextVal = textarea.value ? textarea.value.trim() + "\n\n" + infoText : infoText;
+        if (setter && setter.set) {
+          setter.set.call(textarea, nextVal);
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+          textarea.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          textarea.value = nextVal;
+        }
+      }
+    }, true);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", injectIntoPublierForm);
+  } else {
+    injectIntoPublierForm();
+  }
+
+  const obs = new MutationObserver(() => injectIntoPublierForm());
+  obs.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(injectIntoPublierForm, 250);
+})();
+/* MUZIKI_PUBLIER_REUNION_END */
+
