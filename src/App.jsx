@@ -7928,3 +7928,551 @@ export default function App() {
 })();
 /* MUZIKI_PUBLIER_REUNION_END */
 
+/* MUZIKI_PROFIL_MEMBRE_START */
+(function initMuzikiProfilEtSelectMembre() {
+  if (typeof window === "undefined") return;
+
+  const PROFILES_STORAGE_KEY = "muziki_profils_membres";
+  const ADDR_STORAGE_KEY = "muziki_adresses_membres";
+  const MEETING_STORAGE_KEY = "muziki_prochaine_reunion";
+  const MODAL_ID = "muziki-membre-profil-modal";
+  const SELECT_ID = "muziki-meeting-membre-select";
+
+  const loadProfiles = () => {
+    try {
+      const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (_) {}
+    return {};
+  };
+
+  const saveProfile = (originalKey, profileObj) => {
+    if (!profileObj || !profileObj.nom) return;
+    const map = loadProfiles();
+    const cleanName = String(profileObj.nom).trim();
+    if (originalKey && originalKey.trim() && originalKey.trim() !== cleanName) {
+      delete map[originalKey.trim()];
+    }
+    map[cleanName] = {
+      nom: cleanName,
+      statut: String(profileObj.statut || "").trim(),
+      telephone: String(profileObj.telephone || "").trim(),
+      email: String(profileObj.email || "").trim(),
+      adresse: String(profileObj.adresse || "").trim(),
+      conjoint: String(profileObj.conjoint || "").trim(),
+      nbEnfants: String(profileObj.nbEnfants || "").trim(),
+      nomsEnfants: String(profileObj.nomsEnfants || "").trim(),
+      nbFreresSoeurs: String(profileObj.nbFreresSoeurs || "").trim(),
+      nomsFreresSoeurs: String(profileObj.nomsFreresSoeurs || "").trim(),
+      pere: String(profileObj.pere || "").trim(),
+      mere: String(profileObj.mere || "").trim()
+    };
+    try {
+      localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(map));
+    } catch (_) {}
+
+    try {
+      const addrRaw = localStorage.getItem(ADDR_STORAGE_KEY);
+      const addrMap = addrRaw ? JSON.parse(addrRaw) : {};
+      if (originalKey && originalKey.trim() && originalKey.trim() !== cleanName) {
+        delete addrMap[originalKey.trim()];
+      }
+      addrMap[cleanName] = map[cleanName].adresse;
+      localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(addrMap));
+    } catch (_) {}
+  };
+
+  const loadMeeting = () => {
+    try {
+      const raw = localStorage.getItem(MEETING_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      dateReunion: "",
+      heureReunion: "",
+      typeLieu: "chez_membre",
+      membreHote: "",
+      adresseMembre: "",
+      lieuAutre: ""
+    };
+  };
+
+  const saveMeeting = (next) => {
+    try {
+      localStorage.setItem(MEETING_STORAGE_KEY, JSON.stringify(next));
+    } catch (_) {}
+  };
+
+  const esc = (v) => String(v || "").replace(/'/g, "&#39;");
+
+  const findExtraDataInStorage = (name) => {
+    const clean = String(name || "").trim().toLowerCase();
+    const result = {
+      adresse: "",
+      telephone: "",
+      email: "",
+      statut: "",
+      conjoint: "",
+      nbEnfants: "",
+      nomsEnfants: "",
+      nbFreresSoeurs: "",
+      nomsFreresSoeurs: "",
+      pere: "",
+      mere: ""
+    };
+    if (!clean) return result;
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || key === PROFILES_STORAGE_KEY || key === MEETING_STORAGE_KEY) continue;
+        const val = localStorage.getItem(key);
+        if (!val || !val.toLowerCase().includes(clean)) continue;
+        const parsed = JSON.parse(val);
+        const list = Array.isArray(parsed)
+          ? parsed
+          : (parsed && Array.isArray(parsed.membres) ? parsed.membres : []);
+        const found = list.find((item) => {
+          if (!item || typeof item !== "object") return false;
+          const full = [item.prenom, item.nom, item.name, item.nomComplet]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return full.includes(clean) || clean.includes(full);
+        });
+        if (found) {
+          if (!result.adresse) result.adresse = String(found.adresse || found.address || found.adresseComplete || found.rue || "").trim();
+          if (!result.telephone) result.telephone = String(found.telephone || found.tel || found.phone || found.mobile || "").trim();
+          if (!result.email) result.email = String(found.email || found.mail || found.courriel || "").trim();
+          if (!result.statut) result.statut = String(found.statut || found.status || found.etat || "").trim();
+          if (!result.conjoint) result.conjoint = String(found.epouse || found.conjoint || found.conjointe || found.spouse || "").trim();
+          if (!result.nbEnfants) result.nbEnfants = String(found.nbEnfants || found.nombreEnfants || "").trim();
+          if (!result.nomsEnfants) result.nomsEnfants = String(found.nomsEnfants || found.enfants || "").trim();
+          if (!result.nbFreresSoeurs) result.nbFreresSoeurs = String(found.nbFreresSoeurs || found.nombreFreresSoeurs || "").trim();
+          if (!result.nomsFreresSoeurs) result.nomsFreresSoeurs = String(found.nomsFreresSoeurs || found.freresSoeurs || "").trim();
+          if (!result.pere) result.pere = String(found.pere || found.nomPrenomPere || "").trim();
+          if (!result.mere) result.mere = String(found.mere || found.nomPrenomMere || "").trim();
+        }
+      }
+    } catch (_) {}
+
+    return result;
+  };
+
+  const getMemberProfileData = (memberName, fallbackStatus, cardEl) => {
+    const clean = String(memberName || "").trim();
+    const profiles = loadProfiles();
+    const lower = clean.toLowerCase();
+
+    let stored = profiles[clean];
+    if (!stored) {
+      const matchKey = Object.keys(profiles).find((k) => k.toLowerCase() === lower);
+      if (matchKey) stored = profiles[matchKey];
+    }
+
+    let cardAddr = "";
+    let cardPhone = "";
+    let cardEmail = "";
+    if (cardEl) {
+      const txt = cardEl.innerText || "";
+      const mAddr = txt.match(/(?:Adresse\s*:?\s*)([^\n]+)/i);
+      if (mAddr && mAddr[1]) cardAddr = mAddr[1].trim();
+      const mPhone = txt.match(/(?:T\u00e9l(?:\u00e9phone)?\s*:?\s*)([+0-9 .\-]{6,})/i);
+      if (mPhone && mPhone[1]) cardPhone = mPhone[1].trim();
+      const mEmail = txt.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+      if (mEmail && mEmail[0]) cardEmail = mEmail[0].trim();
+    }
+
+    const fromStorage = findExtraDataInStorage(clean);
+
+    return {
+      nom: (stored && stored.nom) || clean || "Membre",
+      statut: (stored && stored.statut) || fallbackStatus || fromStorage.statut || "Non pr\u00e9cis\u00e9",
+      adresse: (stored && stored.adresse) || cardAddr || fromStorage.adresse || "",
+      telephone: (stored && stored.telephone) || cardPhone || fromStorage.telephone || "",
+      email: (stored && stored.email) || cardEmail || fromStorage.email || "",
+      conjoint: (stored && stored.conjoint) || fromStorage.conjoint || "",
+      nbEnfants: (stored && stored.nbEnfants) || fromStorage.nbEnfants || "",
+      nomsEnfants: (stored && stored.nomsEnfants) || fromStorage.nomsEnfants || "",
+      nbFreresSoeurs: (stored && stored.nbFreresSoeurs) || fromStorage.nbFreresSoeurs || "",
+      nomsFreresSoeurs: (stored && stored.nomsFreresSoeurs) || fromStorage.nomsFreresSoeurs || "",
+      pere: (stored && stored.pere) || fromStorage.pere || "",
+      mere: (stored && stored.mere) || fromStorage.mere || ""
+    };
+  };
+
+  const collectKnownMembers = () => {
+    const names = new Set();
+    const profiles = loadProfiles();
+    Object.keys(profiles).forEach((k) => {
+      const p = profiles[k];
+      const finalName = (p && p.nom ? p.nom : k || "").trim();
+      if (finalName) names.add(finalName);
+    });
+
+    const allCards = Array.from(document.querySelectorAll("div, li, article, tr")).filter(
+      (el) => !el.closest("#" + MODAL_ID) && !el.closest("#muziki-external-widgets-host")
+    );
+
+    allCards.forEach((card) => {
+      const btns = Array.from(card.querySelectorAll("button")).filter((b) =>
+        /^(Contacter|Retirer.*|Profil)$/i.test((b.textContent || "").trim())
+      );
+      if (btns.length >= 2 && btns.length <= 4) {
+        const firstBtn = btns[0];
+        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          if (firstBtn.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) break;
+          const t = (node.textContent || "").trim();
+          if (
+            t &&
+            t.length >= 3 &&
+            t.length <= 60 &&
+            !/^(Modifier|Contacter|Retirer.*|Profil|A JOUR|NON A JOUR|NON \u00c0 JOUR)$/i.test(t)
+          ) {
+            names.add(t);
+            break;
+          }
+        }
+      }
+    });
+
+    return Array.from(names);
+  };
+
+  const syncMeetingAddressIfSelected = (memberName, newAddress) => {
+    const sel = document.getElementById(SELECT_ID);
+    const addrInput = document.getElementById("muziki-pub-adresse");
+    const nameInput = document.getElementById("muziki-pub-membre");
+    if (sel && sel.value === memberName && addrInput) {
+      addrInput.value = newAddress;
+      addrInput.dispatchEvent(new Event("input", { bubbles: true }));
+      addrInput.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    if (nameInput && nameInput.value.trim() === memberName && addrInput) {
+      addrInput.value = newAddress;
+      addrInput.dispatchEvent(new Event("input", { bubbles: true }));
+      addrInput.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const curMeeting = loadMeeting();
+    if (curMeeting.membreHote === memberName) {
+      saveMeeting({ ...curMeeting, adresseMembre: newAddress });
+    }
+  };
+
+  const openMemberProfileModal = (rawName, fallbackStatus, cardEl) => {
+    const existing = document.getElementById(MODAL_ID);
+    if (existing) existing.remove();
+
+    let currentProfile = getMemberProfileData(rawName, fallbackStatus, cardEl);
+    let isEditingProfile = false;
+
+    const modal = document.createElement("div");
+    modal.id = MODAL_ID;
+    modal.style.cssText = [
+      "position:fixed",
+      "inset:0",
+      "z-index:10000",
+      "background:rgba(15,23,42,0.45)",
+      "display:flex",
+      "align-items:center",
+      "justify-content:center",
+      "padding:14px",
+      "box-sizing:border-box"
+    ].join(";");
+
+    const readFormStateFromModal = () => {
+      const addrInput = modal.querySelector("#muziki-profil-addr-input");
+      const nomInput = modal.querySelector("#muziki-edit-nom");
+      const statutSel = modal.querySelector("#muziki-edit-statut");
+      const telInput = modal.querySelector("#muziki-edit-tel");
+      const emailInput = modal.querySelector("#muziki-edit-email");
+      const conjointInput = modal.querySelector("#muziki-edit-conjoint");
+      const nbEnfantsInput = modal.querySelector("#muziki-edit-nb-enfants");
+      const nomsEnfantsInput = modal.querySelector("#muziki-edit-noms-enfants");
+      const nbFreresInput = modal.querySelector("#muziki-edit-nb-freres");
+      const nomsFreresInput = modal.querySelector("#muziki-edit-noms-freres");
+      const pereInput = modal.querySelector("#muziki-edit-pere");
+      const mereInput = modal.querySelector("#muziki-edit-mere");
+
+      return {
+        nom: nomInput ? nomInput.value.trim() || currentProfile.nom : currentProfile.nom,
+        statut: statutSel ? statutSel.value : currentProfile.statut,
+        telephone: telInput ? telInput.value.trim() : currentProfile.telephone,
+        email: emailInput ? emailInput.value.trim() : currentProfile.email,
+        adresse: addrInput ? addrInput.value.trim() : currentProfile.adresse,
+        conjoint: conjointInput ? conjointInput.value.trim() : currentProfile.conjoint,
+        nbEnfants: nbEnfantsInput ? nbEnfantsInput.value.trim() : currentProfile.nbEnfants,
+        nomsEnfants: nomsEnfantsInput ? nomsEnfantsInput.value.trim() : currentProfile.nomsEnfants,
+        nbFreresSoeurs: nbFreresInput ? nbFreresInput.value.trim() : currentProfile.nbFreresSoeurs,
+        nomsFreresSoeurs: nomsFreresInput ? nomsFreresInput.value.trim() : currentProfile.nomsFreresSoeurs,
+        pere: pereInput ? pereInput.value.trim() : currentProfile.pere,
+        mere: mereInput ? mereInput.value.trim() : currentProfile.mere
+      };
+    };
+
+    const renderModalContent = () => {
+      const enfantsResume =
+        currentProfile.nbEnfants || currentProfile.nomsEnfants
+          ? (currentProfile.nbEnfants ? currentProfile.nbEnfants + " enfant(s)" : "") +
+            (currentProfile.nbEnfants && currentProfile.nomsEnfants ? " — " : "") +
+            (currentProfile.nomsEnfants || "")
+          : "Non renseign\u00e9";
+
+      const freresResume =
+        currentProfile.nbFreresSoeurs || currentProfile.nomsFreresSoeurs
+          ? (currentProfile.nbFreresSoeurs ? currentProfile.nbFreresSoeurs + " fr\u00e8re(s) / s\u0153ur(s)" : "") +
+            (currentProfile.nbFreresSoeurs && currentProfile.nomsFreresSoeurs ? " — " : "") +
+            (currentProfile.nomsFreresSoeurs || "")
+          : "Non renseign\u00e9";
+
+      modal.innerHTML =
+        "<div style='width:min(520px,100%);max-height:90vh;overflow-y:auto;background:#ffffff;border-radius:12px;padding:18px;box-shadow:0 18px 40px rgba(15,23,42,0.28);color:#0f172a;font-size:13px;box-sizing:border-box;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;'>" +
+            "<div style='display:flex;align-items:center;gap:8px;'>" +
+              "<strong style='font-size:15px;'>Informations du membre</strong>" +
+              "<button type='button' id='muziki-toggle-edit-profil' style='padding:3px 9px;font-size:11px;font-weight:700;border-radius:6px;border:1px solid #0284c7;background:" + (isEditingProfile ? "#0284c7" : "#f0f9ff") + ";color:" + (isEditingProfile ? "#ffffff" : "#0369a1") + ";cursor:pointer;'>" +
+                (isEditingProfile ? "Aper\u00e7u" : "Modifier") +
+              "</button>" +
+            "</div>" +
+            "<button type='button' id='muziki-close-profil' style='border:none;background:transparent;font-size:18px;cursor:pointer;line-height:1;'>&times;</button>" +
+          "</div>" +
+
+          (!isEditingProfile
+            ? "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px;line-height:1.6;'>" +
+                "<div><strong>Nom :</strong> " + esc(currentProfile.nom) + "</div>" +
+                "<div><strong>Statut :</strong> " + esc(currentProfile.statut) + "</div>" +
+                "<div><strong>Adresse :</strong> " + esc(currentProfile.adresse || "Non renseign\u00e9e") + "</div>" +
+                "<div><strong>T\u00e9l\u00e9phone :</strong> " + esc(currentProfile.telephone || "Non renseign\u00e9") + "</div>" +
+                "<div><strong>E-mail :</strong> " + esc(currentProfile.email || "Non renseign\u00e9") + "</div>" +
+                "<hr style='border:none;border-top:1px solid #e2e8f0;margin:8px 0;' />" +
+                "<div><strong>\u00c9pouse / conjoint(e) :</strong> " + esc(currentProfile.conjoint || "Non renseign\u00e9(e)") + "</div>" +
+                "<div><strong>Enfants (nombre et noms) :</strong> " + esc(enfantsResume) + "</div>" +
+                "<div><strong>Fr\u00e8res et s\u0153urs (nombre et noms) :</strong> " + esc(freresResume) + "</div>" +
+                "<div><strong>P\u00e8re (nom et pr\u00e9nom) :</strong> " + esc(currentProfile.pere || "Non renseign\u00e9") + "</div>" +
+                "<div><strong>M\u00e8re (nom et pr\u00e9nom) :</strong> " + esc(currentProfile.mere || "Non renseign\u00e9e") + "</div>" +
+              "</div>"
+            : "<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:12px;'>" +
+                "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Nom complet" +
+                  "<input type='text' id='muziki-edit-nom' value='" + esc(currentProfile.nom) + "' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                "</label>" +
+                "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Statut" +
+                  "<select id='muziki-edit-statut' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;'>" +
+                    "<option value='A JOUR' " + (/^a jour$/i.test(currentProfile.statut) ? "selected" : "") + ">A JOUR</option>" +
+                    "<option value='NON A JOUR' " + (/non.*jour/i.test(currentProfile.statut) ? "selected" : "") + ">NON A JOUR</option>" +
+                  "</select>" +
+                "</label>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>T\u00e9l\u00e9phone" +
+                    "<input type='text' id='muziki-edit-tel' value='" + esc(currentProfile.telephone) + "' placeholder='06 ...' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>E-mail" +
+                    "<input type='email' id='muziki-edit-email' value='" + esc(currentProfile.email) + "' placeholder='nom@exemple.fr' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+                "<hr style='border:none;border-top:1px solid #cbd5e1;margin:10px 0;' />" +
+                "<div style='font-weight:700;font-size:12px;color:#0369a1;margin-bottom:8px;'>Informations familiales</div>" +
+                "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>\u00c9pouse / conjoint(e) (nom et pr\u00e9nom)" +
+                  "<input type='text' id='muziki-edit-conjoint' value='" + esc(currentProfile.conjoint) + "' placeholder='Nom et pr\u00e9nom de l\u0027\u00e9pouse ou conjoint(e)' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                "</label>" +
+                "<div style='display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>Nb enfants" +
+                    "<input type='number' min='0' id='muziki-edit-nb-enfants' value='" + esc(currentProfile.nbEnfants) + "' placeholder='0' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>Noms des enfants" +
+                    "<input type='text' id='muziki-edit-noms-enfants' value='" + esc(currentProfile.nomsEnfants) + "' placeholder='Pr\u00e9noms / noms s\u00e9par\u00e9s par virgule' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+                "<div style='display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>Nb fr\u00e8res/s\u0153urs" +
+                    "<input type='number' min='0' id='muziki-edit-nb-freres' value='" + esc(currentProfile.nbFreresSoeurs) + "' placeholder='0' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>Noms des fr\u00e8res et s\u0153urs" +
+                    "<input type='text' id='muziki-edit-noms-freres' value='" + esc(currentProfile.nomsFreresSoeurs) + "' placeholder='Noms et pr\u00e9noms des fr\u00e8res et s\u0153urs' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>P\u00e8re (nom et pr\u00e9nom)" +
+                    "<input type='text' id='muziki-edit-pere' value='" + esc(currentProfile.pere) + "' placeholder='Nom et pr\u00e9nom du p\u00e8re' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>M\u00e8re (nom et pr\u00e9nom)" +
+                    "<input type='text' id='muziki-edit-mere' value='" + esc(currentProfile.mere) + "' placeholder='Nom et pr\u00e9nom de la m\u00e8re' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+              "</div>") +
+
+          "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:12px;'>Adresse rapide du membre (pour les r\u00e9unions)" +
+            "<input type='text' id='muziki-profil-addr-input' value='" + esc(currentProfile.adresse) + "' placeholder='Ex. : 4 All\u00e9e Pauline Isabelle Utile, 44200 Nantes' style='display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+          "</label>" +
+
+          "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
+            "<button type='button' id='muziki-cancel-profil' style='padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:600;cursor:pointer;'>Fermer</button>" +
+            "<button type='button' id='muziki-save-profil-all' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
+          "</div>" +
+        "</div>";
+
+      modal.querySelector("#muziki-close-profil").addEventListener("click", () => modal.remove());
+      modal.querySelector("#muziki-cancel-profil").addEventListener("click", () => modal.remove());
+
+      modal.querySelector("#muziki-toggle-edit-profil").addEventListener("click", () => {
+        currentProfile = readFormStateFromModal();
+        isEditingProfile = !isEditingProfile;
+        renderModalContent();
+      });
+
+      modal.querySelector("#muziki-save-profil-all").addEventListener("click", () => {
+        const updated = readFormStateFromModal();
+        saveProfile(rawName, updated);
+        syncMeetingAddressIfSelected(updated.nom, updated.adresse);
+        enhanceMeetingMemberDropdown();
+        modal.remove();
+      });
+    };
+
+    renderModalContent();
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.remove();
+    });
+  };
+
+  const cleanupModifierButtonsAndAddProfil = () => {
+    const cards = Array.from(document.querySelectorAll("div, li, article")).filter(
+      (el) => !el.closest("#" + MODAL_ID) && !el.closest("#muziki-external-widgets-host")
+    );
+
+    cards.forEach((card) => {
+      const allCardButtons = Array.from(card.querySelectorAll("button")).filter(
+        (btn) => !btn.closest("#" + MODAL_ID) && !btn.closest("#muziki-external-widgets-host")
+      );
+
+      const modifierBtn = allCardButtons.find((b) => /^Modifier$/i.test((b.textContent || "").trim()));
+      if (modifierBtn) {
+        modifierBtn.remove();
+      }
+
+      const remainingBtns = Array.from(card.querySelectorAll("button")).filter((btn) => {
+        if (btn.dataset.muzikiProfilBtn === "1") return false;
+        const t = (btn.textContent || "").trim();
+        return /^(Contacter|Retirer.*)$/i.test(t);
+      });
+
+      if (remainingBtns.length < 2) return;
+      if (card.querySelector("button[data-muziki-profil-btn='1']")) return;
+
+      const retirerBtn =
+        remainingBtns.find((b) => /^Retirer/i.test((b.textContent || "").trim())) ||
+        remainingBtns[remainingBtns.length - 1];
+      const btnContainer = retirerBtn.parentElement;
+      if (!btnContainer) return;
+
+      let memberName = "";
+      let statusText = "";
+      const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        if (remainingBtns[0].compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) break;
+        const txt = (n.textContent || "").trim();
+        if (!txt) continue;
+        if (/^(A JOUR|NON A JOUR|NON \u00c0 JOUR)$/i.test(txt)) {
+          statusText = txt;
+        } else if (!memberName && txt.length >= 2 && txt.length <= 65) {
+          memberName = txt;
+        }
+      }
+
+      const profilBtn = document.createElement("button");
+      profilBtn.type = "button";
+      profilBtn.textContent = "Profil";
+      profilBtn.title = "Voir les informations du membre";
+      profilBtn.dataset.muzikiProfilBtn = "1";
+      profilBtn.style.cssText = retirerBtn.style.cssText || "";
+      profilBtn.style.border = "1px solid #0284c7";
+      profilBtn.style.background = "#f0f9ff";
+      profilBtn.style.color = "#0369a1";
+      profilBtn.style.fontWeight = "600";
+      profilBtn.style.cursor = "pointer";
+
+      profilBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openMemberProfileModal(memberName || "Membre", statusText, card);
+      });
+
+      btnContainer.appendChild(profilBtn);
+    });
+  };
+
+  const enhanceMeetingMemberDropdown = () => {
+    const addrInput = document.getElementById("muziki-pub-adresse");
+    const nameInput = document.getElementById("muziki-pub-membre");
+    const membreWrap = document.getElementById("muziki-pub-membre-wrap");
+    if (!addrInput || !nameInput || !membreWrap) return;
+
+    const members = collectKnownMembers();
+    let dropdown = document.getElementById(SELECT_ID);
+
+    if (!dropdown) {
+      dropdown = document.createElement("select");
+      dropdown.id = SELECT_ID;
+      dropdown.style.cssText =
+        "display:block;width:100%;margin-top:4px;margin-bottom:8px;padding:7px;border:1px solid #0284c7;border-radius:8px;background:#f0f9ff;color:#0f172a;font-weight:600;box-sizing:border-box;";
+
+      const label = document.createElement("label");
+      label.style.cssText = "display:block;font-weight:600;font-size:12px;margin-bottom:4px;color:#0369a1;";
+      label.textContent = "S\u00e9lectionner un membre (remplit l\u0027adresse ci-dessous)";
+
+      membreWrap.insertBefore(label, membreWrap.firstChild);
+      label.appendChild(dropdown);
+
+      dropdown.addEventListener("change", () => {
+        const chosen = dropdown.value;
+        if (!chosen) return;
+        nameInput.value = chosen;
+        nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+        nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+        const prof = getMemberProfileData(chosen, "", null);
+        if (prof && prof.adresse) {
+          addrInput.value = prof.adresse;
+          addrInput.dispatchEvent(new Event("input", { bubbles: true }));
+          addrInput.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+    }
+
+    const currentVal = dropdown.value || nameInput.value || "";
+    const optionsHtml =
+      "<option value=''>-- Choisir un membre --</option>" +
+      members
+        .map((m) => "<option value='" + esc(m) + "'" + (m === currentVal ? " selected" : "") + ">" + esc(m) + "</option>")
+        .join("");
+
+    if (dropdown.innerHTML !== optionsHtml) {
+      dropdown.innerHTML = optionsHtml;
+    }
+  };
+
+  const runAll = () => {
+    cleanupModifierButtonsAndAddProfil();
+    enhanceMeetingMemberDropdown();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", runAll);
+  } else {
+    runAll();
+  }
+
+  const observer = new MutationObserver(() => runAll());
+  observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(runAll, 250);
+  setTimeout(runAll, 700);
+})();
+/* MUZIKI_PROFIL_MEMBRE_END */
+
