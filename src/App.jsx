@@ -7349,3 +7349,190 @@ export default function App() {
   setInterval(relocateInjectedNodesSafely, 700);
 })();
 /* END_MUZIKI_FIX_INSERT_BEFORE */
+
+/* MUZIKI_SOLDE_TABS_FIX_START */
+(function initMuzikiSoldeAndTabsFix() {
+  if (typeof window === "undefined") return;
+
+  const BAR_ID = "muziki-president-tabs-bar";
+  const TABS = [
+    { key: "synthese", label: "Synth\u00e8se" },
+    { key: "membres", label: "Membres" },
+    { key: "cotisations", label: "Cotisations" },
+    { key: "odj_pv", label: "ODJ & PV" },
+    { key: "archives", label: "Archives" }
+  ];
+
+  const computeCanonicalSolde = () => {
+    try {
+      const rawJournal = localStorage.getItem("muziki_journal_encaissements");
+      if (rawJournal) {
+        const parsed = JSON.parse(rawJournal);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const sum = parsed.reduce((acc, item) => acc + (Number(item && item.montant) || 0), 0);
+          if (sum > 0) return sum;
+        }
+      }
+      const rawHorodates = localStorage.getItem("muziki_encaissements_horodates");
+      if (rawHorodates) {
+        const parsedH = JSON.parse(rawHorodates);
+        if (Array.isArray(parsedH) && parsedH.length > 0) {
+          const sumH = parsedH.reduce((acc, item) => acc + (Number(item && item.montant) || 0), 0);
+          if (sumH > 0) return sumH;
+        }
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const syncSoldeDisplay = () => {
+    const canonical = computeCanonicalSolde();
+    if (canonical === null) return;
+
+    const cards = Array.from(document.querySelectorAll("div, section, article"));
+    cards.forEach((el) => {
+      if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return;
+      const txt = (el.textContent || "").trim();
+      if (/Solde du compte/i.test(txt) && txt.length < 120) {
+        const numNodes = Array.from(el.querySelectorAll("*")).filter((n) => {
+          const t = (n.textContent || "").trim();
+          return /^0\s*EUR$/i.test(t) && n.children.length === 0;
+        });
+        numNodes.forEach((n) => {
+          n.textContent = canonical + " EUR";
+        });
+      }
+    });
+  };
+
+  const isPresidentContext = () => {
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    return /Synth\u00e8se Pr\u00e9sidentielle|Solde du compte|Membres inscrits|ODJ & PV/i.test(bodyText);
+  };
+
+  const navigateOrScroll = (key, label) => {
+    const candidates = Array.from(document.querySelectorAll("button, a, [role=tab]")).filter(
+      (el) => !el.closest("#" + BAR_ID) && !el.closest("#muziki-external-widgets-host")
+    );
+
+    const matchBtn = candidates.find((el) => {
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (!t) return false;
+      if (key === "odj_pv") return t.includes("odj") || t.includes("pv");
+      if (key === "synthese") return t.includes("synth") || t.includes("solde");
+      if (key === "membres") return t.includes("membre");
+      if (key === "cotisations") return t.includes("cotisation") || t.includes("tr\u00e9sor") || t.includes("tresor");
+      if (key === "archives") return t.includes("archiv") || t.includes("historique") || t.includes("ex-membre");
+      return t.includes(label.toLowerCase());
+    });
+
+    if (matchBtn) {
+      matchBtn.click();
+      return;
+    }
+
+    const sections = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, section"));
+    const targetSec = sections.find((el) => {
+      if (el.closest("#" + BAR_ID)) return false;
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (t.length > 140) return false;
+      if (key === "synthese") return t.includes("synth\u00e8se pr\u00e9sidentielle") || t.includes("solde du compte");
+      if (key === "cotisations") return t.includes("tr\u00e9sorerie") || t.includes("tresorerie") || t.includes("tableau crois\u00e9");
+      if (key === "odj_pv") return t.includes("odj") || t.includes("pv");
+      return false;
+    });
+
+    if (targetSec && typeof targetSec.scrollIntoView === "function") {
+      targetSec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const mountPresidentTabs = () => {
+    syncSoldeDisplay();
+
+    const existing = document.getElementById(BAR_ID);
+    if (!isPresidentContext()) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    let bar = existing;
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = BAR_ID;
+      bar.setAttribute("role", "tablist");
+      bar.style.cssText = [
+        "display:flex",
+        "flex-wrap:wrap",
+        "gap:8px",
+        "padding:10px 12px",
+        "margin:10px auto",
+        "width:calc(100% - 24px)",
+        "max-width:960px",
+        "background:#f8fafc",
+        "border:1px solid #cbd5e1",
+        "border-radius:10px",
+        "box-sizing:border-box"
+      ].join(";");
+
+      TABS.forEach((tab, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("role", "tab");
+        btn.dataset.presTab = tab.key;
+        btn.textContent = tab.label;
+        btn.style.cssText = [
+          "padding:8px 12px",
+          "border-radius:8px",
+          "border:1px solid #0f766e",
+          "background:" + (index === 0 ? "#0f766e" : "#ffffff"),
+          "color:" + (index === 0 ? "#ffffff" : "#0f172a"),
+          "font-weight:700",
+          "font-size:13px",
+          "cursor:pointer",
+          "white-space:nowrap"
+        ].join(";");
+
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          bar.querySelectorAll("button[data-pres-tab]").forEach((b) => {
+            const active = b === btn;
+            b.style.background = active ? "#0f766e" : "#ffffff";
+            b.style.color = active ? "#ffffff" : "#0f172a";
+          });
+          navigateOrScroll(tab.key, tab.label);
+        });
+
+        bar.appendChild(btn);
+      });
+    }
+
+    const anchor = Array.from(document.querySelectorAll("button, div, section")).find((el) => {
+      if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return false;
+      const t = (el.textContent || "").trim();
+      return /^ODJ & PV$/i.test(t) || /Solde du compte/i.test(t);
+    });
+
+    if (anchor && anchor.parentElement && !anchor.parentElement.contains(bar)) {
+      anchor.parentElement.insertBefore(bar, anchor);
+    } else if (!bar.parentElement) {
+      const root = document.getElementById("root") || document.body;
+      root.insertBefore(bar, root.firstChild);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountPresidentTabs);
+  } else {
+    mountPresidentTabs();
+  }
+
+  const observer = new MutationObserver(() => {
+    mountPresidentTabs();
+  });
+  observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(mountPresidentTabs, 300);
+})();
+/* MUZIKI_SOLDE_TABS_FIX_END */
+
