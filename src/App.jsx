@@ -8008,58 +8008,97 @@ export default function App() {
 
   const esc = (v) => String(v || "").replace(/'/g, "&#39;");
 
-  const findExtraDataInStorage = (name) => {
-    const clean = String(name || "").trim().toLowerCase();
-    const result = {
-      adresse: "",
-      telephone: "",
-      email: "",
-      statut: "",
-      conjoint: "",
-      nbEnfants: "",
-      nomsEnfants: "",
-      nbFreresSoeurs: "",
-      nomsFreresSoeurs: "",
-      pere: "",
-      mere: ""
-    };
-    if (!clean) return result;
+  const extractNameAndStatusFromCard = (card) => {
+    let memberName = "";
+    let statusText = "";
 
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key || key === PROFILES_STORAGE_KEY || key === MEETING_STORAGE_KEY) continue;
-        const val = localStorage.getItem(key);
-        if (!val || !val.toLowerCase().includes(clean)) continue;
-        const parsed = JSON.parse(val);
-        const list = Array.isArray(parsed)
-          ? parsed
-          : (parsed && Array.isArray(parsed.membres) ? parsed.membres : []);
-        const found = list.find((item) => {
-          if (!item || typeof item !== "object") return false;
-          const full = [item.prenom, item.nom, item.name, item.nomComplet]
-            .filter(Boolean)
-            .join(" ")
-            .toLowerCase();
-          return full.includes(clean) || clean.includes(full);
-        });
-        if (found) {
-          if (!result.adresse) result.adresse = String(found.adresse || found.address || found.adresseComplete || found.rue || "").trim();
-          if (!result.telephone) result.telephone = String(found.telephone || found.tel || found.phone || found.mobile || "").trim();
-          if (!result.email) result.email = String(found.email || found.mail || found.courriel || "").trim();
-          if (!result.statut) result.statut = String(found.statut || found.status || found.etat || "").trim();
-          if (!result.conjoint) result.conjoint = String(found.epouse || found.conjoint || found.conjointe || found.spouse || "").trim();
-          if (!result.nbEnfants) result.nbEnfants = String(found.nbEnfants || found.nombreEnfants || "").trim();
-          if (!result.nomsEnfants) result.nomsEnfants = String(found.nomsEnfants || found.enfants || "").trim();
-          if (!result.nbFreresSoeurs) result.nbFreresSoeurs = String(found.nbFreresSoeurs || found.nombreFreresSoeurs || "").trim();
-          if (!result.nomsFreresSoeurs) result.nomsFreresSoeurs = String(found.nomsFreresSoeurs || found.freresSoeurs || "").trim();
-          if (!result.pere) result.pere = String(found.pere || found.nomPrenomPere || "").trim();
-          if (!result.mere) result.mere = String(found.mere || found.nomPrenomMere || "").trim();
-        }
+    const ignored = new Set([
+      "modifier",
+      "contacter",
+      "retirer",
+      "retirer (motif)",
+      "profil",
+      "a jour",
+      "non a jour",
+      "non \u00e0 jour",
+      "synth\u00e8se",
+      "synthese"
+    ]);
+
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parentTag = node.parentElement ? node.parentElement.tagName.toLowerCase() : "";
+      if (parentTag === "button" || parentTag === "input" || parentTag === "textarea" || parentTag === "select") {
+        continue;
       }
-    } catch (_) {}
+      const txt = (node.textContent || "").trim();
+      if (!txt) continue;
+      const lower = txt.toLowerCase();
 
-    return result;
+      if (/^(a jour|non a jour|non \u00e0 jour)$/i.test(txt)) {
+        statusText = txt;
+        continue;
+      }
+
+      if (ignored.has(lower) || /^retirer/i.test(lower)) continue;
+      if (txt.length >= 2 && txt.length <= 55 && !memberName) {
+        memberName = txt;
+      }
+    }
+
+    return { memberName, statusText };
+  };
+
+  const readDomFormHints = (memberName) => {
+    const hints = { adresse: "", telephone: "", email: "", conjoint: "", nomsEnfants: "" };
+    const clean = String(memberName || "").trim().toLowerCase();
+    const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(
+      (el) => !el.closest("#" + MODAL_ID)
+    );
+
+    inputs.forEach((inp) => {
+      const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      if (!hints.telephone && /t\u00e9l|tel|phone/i.test(ph)) hints.telephone = val;
+      if (!hints.email && /mail|courriel/i.test(ph)) hints.email = val;
+      if (!hints.adresse && /adresse/i.test(ph)) hints.adresse = val;
+      if (!hints.conjoint && /conjoint|\u00e9pouse|epouse/i.test(ph)) hints.conjoint = val;
+      if (!hints.nomsEnfants && /enfants/i.test(ph)) hints.nomsEnfants = val;
+    });
+
+    if (clean) {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key || key === PROFILES_STORAGE_KEY || key === MEETING_STORAGE_KEY) continue;
+          const raw = localStorage.getItem(key);
+          if (!raw || !raw.toLowerCase().includes(clean)) continue;
+          const parsed = JSON.parse(raw);
+          const arr = Array.isArray(parsed)
+            ? parsed
+            : (parsed && Array.isArray(parsed.membres) ? parsed.membres : []);
+          const item = arr.find((entry) => {
+            if (!entry || typeof entry !== "object") return false;
+            const full = [entry.prenom, entry.nom, entry.name, entry.nomComplet]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase();
+            return full.includes(clean) || clean.includes(full);
+          });
+          if (item) {
+            if (!hints.adresse) hints.adresse = String(item.adresse || item.address || item.adresseComplete || "").trim();
+            if (!hints.telephone) hints.telephone = String(item.telephone || item.tel || item.phone || "").trim();
+            if (!hints.email) hints.email = String(item.email || item.mail || "").trim();
+            if (!hints.conjoint) hints.conjoint = String(item.conjoint || item.epouse || item.conjointe || "").trim();
+            if (!hints.nomsEnfants) hints.nomsEnfants = String(item.nomsEnfants || item.enfants || "").trim();
+          }
+        }
+      } catch (_) {}
+    }
+
+    return hints;
   };
 
   const getMemberProfileData = (memberName, fallbackStatus, cardEl) => {
@@ -8068,39 +8107,33 @@ export default function App() {
     const lower = clean.toLowerCase();
 
     let stored = profiles[clean];
-    if (!stored) {
+    if (!stored && clean) {
       const matchKey = Object.keys(profiles).find((k) => k.toLowerCase() === lower);
       if (matchKey) stored = profiles[matchKey];
     }
 
     let cardAddr = "";
-    let cardPhone = "";
-    let cardEmail = "";
     if (cardEl) {
       const txt = cardEl.innerText || "";
       const mAddr = txt.match(/(?:Adresse\s*:?\s*)([^\n]+)/i);
       if (mAddr && mAddr[1]) cardAddr = mAddr[1].trim();
-      const mPhone = txt.match(/(?:T\u00e9l(?:\u00e9phone)?\s*:?\s*)([+0-9 .\-]{6,})/i);
-      if (mPhone && mPhone[1]) cardPhone = mPhone[1].trim();
-      const mEmail = txt.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-      if (mEmail && mEmail[0]) cardEmail = mEmail[0].trim();
     }
 
-    const fromStorage = findExtraDataInStorage(clean);
+    const hints = readDomFormHints(clean);
 
     return {
       nom: (stored && stored.nom) || clean || "Membre",
-      statut: (stored && stored.statut) || fallbackStatus || fromStorage.statut || "Non pr\u00e9cis\u00e9",
-      adresse: (stored && stored.adresse) || cardAddr || fromStorage.adresse || "",
-      telephone: (stored && stored.telephone) || cardPhone || fromStorage.telephone || "",
-      email: (stored && stored.email) || cardEmail || fromStorage.email || "",
-      conjoint: (stored && stored.conjoint) || fromStorage.conjoint || "",
-      nbEnfants: (stored && stored.nbEnfants) || fromStorage.nbEnfants || "",
-      nomsEnfants: (stored && stored.nomsEnfants) || fromStorage.nomsEnfants || "",
-      nbFreresSoeurs: (stored && stored.nbFreresSoeurs) || fromStorage.nbFreresSoeurs || "",
-      nomsFreresSoeurs: (stored && stored.nomsFreresSoeurs) || fromStorage.nomsFreresSoeurs || "",
-      pere: (stored && stored.pere) || fromStorage.pere || "",
-      mere: (stored && stored.mere) || fromStorage.mere || ""
+      statut: (stored && stored.statut) || fallbackStatus || "Non pr\u00e9cis\u00e9",
+      adresse: (stored && stored.adresse) || cardAddr || hints.adresse || "",
+      telephone: (stored && stored.telephone) || hints.telephone || "",
+      email: (stored && stored.email) || hints.email || "",
+      conjoint: (stored && stored.conjoint) || hints.conjoint || "",
+      nbEnfants: (stored && stored.nbEnfants) || "",
+      nomsEnfants: (stored && stored.nomsEnfants) || hints.nomsEnfants || "",
+      nbFreresSoeurs: (stored && stored.nbFreresSoeurs) || "",
+      nomsFreresSoeurs: (stored && stored.nomsFreresSoeurs) || "",
+      pere: (stored && stored.pere) || "",
+      mere: (stored && stored.mere) || ""
     };
   };
 
@@ -8110,34 +8143,24 @@ export default function App() {
     Object.keys(profiles).forEach((k) => {
       const p = profiles[k];
       const finalName = (p && p.nom ? p.nom : k || "").trim();
-      if (finalName) names.add(finalName);
+      if (finalName && !/^synth\u00e8se$/i.test(finalName)) names.add(finalName);
     });
 
-    const allCards = Array.from(document.querySelectorAll("div, li, article, tr")).filter(
-      (el) => !el.closest("#" + MODAL_ID) && !el.closest("#muziki-external-widgets-host")
+    const cards = Array.from(document.querySelectorAll("div, li, article")).filter(
+      (el) =>
+        !el.closest("#" + MODAL_ID) &&
+        !el.closest("#muziki-external-widgets-host") &&
+        !el.querySelector("input, textarea, select")
     );
 
-    allCards.forEach((card) => {
-      const btns = Array.from(card.querySelectorAll("button")).filter((b) =>
+    cards.forEach((card) => {
+      const hasActionBtn = Array.from(card.querySelectorAll("button")).some((b) =>
         /^(Contacter|Retirer.*|Profil)$/i.test((b.textContent || "").trim())
       );
-      if (btns.length >= 2 && btns.length <= 4) {
-        const firstBtn = btns[0];
-        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-        let node;
-        while ((node = walker.nextNode())) {
-          if (firstBtn.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) break;
-          const t = (node.textContent || "").trim();
-          if (
-            t &&
-            t.length >= 3 &&
-            t.length <= 60 &&
-            !/^(Modifier|Contacter|Retirer.*|Profil|A JOUR|NON A JOUR|NON \u00c0 JOUR)$/i.test(t)
-          ) {
-            names.add(t);
-            break;
-          }
-        }
+      if (!hasActionBtn) return;
+      const { memberName } = extractNameAndStatusFromCard(card);
+      if (memberName && !/^synth\u00e8se$/i.test(memberName)) {
+        names.add(memberName);
       }
     });
 
@@ -8343,7 +8366,10 @@ export default function App() {
 
   const cleanupModifierButtonsAndAddProfil = () => {
     const cards = Array.from(document.querySelectorAll("div, li, article")).filter(
-      (el) => !el.closest("#" + MODAL_ID) && !el.closest("#muziki-external-widgets-host")
+      (el) =>
+        !el.closest("#" + MODAL_ID) &&
+        !el.closest("#muziki-external-widgets-host") &&
+        !el.querySelector("input, textarea, select")
     );
 
     cards.forEach((card) => {
@@ -8371,20 +8397,8 @@ export default function App() {
       const btnContainer = retirerBtn.parentElement;
       if (!btnContainer) return;
 
-      let memberName = "";
-      let statusText = "";
-      const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
-      let n;
-      while ((n = walker.nextNode())) {
-        if (remainingBtns[0].compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) break;
-        const txt = (n.textContent || "").trim();
-        if (!txt) continue;
-        if (/^(A JOUR|NON A JOUR|NON \u00c0 JOUR)$/i.test(txt)) {
-          statusText = txt;
-        } else if (!memberName && txt.length >= 2 && txt.length <= 65) {
-          memberName = txt;
-        }
-      }
+      const { memberName, statusText } = extractNameAndStatusFromCard(card);
+      if (!memberName || /^synth\u00e8se$/i.test(memberName)) return;
 
       const profilBtn = document.createElement("button");
       profilBtn.type = "button";
@@ -8401,7 +8415,7 @@ export default function App() {
       profilBtn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        openMemberProfileModal(memberName || "Membre", statusText, card);
+        openMemberProfileModal(memberName, statusText, card);
       });
 
       btnContainer.appendChild(profilBtn);
