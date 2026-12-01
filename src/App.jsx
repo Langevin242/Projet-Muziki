@@ -1812,7 +1812,7 @@ export default function App() {
   useEffect(() => {
     const estBanni = (item) => {
       const n = String(item?.nom || item?.nomComplet || item || "").trim().toLowerCase();
-      return nomsBannis.some((b) => n.includes(b));
+      return ["marie kabila", "jean mukendi", "sylvie ngoy"].some((b) => n.includes(b));
     };
 
     if (typeof setMembres === "function") {
@@ -1825,7 +1825,7 @@ export default function App() {
         if (!key) continue;
         const raw = localStorage.getItem(key);
         if (!raw) continue;
-        if (nomsBannis.some((b) => raw.toLowerCase().includes(b))) {
+        if (["marie kabila", "jean mukendi", "sylvie ngoy"].some((b) => raw.toLowerCase().includes(b))) {
           try {
             const parsed = JSON.parse(raw);
             if (Array.isArray(parsed)) {
