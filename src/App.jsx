@@ -7213,7 +7213,10 @@ export default function App() {
             "<button type='button' id='muziki-cancel-profil' style='padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:600;cursor:pointer;'>Fermer</button>" +
             "<button type='button' id='muziki-save-profil-all' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
           "</div>" +
-        "
+          "</div>";
+
+    );
+  }
       {showSignupPanel && (
         <div
           style={{
