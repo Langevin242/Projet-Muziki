@@ -7432,86 +7432,386 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
 }
 
 
+
+
+
 /* MUZIKI_RADICAL_CONNEXION_START */
-if (typeof window !== "undefined" && !window.__MUZIKI_RADICAL_INIT__) {
-  window.__MUZIKI_RADICAL_INIT__ = true;
+if (typeof window !== "undefined" && !window.__MUZIKI_AUTH_BILLING_V1__) {
+  window.__MUZIKI_AUTH_BILLING_V1__ = true;
   window.__MUZIKI_ALLOW_INSTALL_MODAL__ = false;
 
-  const isInstallModalEl = (el) => {
-    if (!el || el.nodeType !== 1) return false;
-    const txt = (el.textContent || "");
-    return txt.includes("Installation & Configuration") || txt.includes("Valider l'installation & inscrire");
+  const COUNTRY_CURRENCY = {
+    "France": "EUR ()",
+    "Belgique": "EUR ()",
+    "Luxembourg": "EUR ()",
+    "Allemagne": "EUR ()",
+    "Espagne": "EUR ()",
+    "Italie": "EUR ()",
+    "Portugal": "EUR ()",
+    "Suisse": "CHF",
+    "Canada": "CAD ($)",
+    "Congo-Brazzaville": "XAF (FCFA)",
+    "RD Congo": "CDF (FC)",
+    "Cameroun": "XAF (FCFA)",
+    "Gabon": "XAF (FCFA)",
+    "Tchad": "XAF (FCFA)",
+    "République centrafricaine": "XAF (FCFA)",
+    "Côte d'Ivoire": "XOF (FCFA)",
+    "Sénégal": "XOF (FCFA)",
+    "Bénin": "XOF (FCFA)",
+    "Togo": "XOF (FCFA)"
+  };
+
+  const escHtml = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const getJson = (key, fallback) => {
+    try {
+      const rawVal = localStorage.getItem(key);
+      return rawVal ? JSON.parse(rawVal) : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  };
+
+  const setJson = (key, val) => {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch (_) {}
+  };
+
+  const syncCotisationToTresorerie = (cfg) => {
+    const montant = parseFloat(String(cfg.cotisationMensuelle || "0").replace(",", ".")) || 0;
+    if (montant <= 0) return;
+
+    const entry = {
+      id: "cotis-" + (cfg.nom || "asso").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + new Date().toISOString().slice(0, 7),
+      type: "cotisation_attendue",
+      source: "Inscription / Configuration",
+      association: cfg.nom || "Association Muziki",
+      pays: cfg.pays || "France",
+      devise: cfg.devise || "EUR ()",
+      montantMensuel: montant,
+      libelle: "Cotisation mensuelle attendue — " + (cfg.nom || "Association"),
+      updatedAt: new Date().toISOString()
+    };
+
+    const list = getJson("muziki_tresorerie", []);
+    const filtered = Array.isArray(list) ? list.filter((x) => x && x.id !== entry.id) : [];
+    filtered.unshift(entry);
+    setJson("muziki_tresorerie", filtered);
+    setJson("muziki_cotisation_mensuelle", { montant, devise: entry.devise, association: entry.association, updatedAt: entry.updatedAt });
+    window.dispatchEvent(new CustomEvent("muziki:cotisation-maj", { detail: entry }));
+  };
+
+  const checkTrialReminder = () => {
+    const sub = getJson("muziki_abonnement_599", null);
+    if (!sub || !sub.trialEndAt) return;
+    if (!sub.paid && Date.now() >= new Date(sub.trialEndAt).getTime()) {
+      if (document.getElementById("muziki-trial-due-banner")) return;
+      const banner = document.createElement("div");
+      banner.id = "muziki-trial-due-banner";
+      banner.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:2147483646;max-width:380px;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,0.2);font-size:12px;font-family:system-ui,-apple-system,sans-serif;";
+      banner.innerHTML =
+        "<div style='font-weight:800;margin-bottom:4px;'>Essai gratuit termine — Abonnement 5,99 /mois</div>" +
+        "<div style='margin-bottom:8px;'>Votre premier mois d'essai est arrive a echeance. Merci de regler l'abonnement de 5,99  pour continuer sans interruption.</div>" +
+        "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
+          "<button type='button' id='mc-dismiss-due' style='padding:5px 10px;border-radius:7px;border:1px solid #d97706;background:#fffbeb;color:#78350f;font-weight:700;cursor:pointer;'>Plus tard</button>" +
+          "<button type='button' id='mc-pay-due' style='padding:5px 12px;border-radius:7px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Payer 5,99 </button>" +
+        "</div>";
+      document.body.appendChild(banner);
+      banner.querySelector("#mc-dismiss-due").addEventListener("click", () => banner.remove());
+      banner.querySelector("#mc-pay-due").addEventListener("click", () => {
+        banner.remove();
+        openAuthOrSignup("signup");
+      });
+    }
   };
 
   const hideAutoModals = () => {
     if (window.__MUZIKI_ALLOW_INSTALL_MODAL__) return;
     document.querySelectorAll("div, section, dialog").forEach((el) => {
-      if (el.id === "muziki-connexion-modal-overlay") return;
+      if (el.id === "muziki-auth-overlay") return;
       const st = window.getComputedStyle(el);
       const isFixed = st.position === "fixed" && parseInt(st.zIndex || "0", 10) >= 50;
-      if (isFixed && isInstallModalEl(el)) {
-        el.style.setProperty("display", "none", "important");
+      if (isFixed) {
+        const txt = el.textContent || "";
+        if (txt.includes("Installation & Configuration") || txt.includes("Valider l'installation & inscrire")) {
+          el.style.setProperty("display", "none", "important");
+        }
       }
     });
   };
 
-  const openCustomSignupModal = () => {
-    if (document.getElementById("muziki-connexion-modal-overlay")) return;
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "{}"); } catch (_) {}
-    const escAttr = (v) => String(v || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;");
+  const sendConfirmationNotice = (payload) => {
+    const notice = {
+      id: "notice-" + Date.now(),
+      to: payload.email,
+      subject: "Notice de confirmation Muziki — " + (payload.nom || "Association"),
+      plan: "Abonnement mensuel 5,99  (1er mois gratuit / essai)",
+      cotisationMensuelle: (payload.cotisationMensuelle || "0") + " " + (payload.devise || "EUR ()"),
+      pays: payload.pays || "France",
+      sentAt: new Date().toLocaleString("fr-FR")
+    };
+    const notices = getJson("muziki_notices_email", []);
+    notices.unshift(notice);
+    setJson("muziki_notices_email", notices);
+
+    const bodyText = encodeURIComponent(
+      "Bonjour " + (payload.presidentNom || "Membre") + ",\n\n" +
+      "Votre inscription et votre configuration pour \"" + (payload.nom || "Muziki") + "\" sont validees.\n" +
+      "- Pays : " + (payload.pays || "France") + "\n" +
+      "- Devise : " + (payload.devise || "EUR ()") + "\n" +
+      "- Cotisation mensuelle attendue (Tresorerie) : " + (payload.cotisationMensuelle || "0") + "\n" +
+      "- Offre : 5,99 /mois (1er mois gratuit / essai)\n\n" +
+      "Cordialement,\nEquipe Muziki"
+    );
+    try {
+      window.open("mailto:" + encodeURIComponent(payload.email || "") + "?subject=" + encodeURIComponent(notice.subject) + "&body=" + bodyText, "_blank");
+    } catch (_) {}
+    return notice;
+  };
+
+  const openAuthOrSignup = (initialMode) => {
+    const existing = document.getElementById("muziki-auth-overlay");
+    if (existing) existing.remove();
+
+    const savedCfg = getJson("muziki_config_installation", {
+      nom: "",
+      logo: "",
+      adresseSiege: "",
+      telephone: "",
+      email: "",
+      presidentNom: "",
+      pays: "France",
+      devise: "EUR ()",
+      cotisationMensuelle: "20",
+      identifiant: "",
+      motDePasse: ""
+    });
+
+    const accounts = getJson("muziki_comptes_membres", []);
+    let mode = initialMode || "login";
+    let logoDataUrl = savedCfg.logo || "";
 
     const overlay = document.createElement("div");
-    overlay.id = "muziki-connexion-modal-overlay";
-    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.62);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
-    overlay.innerHTML =
-      "<div style='width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,0.35);box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;'>" +
-        "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;'>" +
-          "<h3 style='margin:0;font-size:17px;font-weight:800;'>Inscription / Configuration Association</h3>" +
-          "<button type='button' id='mc-x' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
-        "</div>" +
-        "<form id='mc-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
-          "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escAttr(saved.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Logo (URL ou fichier /public, ex. : /logo.png)<input name='logo' type='text' value='" + escAttr(saved.logo) + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escAttr(saved.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escAttr(saved.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escAttr(saved.email) + "' placeholder='contact@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escAttr(saved.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + escAttr(saved.pays) + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + escAttr(saved.cotisation) + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+    overlay.id = "muziki-auth-overlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.68);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;";
+
+    const render = () => {
+      const selectedCountry = savedCfg.pays || "France";
+      const autoCurrency = COUNTRY_CURRENCY[selectedCountry] || savedCfg.devise || "EUR ()";
+
+      overlay.innerHTML =
+        "<div style='width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,0.35);box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;'>" +
+            "<h3 style='margin:0;font-size:17px;font-weight:800;'>" + (mode === "login" ? "Connexion Membre — Muziki" : "Creer un compte & Configuration") + "</h3>" +
+            "<button type='button' id='ma-close' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
           "</div>" +
-          "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:8px;'>" +
-            "<button type='button' id='mc-cancel' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>Annuler</button>" +
-            "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Enregistrer l'inscription</button>" +
-          "</div>" +
-        "</form>" +
-      "</div>";
+          "<div id='ma-feedback' style='display:none;margin-bottom:10px;padding:9px 11px;border-radius:8px;font-size:12px;font-weight:700;'></div>" +
+          (mode === "login"
+            ? (
+              "<form id='ma-login-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
+                "<label style='font-weight:700;'>Identifiant (e-mail ou nom d'utilisateur)<input name='loginId' type='text' required value='" + escHtml(savedCfg.identifiant || savedCfg.email || "") + "' placeholder='ex: membre@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "<label style='font-weight:700;'>Mot de passe<input name='loginPwd' type='password' required placeholder='Votre mot de passe' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;'>" +
+                  "<button type='button' id='ma-go-signup' style='padding:9px 14px;border-radius:8px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Creer compte</button>" +
+                  "<button type='submit' style='padding:9px 18px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Se connecter</button>" +
+                "</div>" +
+              "</form>"
+            )
+            : (
+              "<form id='ma-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+                  "<label style='font-weight:700;'>Identifiant<input name='identifiant' type='text' required value='" + escHtml(savedCfg.identifiant || "") + "' placeholder='Identifiant membre' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                  "<label style='font-weight:700;'>Mot de passe<input name='motDePasse' type='password' required value='" + escHtml(savedCfg.motDePasse || "") + "' placeholder='Mot de passe' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "</div>" +
+                "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escHtml(savedCfg.nom || "") + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "<div style='border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#f8fafc;'>" +
+                  "<label style='font-weight:700;display:block;'>Logo (inserer une photo)<input id='ma-logo-file' type='file' accept='image/*' style='display:block;width:100%;margin-top:6px;font-size:12px;' /></label>" +
+                  "<div id='ma-logo-preview-wrap' style='margin-top:8px;display:" + (logoDataUrl ? "flex" : "none") + ";align-items:center;gap:8px;'>" +
+                    "<img id='ma-logo-img' src='" + escHtml(logoDataUrl) + "' alt='Logo' style='width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;' />" +
+                    "<span style='font-size:11px;color:#475569;'>Photo chargee</span>" +
+                  "</div>" +
+                "</div>" +
+                "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escHtml(savedCfg.adresseSiege || "") + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+                  "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escHtml(savedCfg.telephone || "") + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                  "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escHtml(savedCfg.email || "") + "' placeholder='membre@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "</div>" +
+                "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escHtml(savedCfg.presidentNom || "") + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;'>" +
+                  "<label style='font-weight:700;'>Pays<select id='ma-pays' name='pays' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;'>" +
+                    Object.keys(COUNTRY_CURRENCY).map((p) => "<option value='" + escHtml(p) + "'" + (p === selectedCountry ? " selected" : "") + ">" + escHtml(p) + "</option>").join("") +
+                  "</select></label>" +
+                  "<label style='font-weight:700;'>Monnaie (auto)<input id='ma-devise' name='devise' type='text' readonly value='" + escHtml(autoCurrency) + "' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;box-sizing:border-box;font-weight:700;' /></label>" +
+                  "<label style='font-weight:700;'>Cotisation / mois<input name='cotisationMensuelle' type='number' step='0.01' min='0' required value='" + escHtml(savedCfg.cotisationMensuelle || "20") + "' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                "</div>" +
+                "<div style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#f8fafc;'>" +
+                  "<div style='font-weight:800;margin-bottom:4px;'>Abonnement : 5,99  / mois — 1er mois gratuit (essai)</div>" +
+                  "<div style='font-size:12px;color:#475569;margin-bottom:8px;'>Paiement securise par carte bancaire : une notification sera envoyee sur votre telephone pour valider l'achat, puis une notice vous sera envoyee par e-mail.</div>" +
+                  "<label style='display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;margin-bottom:8px;'>" +
+                    "<input id='ma-trial-only' type='checkbox' checked /> Activer d'abord le 1er mois gratuit (essai) avant prelevement 5,99 /mois" +
+                  "</label>" +
+                  "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+                    "<input name='cardHolder' type='text' placeholder='Titulaire de la carte' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
+                    "<input name='cardNumber' type='text' inputmode='numeric' placeholder='Numero de carte bancaire' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
+                  "</div>" +
+                  "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;'>" +
+                    "<input name='cardExp' type='text' placeholder='MM/AA' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
+                    "<input name='cardCvc' type='text' inputmode='numeric' placeholder='CVC' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
+                  "</div>" +
+                "</div>" +
+                "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;'>" +
+                  "<button type='button' id='ma-back-login' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>J'ai deja un compte</button>" +
+                  "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Valider &amp; envoyer notice</button>" +
+                "</div>" +
+              "</form>"
+            )
+          ) +
+        "</div>";
+
+      const showFb = (msg, ok) => {
+        const fb = overlay.querySelector("#ma-feedback");
+        if (!fb) return;
+        fb.style.display = "block";
+        fb.style.background = ok ? "#dcfce7" : "#fee2e2";
+        fb.style.color = ok ? "#166534" : "#991b1b";
+        fb.textContent = msg;
+      };
+
+      overlay.querySelector("#ma-close").addEventListener("click", () => overlay.remove());
+
+      const goSignup = overlay.querySelector("#ma-go-signup");
+      if (goSignup) {
+        goSignup.addEventListener("click", () => {
+          mode = "signup";
+          render();
+        });
+      }
+
+      const backLogin = overlay.querySelector("#ma-back-login");
+      if (backLogin) {
+        backLogin.addEventListener("click", () => {
+          mode = "login";
+          render();
+        });
+      }
+
+      const loginForm = overlay.querySelector("#ma-login-form");
+      if (loginForm) {
+        loginForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const idVal = String(fd.get("loginId") || "").trim();
+          const pwdVal = String(fd.get("loginPwd") || "");
+          const match = (Array.isArray(accounts) ? accounts : []).find(
+            (a) => (a.identifiant === idVal || a.email === idVal) && a.motDePasse === pwdVal
+          ) || ((savedCfg.identifiant === idVal || savedCfg.email === idVal) && savedCfg.motDePasse && savedCfg.motDePasse === pwdVal ? savedCfg : null);
+
+          if (!match) {
+            showFb("Identifiant ou mot de passe incorrect. Cliquez sur 'Creer compte' si vous n'avez pas encore de compte.", false);
+            return;
+          }
+          localStorage.setItem("muziki_session_active", JSON.stringify({ identifiant: idVal, connectedAt: new Date().toISOString() }));
+          showFb("Connexion reussie. Bienvenue sur Muziki !", true);
+          setTimeout(() => overlay.remove(), 450);
+        });
+      }
+
+      const signupForm = overlay.querySelector("#ma-signup-form");
+      if (signupForm) {
+        const paysSel = overlay.querySelector("#ma-pays");
+        const deviseInp = overlay.querySelector("#ma-devise");
+        if (paysSel && deviseInp) {
+          paysSel.addEventListener("change", () => {
+            deviseInp.value = COUNTRY_CURRENCY[paysSel.value] || "EUR ()";
+          });
+        }
+
+        const fileInp = overlay.querySelector("#ma-logo-file");
+        if (fileInp) {
+          fileInp.addEventListener("change", () => {
+            const f = fileInp.files && fileInp.files[0];
+            if (!f) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              logoDataUrl = String(reader.result || "");
+              const wrap = overlay.querySelector("#ma-logo-preview-wrap");
+              const img = overlay.querySelector("#ma-logo-img");
+              if (wrap && img) {
+                img.src = logoDataUrl;
+                wrap.style.display = "flex";
+              }
+            };
+            reader.readAsDataURL(f);
+          });
+        }
+
+        signupForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const paysVal = String(fd.get("pays") || "France");
+          const deviseVal = COUNTRY_CURRENCY[paysVal] || String(fd.get("devise") || "EUR ()");
+          const trialOnly = Boolean(overlay.querySelector("#ma-trial-only") && overlay.querySelector("#ma-trial-only").checked);
+
+          const payload = {
+            identifiant: String(fd.get("identifiant") || "").trim(),
+            motDePasse: String(fd.get("motDePasse") || ""),
+            nom: String(fd.get("nom") || "").trim(),
+            logo: logoDataUrl,
+            adresseSiege: String(fd.get("adresseSiege") || "").trim(),
+            telephone: String(fd.get("telephone") || "").trim(),
+            email: String(fd.get("email") || "").trim(),
+            presidentNom: String(fd.get("presidentNom") || "").trim(),
+            pays: paysVal,
+            devise: deviseVal,
+            cotisationMensuelle: String(fd.get("cotisationMensuelle") || "0").trim(),
+            updatedAt: new Date().toISOString()
+          };
+
+          const approvedPhone = window.confirm(
+            "Notification envoyee sur votre telephone (" + (payload.telephone || "mobile") + ") :\n" +
+            (trialOnly ? "Activer 1er mois gratuit (essai), puis 5,99 /mois ?" : "Valider le paiement de 5,99  / mois par carte bancaire ?")
+          );
+          if (!approvedPhone) {
+            showFb("Validation sur telephone annulee.", false);
+            return;
+          }
+
+          setJson("muziki_config_installation", payload);
+          localStorage.setItem("muziki_inscription_complete", "true");
+          localStorage.setItem("muziki_session_active", JSON.stringify({ identifiant: payload.identifiant || payload.email, connectedAt: new Date().toISOString() }));
+
+          const updatedAccounts = (Array.isArray(accounts) ? accounts : []).filter((a) => a.identifiant !== payload.identifiant);
+          updatedAccounts.push({ identifiant: payload.identifiant, email: payload.email, motDePasse: payload.motDePasse });
+          setJson("muziki_comptes_membres", updatedAccounts);
+
+          const trialEndAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          setJson("muziki_abonnement_599", {
+            priceEur: 5.99,
+            firstMonthFree: true,
+            trialOnly: trialOnly,
+            paid: !trialOnly,
+            trialEndAt: trialEndAt,
+            updatedAt: new Date().toISOString()
+          });
+
+          syncCotisationToTresorerie(payload);
+          sendConfirmationNotice(payload);
+
+          showFb("Compte enregistre, cotisation ajoutee a la Tresorerie et notice envoyee par mail (" + payload.email + ").", true);
+          setTimeout(() => overlay.remove(), 700);
+        });
+      }
+    };
 
     document.body.appendChild(overlay);
-    const close = () => overlay.remove();
-    overlay.querySelector("#mc-x").addEventListener("click", close);
-    overlay.querySelector("#mc-cancel").addEventListener("click", close);
-    overlay.querySelector("#mc-form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const fd = new FormData(e.currentTarget);
-      const payload = {
-        nom: String(fd.get("nom") || "").trim(),
-        logo: String(fd.get("logo") || "").trim(),
-        adresseSiege: String(fd.get("adresseSiege") || "").trim(),
-        telephone: String(fd.get("telephone") || "").trim(),
-        email: String(fd.get("email") || "").trim(),
-        presidentNom: String(fd.get("presidentNom") || "").trim(),
-        pays: String(fd.get("pays") || "").trim(),
-        cotisation: String(fd.get("cotisation") || "").trim(),
-        updatedAt: new Date().toISOString()
-      };
-      try {
-        localStorage.setItem("muziki_config_installation", JSON.stringify(payload));
-        localStorage.setItem("muziki_inscription_complete", "true");
-      } catch (_) {}
-      close();
-    });
+    render();
   };
 
   const ensureConnexionBtn = () => {
@@ -7528,22 +7828,23 @@ if (typeof window !== "undefined" && !window.__MUZIKI_RADICAL_INIT__) {
       e.preventDefault();
       e.stopPropagation();
       window.__MUZIKI_ALLOW_INSTALL_MODAL__ = true;
-      openCustomSignupModal();
+      openAuthOrSignup("login");
     });
     accueilBtn.insertAdjacentElement("afterend", btn);
   };
 
-  const runSync = () => {
+  const syncLoop = () => {
     hideAutoModals();
     ensureConnexionBtn();
+    checkTrialReminder();
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => { runSync(); setTimeout(runSync, 250); setTimeout(runSync, 800); });
+    document.addEventListener("DOMContentLoaded", () => { syncLoop(); setTimeout(syncLoop, 300); });
   } else {
-    runSync(); setTimeout(runSync, 250); setTimeout(runSync, 800);
+    syncLoop(); setTimeout(syncLoop, 300);
   }
-  const obs = new MutationObserver(() => runSync());
+  const obs = new MutationObserver(() => syncLoop());
   obs.observe(document.documentElement, { childList: true, subtree: true });
 }
 /* MUZIKI_RADICAL_CONNEXION_END */
