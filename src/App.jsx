@@ -1125,7 +1125,7 @@ export default function App() {
       });
       const nouveauMembreObjet = {
         id: 'local-' + Date.now(),
-        nom: nom.trim(),
+        nom: nom.trim(), prenom: (prenom || '').trim(), freresSoeurs, prenomPere: (prenomPere || '').trim(), prenomMere: (prenomMere || '').trim(),
         telephone: telephone.trim(),
         email: email.trim(),
         adresse: adresse.trim(),
@@ -1800,6 +1800,13 @@ export default function App() {
     return notifItem;
   };
   /* MUZIKI_COURRIER_WIRE_END */
+
+  /* MUZIKI_FORM_MEMBRE_CHAMPS_START */
+  const [prenom, setPrenom] = useState("");
+  const [freresSoeurs, setFreresSoeurs] = useState("");
+  const [prenomPere, setPrenomPere] = useState("");
+  const [prenomMere, setPrenomMere] = useState("");
+  /* MUZIKI_FORM_MEMBRE_CHAMPS_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
@@ -3577,11 +3584,17 @@ export default function App() {
                       Ajouter un membre
                     </p>
                     <input
-                      placeholder="Nom complet *"
+                      placeholder="nom *"
                       value={nom}
                       onChange={(e) => setNom(e.target.value)}
                       style={inputStyle}
                       required
+                    />
+                    <input
+                      placeholder="Prénom"
+                      value={prenom}
+                      onChange={(e) => setPrenom(e.target.value)}
+                      style={inputStyle}
                     />
                     <input
                       placeholder="Telephone"
@@ -3636,6 +3649,37 @@ export default function App() {
                           onChange={(e) => setNomMere(e.target.value)}
                           style={inputStyle}
                         />
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}>
+                        <input
+                          placeholder="Prénom du père"
+                          value={prenomPere}
+                          onChange={(e) => setPrenomPere(e.target.value)}
+                          style={inputStyle}
+                        />
+                        <input
+                          placeholder="Prénom de la mère"
+                          value={prenomMere}
+                          onChange={(e) => setPrenomMere(e.target.value)}
+                          style={inputStyle}
+                        />
+                      </div>
+                      <div style={{ marginTop: '8px' }}>
+                        <select
+                          aria-label="Frères et sœurs"
+                          value={freresSoeurs}
+                          onChange={(e) => setFreresSoeurs(e.target.value)}
+                          style={inputStyle}
+                        >
+                          <option value="">Frères et sœurs (sélectionner)</option>
+                          <option value="Aucun (0)">Aucun (0)</option>
+                          <option value="1 frère / sœur">1 frère / sœur</option>
+                          <option value="2 frères et sœurs">2 frères et sœurs</option>
+                          <option value="3 frères et sœurs">3 frères et sœurs</option>
+                          <option value="4 frères et sœurs">4 frères et sœurs</option>
+                          <option value="5 frères et sœurs">5 frères et sœurs</option>
+                          <option value="6 et plus">6 et plus</option>
+                        </select>
                       </div>
                     </div>
                     <button type="submit" style={btnPrimary('#1e293b')}>
