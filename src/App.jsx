@@ -7215,134 +7215,9 @@ export default function App() {
           "</div>" +
           "</div>";
 
-    );
-  }
-      {showSignupPanel && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 99990,
-            backgroundColor: "rgba(15, 23, 42, 0.55)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "14px",
-            boxSizing: "border-box"
-          }}
-        >
-          <div
-            style={{
-              width: "100%",
-              maxWidth: "520px",
-              maxHeight: "90dvh",
-              overflowY: "auto",
-              backgroundColor: "#ffffff",
-              color: "#0f172a",
-              borderRadius: "14px",
-              padding: "18px",
-              boxShadow: "0 20px 45px rgba(15, 23, 42, 0.28)",
-              boxSizing: "border-box"
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-              <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "800" }}>Inscription / Configuration Association</h3>
-              <button
-                type="button"
-                onClick={() => setShowSignupPanel(false)}
-                style={{
-                  border: "1px solid #cbd5e1",
-                  backgroundColor: "#f8fafc",
-                  color: "#0f172a",
-                  borderRadius: "8px",
-                  padding: "4px 10px",
-                  fontWeight: "700",
-                  cursor: "pointer"
-                }}
-              >
-                Fermer
-              </button>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const fd = new FormData(e.currentTarget);
-                const payload = {
-                  nom: String(fd.get("nom") || "").trim(),
-                  logo: String(fd.get("logo") || "").trim(),
-                  adresseSiege: String(fd.get("adresseSiege") || "").trim(),
-                  telephone: String(fd.get("telephone") || "").trim(),
-                  email: String(fd.get("email") || "").trim(),
-                  presidentNom: String(fd.get("presidentNom") || "").trim(),
-                  pays: String(fd.get("pays") || "").trim(),
-                  cotisation: String(fd.get("cotisation") || "").trim(),
-                  updatedAt: new Date().toISOString()
-                };
-                try {
-                  localStorage.setItem("muziki_config_installation", JSON.stringify(payload));
-                  localStorage.setItem("muziki_inscription_complete", "true");
-                } catch (_) {}
-                if (typeof showToast === "function") {
-                  showToast("Informations d'inscription enregistrées");
-                }
-                setShowSignupPanel(false);
-              }}
-              style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px" }}
-            >
-              <label style={{ fontWeight: "700" }}>
-                Nom de l'association
-                <input name="nom" type="text" required placeholder="Ex. : Association Muziki" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-              </label>
-              <label style={{ fontWeight: "700" }}>
-                Logo (URL ou chemin, ex. : /logo.png)
-                <input name="logo" type="text" placeholder="/logo.png" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-              </label>
-              <label style={{ fontWeight: "700" }}>
-                Adresse du siège
-                <input name="adresseSiege" type="text" required placeholder="N°, rue, code postal, ville" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-              </label>
-              <label style={{ fontWeight: "700" }}>
-                Téléphone
-                <input name="telephone" type="tel" required placeholder="+33 6 ... / +242 ..." style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-              </label>
-              <label style={{ fontWeight: "700" }}>
-                Adresse e-mail
-                <input name="email" type="email" required placeholder="president@association.org" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-              </label>
-              <label style={{ fontWeight: "700" }}>
-                Nom du Président
-                <input name="presidentNom" type="text" placeholder="Prénom et nom" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-              </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-                <label style={{ fontWeight: "700" }}>
-                  Pays
-                  <input name="pays" type="text" placeholder="France / Congo..." style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-                </label>
-                <label style={{ fontWeight: "700" }}>
-                  Devise &amp; Cotisation
-                  <input name="cotisation" type="text" placeholder="Ex. : 20 EUR ou 2000 XAF" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
-                </label>
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
-                <button
-                  type="button"
-                  onClick={() => setShowSignupPanel(false)}
-                  style={{ padding: "9px 14px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a", fontWeight: "700", cursor: "pointer" }}
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  style={{ padding: "9px 16px", borderRadius: "8px", border: "none", backgroundColor: "#0f766e", color: "#ffffff", fontWeight: "800", cursor: "pointer" }}
-                >
-                  Enregistrer l'inscription
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-</div>";
+
+
+      
 
       modal.querySelector("#muziki-close-profil").addEventListener("click", () => modal.remove());
       modal.querySelector("#muziki-cancel-profil").addEventListener("click", () => modal.remove());
@@ -7496,3 +7371,62 @@ export default function App() {
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
 
+
+
+if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
+  window.__MUZIKI_CONNEXION_BOUND__ = true;
+  window.addEventListener("muziki:open-signup", () => {
+    if (document.getElementById("muziki-connexion-modal-overlay")) return;
+    const savedRaw = (() => { try { return JSON.parse(localStorage.getItem("muziki_config_installation") || "{}"); } catch (_) { return {}; } })();
+    const overlay = document.createElement("div");
+    overlay.id = "muziki-connexion-modal-overlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
+    overlay.innerHTML =
+      "<div style='width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 20px 45px rgba(15,23,42,0.3);box-sizing:border-box;font-family:inherit;'>" +
+        "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;'>" +
+          "<h3 style='margin:0;font-size:17px;font-weight:800;'>Inscription / Configuration Association</h3>" +
+          "<button type='button' id='mc-close-top' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
+        "</div>" +
+        "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
+          "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + (savedRaw.nom || "").replace(/'/g, "&#39;") + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + (savedRaw.logo || "").replace(/'/g, "&#39;") + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + (savedRaw.adresseSiege || "").replace(/'/g, "&#39;") + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + (savedRaw.telephone || "").replace(/'/g, "&#39;") + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + (savedRaw.email || "").replace(/'/g, "&#39;") + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + (savedRaw.presidentNom || "").replace(/'/g, "&#39;") + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + (savedRaw.pays || "").replace(/'/g, "&#39;") + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + (savedRaw.cotisation || "").replace(/'/g, "&#39;") + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "</div>" +
+          "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:8px;'>" +
+            "<button type='button' id='mc-cancel' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>Annuler</button>" +
+            "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Enregistrer l'inscription</button>" +
+          "</div>" +
+        "</form>" +
+      "</div>";
+    document.body.appendChild(overlay);
+    const closeModal = () => overlay.remove();
+    overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
+    overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
+    overlay.querySelector("#mc-signup-form").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.currentTarget);
+      const data = {
+        nom: String(fd.get("nom") || "").trim(),
+        logo: String(fd.get("logo") || "").trim(),
+        adresseSiege: String(fd.get("adresseSiege") || "").trim(),
+        telephone: String(fd.get("telephone") || "").trim(),
+        email: String(fd.get("email") || "").trim(),
+        presidentNom: String(fd.get("presidentNom") || "").trim(),
+        pays: String(fd.get("pays") || "").trim(),
+        cotisation: String(fd.get("cotisation") || "").trim(),
+        updatedAt: new Date().toISOString()
+      };
+      try {
+        localStorage.setItem("muziki_config_installation", JSON.stringify(data));
+        localStorage.setItem("muziki_inscription_complete", "true");
+      } catch (_) {}
+      closeModal();
+    });
+  });
+}
