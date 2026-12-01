@@ -3486,7 +3486,78 @@ export default function App() {
                   style={inputStyle}
                 />
 
-                <div style={cardStyle}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
+  <button
+    type="button"
+    onClick={() => setOngletTreso4('cotisations')}
+    style={{
+      padding: '9px 10px',
+      borderRadius: '10px',
+      border: 'none',
+      cursor: 'pointer',
+      fontSize: '12px',
+      fontWeight: '800',
+      color: '#ffffff',
+      background: ongletTreso4 === 'cotisations' ? 'linear-gradient(135deg, #059669, #0d9488)' : '#475569',
+      boxShadow: ongletTreso4 === 'cotisations' ? '0 4px 12px rgba(5, 150, 105, 0.3)' : 'none',
+    }}
+  >
+    1. Tableau cotisations (Principal)
+  </button>
+  <button
+    type="button"
+    onClick={() => setOngletTreso4('virement')}
+    style={{
+      padding: '9px 10px',
+      borderRadius: '10px',
+      border: 'none',
+      cursor: 'pointer',
+      fontSize: '12px',
+      fontWeight: '800',
+      color: '#ffffff',
+      background: ongletTreso4 === 'virement' ? 'linear-gradient(135deg, #2563eb, #4f46e5)' : '#475569',
+      boxShadow: ongletTreso4 === 'virement' ? '0 4px 12px rgba(37, 99, 235, 0.3)' : 'none',
+    }}
+  >
+    2. Virement rapide
+  </button>
+  <button
+    type="button"
+    onClick={() => setOngletTreso4('tableaux')}
+    style={{
+      padding: '9px 10px',
+      borderRadius: '10px',
+      border: 'none',
+      cursor: 'pointer',
+      fontSize: '12px',
+      fontWeight: '800',
+      color: '#ffffff',
+      background: ongletTreso4 === 'tableaux' ? 'linear-gradient(135deg, #ea580c, #db2777)' : '#475569',
+      boxShadow: ongletTreso4 === 'tableaux' ? '0 4px 12px rgba(234, 88, 12, 0.3)' : 'none',
+    }}
+  >
+    3. Synth?se &amp; stats
+  </button>
+  <button
+    type="button"
+    onClick={() => setOngletTreso4('suivi')}
+    style={{
+      padding: '9px 10px',
+      borderRadius: '10px',
+      border: 'none',
+      cursor: 'pointer',
+      fontSize: '12px',
+      fontWeight: '800',
+      color: '#ffffff',
+      background: ongletTreso4 === 'suivi' ? 'linear-gradient(135deg, #7c3aed, #2563eb)' : '#475569',
+      boxShadow: ongletTreso4 === 'suivi' ? '0 4px 12px rgba(124, 58, 237, 0.3)' : 'none',
+    }}
+  >
+    4. Suivi membres
+  </button>
+</div>
+{ongletTreso4 === 'cotisations' && (
+  <div style={cardStyle}>
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
                     Tableau dynamique des cotisations
                   </p>
@@ -3537,6 +3608,7 @@ export default function App() {
                     </table>
                   </div>
                 </div>
+)}
 
                 <div style={cardStyle}>
                   <div
