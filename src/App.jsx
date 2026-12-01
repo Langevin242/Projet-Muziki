@@ -2605,10 +2605,13 @@ export default function App() {
               <button
                 onClick={() => naviguer('president', 'odj_pv')}
                 style={{
-                  ...btnPrimary('#0f766e'),
+                  ...btnPrimary('#2563eb'),
                   flex: 1,
                   marginBottom: 0,
-                  opacity: sousPage === 'odj_pv' ? 1 : 0.65,
+                  background: sousPage === 'odj_pv' ? 'linear-gradient(135deg, #2563eb, #4f46e5)' : '#3b82f6',
+                  color: '#ffffff',
+                  fontWeight: '800',
+                  boxShadow: sousPage === 'odj_pv' ? '0 6px 16px rgba(37, 99, 235, 0.32)' : 'none',
                   fontSize: '12px',
                   padding: '10px 8px',
                 }}
@@ -2620,23 +2623,26 @@ export default function App() {
             {sousPage === 'dashboard' && (
               <>
                 <div
-                  className="muziki-ticker-wrap"
                   style={{
-                    backgroundColor: '#fef3c7',
-                    border: '1px solid #f59e0b',
-                    borderRadius: '10px',
-                    padding: '8px 0',
+                    background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+                    border: '1.5px solid #d97706',
+                    borderRadius: '12px',
+                    padding: '10px 14px',
                     marginBottom: '14px',
-                    overflow: 'hidden',
+                    boxShadow: '0 4px 12px rgba(217, 119, 6, 0.14)',
                   }}
                 >
-                  <div className="muziki-ticker-track">
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', paddingRight: '24px' }}>
-                      {bandeauMessage}
-                    </span>
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', paddingRight: '24px' }}>
-                      {bandeauMessage}
-                    </span>
+                  <div
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: '800',
+                      color: '#78350f',
+                      lineHeight: 1.45,
+                      whiteSpace: 'normal',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {bandeauMessage}
                   </div>
                 </div>
 
@@ -2660,8 +2666,14 @@ export default function App() {
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
-                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
-                    <p style={{ fontSize: '11px', color: '#64748b', margin: 0, fontWeight: '600' }}>
+                  <div
+                    onClick={() => naviguer('president', 'odj_pv')}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') naviguer('president', 'odj_pv'); }}
+                    style={{ ...cardStyle, marginBottom: 0, padding: '12px', cursor: 'pointer', border: '1.5px solid #fb923c', background: 'linear-gradient(180deg, #ffffff 0%, #fff7ed 100%)', boxShadow: '0 4px 12px rgba(234, 88, 12, 0.12)' }}
+                  >
+                    <p style={{ fontSize: '11px', color: '#c2410c', margin: 0, fontWeight: '700' }}>
                       Membres non a jour
                     </p>
                     <p style={{ fontSize: '16px', fontWeight: '800', margin: '3px 0 0 0', color: '#ea580c' }}>
