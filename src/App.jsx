@@ -2039,6 +2039,36 @@ export default function App() {
     return () => obs.disconnect();
   }, []);
   /* MUZIKI_ORDER_EDIT_MODAL_END */
+
+  /* MUZIKI_DOM_PURGE_BANNIS_START */
+  useEffect(() => {
+    const cibles = ["marie kabila", "jean mukendi", "sylvie ngoy"];
+    const scrubDom = () => {
+      try {
+        const els = Array.from(document.querySelectorAll("body *"));
+        for (const el of els) {
+          if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.tagName === "SCRIPT") continue;
+          if (el.children.length === 0) {
+            const txt = (el.textContent || "").trim().toLowerCase();
+            if (txt && cibles.some((c) => txt.includes(c))) {
+              const row = el.closest("tr, li, [role='listitem'], [data-membre-id]") || el.parentElement;
+              if (row && row !== document.body && !row.contains(document.querySelector("input, textarea, select"))) {
+                row.remove();
+              } else {
+                el.remove();
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    };
+
+    scrubDom();
+    const obs = new MutationObserver(scrubDom);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+  /* MUZIKI_DOM_PURGE_BANNIS_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
