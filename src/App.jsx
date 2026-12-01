@@ -832,16 +832,21 @@ export default function App() {
   };
 
   const construireMessageContact = (membre) => {
-    if (!membre) return '';
-    const detteM = getTotalPretsDuMembre(membre.nom);
-    if (motifMessageContact === 'convocation_reunion') {
-      return `Bonjour ${(membre.nom) || "membre"}, vous etes convié(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
-    }
-    if (motifMessageContact === 'suivi_pret') {
-      return `Bonjour ${(membre.nom) || "membre"}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} ${deviseDefaut}.`;
-    }
-    return `Bonjour ${(membre.nom) || "membre"}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}). Merci pour votre regularite.`;
-  };
+    const m = membre || membreAContacter || {};
+    const detteM = typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre(m.nom) : 0;
+    const cotisMt = typeof COTISATION_MENSUELLE !== "undefined" ? COTISATION_MENSUELLE : 2000;
+    const dev = String(typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR").replace(/\$\s*EUR/gi, "EUR") || "EUR";
+    const corpsMsg = detteM > 0
+      ? `Nous faisons le point sur votre situation financière au sein de l'association : votre suivi prêt/dette affiche actuellement ${Number(detteM).toLocaleString()} ${dev}. Nous restons à votre disposition pour convenir des modalités de règlement.`
+      : `Nous vous adressons un rappel amical concernant la cotisation mensuelle (${Number(cotisMt).toLocaleString()} ${dev}). Nous vous remercions par avance pour votre régularité.`;
+    const courrier = genererCourrierNotification({
+      membre: m,
+      expediteurRole: typeof vue !== "undefined" ? vue : "Trésorier",
+      objet: detteM > 0 ? "Point de situation prêt / dette" : "Rappel de cotisation mensuelle",
+      corps: corpsMsg,
+    });
+    return courrier.texte;
+  };;
 
   const nettoyerTelephonePourLien = (tel) => (tel || '').replace(/[^\d+]/g, '');
 
@@ -1664,6 +1669,137 @@ export default function App() {
       : 'Aucune absence repetee de suite (2+)';
 
   const bandeauMessage = `${texteNonAJour}   ///   ${texteAbsencesDeux}   ///   `;
+
+
+  /* MUZIKI_COURRIER_NOTIF_START */
+  const resolveCiviliteMembre = (membre) => {
+    const raw = String(
+      membre?.civilite || membre?.genre || membre?.sexe || membre?.titre || ""
+    ).trim().toLowerCase();
+    if (/^(mme|madame|f|femme|féminin|feminin)/.test(raw)) return "Madame";
+    if (/^(m.|mr|monsieur|m|homme|masculin)/.test(raw)) return "Monsieur";
+    return "Madame / Monsieur";
+  };
+
+  const resolveTitreExpediteur = (role) => {
+    const r = String(role || "").trim().toLowerCase();
+    if (r.includes("tresor") || r.includes("trésor")) return "Le Trésorier / La Trésorière";
+    if (r.includes("presid") || r.includes("présid")) return "Le Président / La Présidente";
+    if (r.includes("secret") || r.includes("secrét")) return "Le Secrétaire / La Secrétaire";
+    if (r.includes("admin") || r.includes("bureau")) return "Le Bureau de l'Association";
+    return role ? String(role).trim() : "Le Bureau de l'Association";
+  };
+
+  const genererCourrierNotification = ({
+    membre = {},
+    expediteurRole = "Trésorier",
+    expediteurNom = "",
+    objet = "Information de la trésorerie",
+    corps = "",
+    reference = "",
+  } = {}) => {
+    let nomAsso = "Association Muziki";
+    let villeAsso = "";
+    try {
+      const cfgRaw = localStorage.getItem("muziki_config_installation");
+      if (cfgRaw) {
+        const cfg = JSON.parse(cfgRaw);
+        if (cfg?.nomAssociation) nomAsso = String(cfg.nomAssociation).trim();
+        if (cfg?.ville) villeAsso = String(cfg.ville).trim();
+      }
+    } catch (_) {}
+
+    const dateCourrier = new Date().toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const civilite = resolveCiviliteMembre(membre);
+    const nomComplet = String(
+      membre?.nom || membre?.nomComplet || membre?.fullName || "Membre"
+    ).trim();
+    const titreSignataire = resolveTitreExpediteur(expediteurRole);
+    const enteteLieuDate = villeAsso
+      ? `${villeAsso}, le ${dateCourrier}`
+      : `Le ${dateCourrier}`;
+
+    const lignes = [
+      `${nomAsso.toUpperCase()}`,
+      enteteLieuDate,
+      "",
+      `${civilite} ${nomComplet},`,
+      "",
+      `Objet : ${objet}${reference ? ` (Réf. : ${reference})` : ""}`,
+      "",
+      String(corps || "").trim(),
+      "",
+      "Cordialement,",
+      "",
+      titreSignataire,
+      expediteurNom ? `${expediteurNom} — ${nomAsso}` : nomAsso,
+    ];
+
+    return {
+      entete: nomAsso,
+      date: dateCourrier,
+      destinataire: `${civilite} ${nomComplet}`,
+      expediteur: titreSignataire,
+      texte: lignes.join("\n"),
+    };
+  };
+  /* MUZIKI_COURRIER_NOTIF_END */
+
+  /* MUZIKI_COURRIER_WIRE_START */
+  const [courrierApercu, setCourrierApercu] = useState(null);
+
+  const notifierMembreAvecCourrier = ({
+    membre = {},
+    expediteurRole = "Trésorier",
+    expediteurNom = "",
+    objet = "Notification de l'association",
+    corps = "",
+    reference = "",
+    ouvrirApercu = true,
+  } = {}) => {
+    const courrier = genererCourrierNotification({
+      membre,
+      expediteurRole,
+      expediteurNom,
+      objet,
+      corps,
+      reference,
+    });
+
+    const nomDest = String(membre?.nom || membre?.nomComplet || "Membre").trim();
+    const notifItem = {
+      id: `courrier-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: courrier.date,
+      membre: nomDest,
+      destinataire: courrier.destinataire,
+      association: courrier.entete,
+      expediteur: courrier.expediteur,
+      objet,
+      message: courrier.texte,
+      courrierTexte: courrier.texte,
+      lu: false,
+    };
+
+    if (typeof setNotificationsMembres === "function") {
+      setNotificationsMembres((prev) => [notifItem, ...(Array.isArray(prev) ? prev : [])]);
+    }
+    if (typeof tracerAudit === "function") {
+      tracerAudit(
+        "COURRIER",
+        `Courrier envoyé à ${courrier.destinataire} (${objet}) — Signé : ${courrier.expediteur}`
+      );
+    }
+    if (ouvrirApercu) {
+      setCourrierApercu(notifItem);
+    }
+    return notifItem;
+  };
+  /* MUZIKI_COURRIER_WIRE_END */
 
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
@@ -2579,6 +2715,130 @@ export default function App() {
             <option value="rapprochement_bancaire">Power BI : Rapprochement RIB & virements</option>
           </select>
         </label>
+
+  /* MUZIKI_COURRIER_MODAL_START */
+  {courrierApercu && (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        backgroundColor: "rgba(15, 23, 42, 0.55)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "16px",
+        zIndex: 99999,
+      }}
+    >
+      <div
+        style={{
+          backgroundColor: "#ffffff",
+          color: "#0f172a",
+          borderRadius: "12px",
+          maxWidth: "620px",
+          width: "100%",
+          padding: "20px",
+          boxShadow: "0 20px 45px rgba(15, 23, 42, 0.25)",
+          border: "1px solid #cbd5e1",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+          <div>
+            <div style={{ fontSize: "12px", fontWeight: 700, textTransform: "uppercase", color: "#0369a1" }}>
+              {courrierApercu.association} • {courrierApercu.date}
+            </div>
+            <div style={{ fontSize: "16px", fontWeight: 700 }}>
+              Courrier officiel — {courrierApercu.destinataire}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCourrierApercu(null)}
+            style={{
+              padding: "6px 10px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              background: "#f8fafc",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Fermer
+          </button>
+        </div>
+
+        <pre
+          style={{
+            whiteSpace: "pre-wrap",
+            fontFamily: "inherit",
+            backgroundColor: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            padding: "14px",
+            fontSize: "13.5px",
+            lineHeight: 1.55,
+            maxHeight: "55vh",
+            overflowY: "auto",
+            marginBottom: "14px",
+          }}
+        >
+          {courrierApercu.courrierTexte || courrierApercu.message}
+        </pre>
+
+        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                navigator.clipboard?.writeText(courrierApercu.courrierTexte || courrierApercu.message || "");
+              } catch (_) {}
+            }}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: "1px solid #0284c7",
+              background: "#e0f2fe",
+              color: "#0369a1",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Copier le courrier
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                const win = window.open("", "_blank", "width=720,height=640");
+                if (win) {
+                  const safeText = String(courrierApercu.courrierTexte || courrierApercu.message || "")
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;");
+                  win.document.write(`<html><body style="font-family:Arial,sans-serif;padding:32px;line-height:1.6;"><pre style="white-space:pre-wrap;font-family:inherit;">${safeText}</pre></body></html>`);
+                  win.document.close();
+                  win.print();
+                }
+              } catch (_) {}
+            }}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: "none",
+              background: "#0f172a",
+              color: "#ffffff",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Imprimer / PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  )}
+  /* MUZIKI_COURRIER_MODAL_END */
+
       </div>
     </div>
     <div style={{ marginTop: '10px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f1f5f9', fontSize: '11px', color: '#334155' }}>
