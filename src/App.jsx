@@ -1842,6 +1842,34 @@ export default function App() {
     } catch (_) {}
   }, []);
   /* MUZIKI_PURGE_FICTIFS_END */
+
+  /* MUZIKI_SYNC_LOCAL_MEMBRES_START */
+  useEffect(() => {
+    if (typeof setMembres !== "function") return;
+    try {
+      const raw = localStorage.getItem("muziki_membres_locaux");
+      if (!raw) return;
+      const locaux = JSON.parse(raw);
+      if (!Array.isArray(locaux) || locaux.length === 0) return;
+
+      setMembres((prev) => {
+        const base = Array.isArray(prev) ? prev : [];
+        const idsConnus = new Set(base.map((m) => String(m?.id || "")).filter(Boolean));
+        const nomsConnus = new Set(
+          base.map((m) => String(m?.nom || "").trim().toLowerCase()).filter(Boolean)
+        );
+        const ajouts = locaux.filter((loc) => {
+          const idLoc = String(loc?.id || "");
+          const nomLoc = String(loc?.nom || "").trim().toLowerCase();
+          if (idLoc && idsConnus.has(idLoc)) return false;
+          if (nomLoc && nomsConnus.has(nomLoc)) return false;
+          return true;
+        });
+        return ajouts.length > 0 ? [...base, ...ajouts] : base;
+      });
+    } catch (_) {}
+  }, []);
+  /* MUZIKI_SYNC_LOCAL_MEMBRES_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
