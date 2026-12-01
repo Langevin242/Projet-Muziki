@@ -4793,7 +4793,7 @@ export default function App() {
     if (!document.getElementById("muziki-tiny-footer")) {
       const tiny = document.createElement("div");
       tiny.id = "muziki-tiny-footer";
-      tiny.textContent = "Muziki";
+      tiny.textContent = ""; tiny.style.display = "none";
       tiny.style.cssText = "position:fixed;left:10px;bottom:6px;z-index:99990;font-size:10px;line-height:1;color:rgba(15,23,42,0.45);letter-spacing:0.4px;pointer-events:none;user-select:none;";
       document.body.appendChild(tiny);
     }
