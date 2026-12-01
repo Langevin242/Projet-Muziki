@@ -173,7 +173,7 @@ export function CoucheInstallationMuziki() {
     try { return localStorage.getItem("muziki_stripe_payment_link") || ""; } catch { return ""; }
   });
   const [stripePublishableKey, setStripePublishableKey] = useState(() => {
-    try { return localStorage.getItem("muziki_stripe_pk") || ""; } catch { return ""; }
+    try { return localStorage.getItem("muziki_stripe_pk") || "pk_live_51JRe4aBU05rWDAmd"; } catch { return "pk_live_51JRe4aBU05rWDAmd"; }
   });
 
   const fermerModalInstall = () => {
@@ -429,27 +429,25 @@ export function CoucheInstallationMuziki() {
                   </div>
                 </div>
 
-                <details style={{ marginTop: "8px", fontSize: "12px", color: "#475569" }}>
-                  <summary style={{ cursor: "pointer", fontWeight: "700", color: "#0f172a" }}>
-                    Parametrer mon compte Stripe (Payment Link / Cle publique)
-                  </summary>
-                  <div style={{ display: "grid", gap: "6px", marginTop: "7px" }}>
-                    <input
-                      type="url"
-                      value={stripePaymentLink}
-                      onChange={(e) => setStripePaymentLink(e.target.value)}
-                      placeholder="Lien Stripe Payment Link (https://buy.stripe.com/...)"
-                      style={{ width: "100%", padding: "6px 9px", borderRadius: "7px", border: "1px solid #cbd5e1", background: "#fff", boxSizing: "border-box" }}
-                    />
-                    <input
-                      type="text"
-                      value={stripePublishableKey}
-                      onChange={(e) => setStripePublishableKey(e.target.value)}
-                      placeholder="Cle publique Stripe (pk_live_...)"
-                      style={{ width: "100%", padding: "6px 9px", borderRadius: "7px", border: "1px solid #cbd5e1", background: "#fff", boxSizing: "border-box" }}
-                    />
+                <div style={{ marginTop: "8px", paddingTop: "8px", borderTop: "1px dashed #cbd5e1", display: "grid", gap: "6px", fontSize: "12px" }}>
+                  <div style={{ fontWeight: "700", color: "#0f172a" }}>
+                    Compte Stripe lie (muzikigo.onrender — Mode production)
                   </div>
-                </details>
+                  <input
+                    type="url"
+                    value={stripePaymentLink}
+                    onChange={(e) => setStripePaymentLink(e.target.value)}
+                    placeholder="Coller ici votre lien Stripe Payment Link (https://buy.stripe.com/...)"
+                    style={{ width: "100%", padding: "7px 9px", borderRadius: "7px", border: "1px solid #94a3b8", background: "#fff", boxSizing: "border-box" }}
+                  />
+                  <input
+                    type="text"
+                    value={stripePublishableKey}
+                    onChange={(e) => setStripePublishableKey(e.target.value)}
+                    placeholder="Cle publique Stripe (pk_live_...)"
+                    style={{ width: "100%", padding: "7px 9px", borderRadius: "7px", border: "1px solid #cbd5e1", background: "#fff", boxSizing: "border-box" }}
+                  />
+                </div>
               </div>
             </div>
 
