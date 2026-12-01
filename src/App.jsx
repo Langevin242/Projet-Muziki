@@ -8720,3 +8720,276 @@ if (typeof window !== "undefined" && !window.__MUZIKI_EXCEL_MULTI_V3__) {
   obs.observe(document.documentElement, { childList: true, subtree: true });
 }
 /* MUZIKI_EXCEL_MULTI_END */
+
+/* MUZIKI_LAYOUT_COMPACT_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_LAYOUT_COMPACT_V1__) {
+  window.__MUZIKI_LAYOUT_COMPACT_V1__ = true;
+
+  const COMP_MONTHS = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+  const EXCEL_SHEETS = [
+    "Excel : Onglet 2026",
+    "Excel : Onglet 2027",
+    "Excel : Onglet 2028",
+    "Excel : Synthese 2026-2028",
+    "Excel : Journal mouvements",
+    "Excel : Retards & regularisation",
+    "Excel : Bilan mensuel J-3",
+    "Excel : Presences & Reunions"
+  ];
+
+  const escC = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const readC = (k, fb) => {
+    try {
+      const r = localStorage.getItem(k);
+      return r ? JSON.parse(r) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const getAllTxC = () => {
+    const vir = readC("muziki_virements_recus", []);
+    const enc = readC("muziki_encaissements_membres", []);
+    return [
+      ...(Array.isArray(vir) ? vir : []).map((v) => ({
+        member: v.member || "",
+        month: v.month || "Jan",
+        year: String(v.year || "2026"),
+        amount: parseFloat(v.amount) || 0,
+        mode: v.mode || "Virement",
+        dateLabel: v.dateExact || v.dateLabel || ""
+      })),
+      ...(Array.isArray(enc) ? enc : []).map((e) => ({
+        member: e.member || "",
+        month: e.month || "Jan",
+        year: String(e.year || "2026"),
+        amount: parseFloat(e.amount) || 0,
+        mode: e.mode || "Espece",
+        dateLabel: e.dateExact || ""
+      }))
+    ];
+  };
+
+  const getMembersC = () => {
+    const names = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const walk = (obj) => {
+            if (!obj) return;
+            if (Array.isArray(obj)) return obj.forEach(walk);
+            if (typeof obj === "object") {
+              const nm = obj.nomComplet || obj.fullName || obj.name || obj.nom || obj.prenom;
+              if (typeof nm === "string" && nm.trim().length > 1 && !nm.includes("@")) names.add(nm.trim());
+              Object.values(obj).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
+          };
+          walk(parsed);
+        }
+      }
+    } catch (_) {}
+    if (names.size === 0) ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => names.add(n));
+    return Array.from(names);
+  };
+
+  const buildExcelSheetHtml = (label, members, allTx) => {
+    const clean = label.replace(/^Excels*:s*/i, "");
+    const listM = members;
+
+    if (["Onglet 2026", "Onglet 2027", "Onglet 2028"].includes(clean)) {
+      const yr = clean.replace("Onglet ", "");
+      const yrTx = allTx.filter((t) => String(t.year) === yr);
+      return (
+        "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;'>" +
+          "<strong style='font-size:12px;'>Classeur Excel ? " + escC(clean) + "</strong>" +
+          "<button type='button' id='mcot-export-xls-btn' style='padding:5px 10px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:800;font-size:11px;cursor:pointer;'>Exporter .xls (2026-2028)</button>" +
+        "</div>" +
+        "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#0f172a;color:#fff;'><th style='padding:5px;text-align:left;'>Membre</th>" +
+            COMP_MONTHS.map((m) => "<th style='padding:5px;text-align:center;'>" + m + "</th>").join("") +
+            "<th style='padding:5px;text-align:right;'>Total</th></tr></thead><tbody>" +
+          listM.map((m) => {
+            const tot = yrTx.filter((t) => t.member === m).reduce((a, b) => a + b.amount, 0);
+            return "<tr><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(m) + "</td>" +
+              COMP_MONTHS.map((mo) => {
+                const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+                return "<td style='padding:5px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + (v > 0 ? v.toFixed(0) : "-") + "</td>";
+              }).join("") +
+              "<td style='padding:5px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + tot.toFixed(2) + "</td></tr>";
+          }).join("") +
+        "</tbody></table></div>"
+      );
+    }
+
+    if (clean === "Synthese 2026-2028") {
+      return (
+        "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#0f172a;color:#fff;'><th style='padding:5px;text-align:left;'>Membre</th><th style='padding:5px;text-align:right;'>2026</th><th style='padding:5px;text-align:right;'>2027</th><th style='padding:5px;text-align:right;'>2028</th><th style='padding:5px;text-align:right;'>Cumul</th></tr></thead><tbody>" +
+          listM.map((m) => {
+            const s26 = allTx.filter((t) => t.member === m && t.year === "2026").reduce((a, b) => a + b.amount, 0);
+            const s27 = allTx.filter((t) => t.member === m && t.year === "2027").reduce((a, b) => a + b.amount, 0);
+            const s28 = allTx.filter((t) => t.member === m && t.year === "2028").reduce((a, b) => a + b.amount, 0);
+            return "<tr><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(m) + "</td><td style='padding:5px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + s26.toFixed(2) + "</td><td style='padding:5px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + s27.toFixed(2) + "</td><td style='padding:5px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + s28.toFixed(2) + "</td><td style='padding:5px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + (s26 + s27 + s28).toFixed(2) + "</td></tr>";
+          }).join("") +
+        "</tbody></table></div>"
+      );
+    }
+
+    if (clean === "Journal mouvements") {
+      return (
+        "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:5px;text-align:left;'>Date</th><th style='padding:5px;text-align:left;'>Membre</th><th style='padding:5px;text-align:left;'>Mois</th><th style='padding:5px;text-align:left;'>Mode</th><th style='padding:5px;text-align:right;'>Montant</th></tr></thead><tbody>" +
+          (allTx.length
+            ? allTx.map((t) => "<tr><td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escC(t.dateLabel || "-") + "</td><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(t.member) + "</td><td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escC(t.month + " " + t.year) + "</td><td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escC(t.mode) + "</td><td style='padding:5px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + t.amount.toFixed(2) + "</td></tr>").join("")
+            : "<tr><td colspan='5' style='padding:8px;text-align:center;color:#64748b;'>Aucun mouvement.</td></tr>") +
+        "</tbody></table></div>"
+      );
+    }
+
+    if (clean === "Retards & regularisation") {
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:5px;text-align:left;'>Membre</th><th style='padding:5px;text-align:center;'>Mois payes</th><th style='padding:5px;text-align:center;'>Restants</th><th style='padding:5px;text-align:left;'>Statut</th></tr></thead><tbody>" +
+          listM.map((m) => {
+            const paid = new Set(allTx.filter((t) => t.member === m && t.year === "2026").map((t) => t.month));
+            const rem = Math.max(0, 12 - paid.size);
+            return "<tr><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(m) + "</td><td style='padding:5px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + paid.size + "/12</td><td style='padding:5px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + rem + "</td><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + (rem === 0 ? "A jour" : "En attente") + "</td></tr>";
+          }).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    if (clean === "Bilan mensuel J-3") {
+      const sumAll = allTx.reduce((a, b) => a + b.amount, 0);
+      return "<div style='font-size:11px;line-height:1.6;'><strong>Bilan J-3 :</strong> Total cotisations enregistrees = <strong>" + sumAll.toFixed(2) + "</strong> | Membres = <strong>" + listM.length + "</strong> | Mouvements = <strong>" + allTx.length + "</strong>.</div>";
+    }
+
+    const pres = readC("muziki_reunion_presence", { presents: [] });
+    const pArr = Array.isArray(pres.presents) ? pres.presents : [];
+    return "<div style='font-size:11px;line-height:1.6;'><strong>Presences &amp; Reunions :</strong> " + listM.map((m) => escC(m) + " (" + (pArr.includes(m) ? "Present" : "Absent") + ")").join(" ? ") + "</div>";
+  };
+
+  const triggerXlsDownload = (members, allTx) => {
+    const sheets = ["2026", "2027", "2028"].map((yr) => {
+      const yrTx = allTx.filter((t) => String(t.year) === yr);
+      const head = ["Membre", ...COMP_MONTHS, "Total"].map((h) => "<Cell><Data ss:Type='String'>" + escC(h) + "</Data></Cell>").join("");
+      const body = members.map((m) => {
+        const tot = yrTx.filter((t) => t.member === m).reduce((a, b) => a + b.amount, 0);
+        const cells = COMP_MONTHS.map((mo) => {
+          const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+          return "<Cell><Data ss:Type='Number'>" + v.toFixed(2) + "</Data></Cell>";
+        }).join("");
+        return "<Row><Cell><Data ss:Type='String'>" + escC(m) + "</Data></Cell>" + cells + "<Cell><Data ss:Type='Number'>" + tot.toFixed(2) + "</Data></Cell></Row>";
+      }).join("");
+      return "<Worksheet ss:Name='" + yr + "'><Table><Row>" + head + "</Row>" + body + "</Table></Worksheet>";
+    }).join("");
+
+    const xml = "<?xml version='1.0' encoding='UTF-8'?><Workbook xmlns='urn:schemas-microsoft-com:office:spreadsheet' xmlns:ss='urn:schemas-microsoft-com:office:spreadsheet'>" + sheets + "</Workbook>";
+    const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Muziki_2026_2028.xls";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const applyCompactLayout = () => {
+    // 1. Retirer l'ancien bloc Excel autonome s'il existe, et injecter ses options dans #mcot-sel-table
+    document.getElementById("muziki-excel-multi-dropdown")?.remove();
+    const tSel = document.getElementById("mcot-sel-table");
+    if (tSel) {
+      EXCEL_SHEETS.forEach((optLabel) => {
+        if (!Array.from(tSel.options).some((o) => o.value === optLabel)) {
+          const opt = document.createElement("option");
+          opt.value = optLabel;
+          opt.textContent = optLabel;
+          tSel.appendChild(opt);
+        }
+      });
+
+      const hub = document.getElementById("muziki-cotisations-hub");
+      if (hub && String(tSel.value || "").startsWith("Excel :")) {
+        let excelSlot = hub.querySelector("#mcot-excel-inline-slot");
+        if (!excelSlot) {
+          excelSlot = document.createElement("div");
+          excelSlot.id = "mcot-excel-inline-slot";
+          excelSlot.style.cssText = "margin-top:8px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;";
+          hub.appendChild(excelSlot);
+        }
+        const members = getMembersC();
+        const allTx = getAllTxC();
+        excelSlot.innerHTML = buildExcelSheetHtml(tSel.value, members, allTx);
+        const expBtn = excelSlot.querySelector("#mcot-export-xls-btn");
+        if (expBtn) expBtn.addEventListener("click", () => triggerXlsDownload(members, allTx));
+      } else {
+        document.getElementById("mcot-excel-inline-slot")?.remove();
+      }
+    }
+
+    // 2. Placer les boutons principaux en haut en grille compacte de 4 colonnes
+    const topBar = document.querySelector("header, nav, .top-bar, .navbar") || document.body.firstElementChild;
+    const actionBtns = Array.from(document.querySelectorAll("button")).filter((b) => {
+      if (b.closest("#muziki-members-ergonomic-col") || b.closest("#muziki-cotisations-hub") || b.closest("#muziki-member-action-modal")) return false;
+      const t = (b.textContent || "").trim();
+      return t.length > 0 && t.length <= 28;
+    });
+
+    if (actionBtns.length >= 4) {
+      let grid4 = document.getElementById("muziki-top-4col-actions");
+      if (!grid4) {
+        grid4 = document.createElement("div");
+        grid4.id = "muziki-top-4col-actions";
+        grid4.style.cssText = "display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0;padding:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;";
+        if (topBar && topBar.parentElement) {
+          topBar.insertAdjacentElement("afterend", grid4);
+        } else {
+          document.body.prepend(grid4);
+        }
+      }
+
+      actionBtns.slice(0, 8).forEach((btn) => {
+        btn.style.setProperty("padding", "5px 8px", "important");
+        btn.style.setProperty("font-size", "11px", "important");
+        btn.style.setProperty("min-height", "28px", "important");
+        btn.style.setProperty("width", "100%", "important");
+        btn.style.setProperty("white-space", "nowrap", "important");
+        btn.style.setProperty("overflow", "hidden", "important");
+        btn.style.setProperty("text-overflow", "ellipsis", "important");
+        if (btn.parentElement !== grid4) {
+          grid4.appendChild(btn);
+        }
+      });
+    }
+
+    // 3. S'assurer que la colonne des membres est bien en dessous des boutons du haut
+    const grid4Ref = document.getElementById("muziki-top-4col-actions");
+    const membersCol = document.getElementById("muziki-members-ergonomic-col");
+    if (grid4Ref && membersCol && grid4Ref.parentElement === membersCol.parentElement) {
+      if (membersCol.compareDocumentPosition(grid4Ref) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        grid4Ref.insertAdjacentElement("afterend", membersCol);
+      }
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { applyCompactLayout(); setTimeout(applyCompactLayout, 400); });
+  } else {
+    applyCompactLayout(); setTimeout(applyCompactLayout, 400);
+  }
+  const obs = new MutationObserver(() => applyCompactLayout());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_LAYOUT_COMPACT_END */
