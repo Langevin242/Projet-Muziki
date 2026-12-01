@@ -1714,42 +1714,37 @@ export default function App() {
             </button>
           </div>
 
-          <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-            {logoValide && (
-              <img
-                src="/logo.png"
-                alt="Muziki"
-                onError={() => setLogoValide(false)}
-                style={{ width: '24px', height: '24px', objectFit: 'contain' }}
-              />
-            )}
-            <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
-              Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
-            </span>
-            <span
-              style={{
-                fontSize: '10px',
-                fontWeight: '800',
-                padding: '2px 7px',
-                borderRadius: '999px',
-                backgroundColor: etatEssai.abonne
-                  ? '#dcfce7'
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+
+            <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+              <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
+                Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
+              </span>
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: '800',
+                  padding: '2px 7px',
+                  borderRadius: '999px',
+                  backgroundColor: etatEssai.abonne
+                    ? '#dcfce7'
+                    : etatEssai.expire
+                    ? '#fee2e2'
+                    : '#fef3c7',
+                  color: etatEssai.abonne
+                    ? '#047857'
+                    : etatEssai.expire
+                    ? '#991b1b'
+                    : '#92400e',
+                }}
+              >
+                {etatEssai.abonne
+                  ? 'PRO'
                   : etatEssai.expire
-                  ? '#fee2e2'
-                  : '#fef3c7',
-                color: etatEssai.abonne
-                  ? '#047857'
-                  : etatEssai.expire
-                  ? '#991b1b'
-                  : '#92400e',
-              }}
-            >
-              {etatEssai.abonne
-                ? 'PRO'
-                : etatEssai.expire
-                ? 'EXPIRE'
-                : `ESSAI ${etatEssai.joursRestants}J`}
-            </span>
+                  ? 'EXPIRE'
+                  : `ESSAI ${etatEssai.joursRestants}J`}
+              </span>
+            </div>
           </div>
         </div>
       </header>
