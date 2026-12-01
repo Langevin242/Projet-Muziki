@@ -8406,24 +8406,50 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 /* MUZIKI_MEMBRES_ACTIONS_END */
 
 /* MUZIKI_RETIRE_RETARD_AUTO_START */
-if (typeof window !== "undefined" && !window.__MUZIKI_RETIRE_RETARD_AUTO_V1__) {
-  window.__MUZIKI_RETIRE_RETARD_AUTO_V1__ = true;
+if (typeof window !== "undefined" && !window.__MUZIKI_RETIRE_RETARD_AUTO_V2__) {
+  window.__MUZIKI_RETIRE_RETARD_AUTO_V2__ = true;
+
+  const restoreRoot = () => {
+    const root = document.getElementById("root");
+    if (root && root.getAttribute("data-muziki-hidden") === "1") {
+      root.removeAttribute("data-muziki-hidden");
+      root.style.removeProperty("display");
+    }
+    document.querySelectorAll('[data-muziki-hidden="1"]').forEach((el) => {
+      if (el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") {
+        el.removeAttribute("data-muziki-hidden");
+        el.style.removeProperty("display");
+      }
+    });
+  };
 
   const removeRetardAndAutoBlock = () => {
-    const targets = ["membres en retard", "encaissement automatique", "declencher auto", "d?clencher auto"];
-    const candidates = Array.from(document.querySelectorAll("section, div, article, aside, form"));
+    restoreRoot();
+    const keywords = ["membres en retard", "encaissement automatique", "declencher auto", "d?clencher auto"];
+    const nodes = Array.from(document.querySelectorAll("section, article, aside, form, div"));
 
-    for (const el of candidates) {
-      if (el.id === "muziki-members-ergonomic-col" || el.id === "muziki-cotisations-hub" || el.id === "muziki-member-action-modal") continue;
-      if (el.closest && (el.closest("#muziki-members-ergonomic-col") || el.closest("#muziki-cotisations-hub"))) continue;
+    for (const el of nodes) {
+      if (!el || el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") continue;
+      if (el.contains(document.getElementById("root"))) continue;
+      if (
+        el.id === "muziki-members-ergonomic-col" ||
+        el.id === "muziki-cotisations-hub" ||
+        el.id === "muziki-member-action-modal" ||
+        el.id === "muziki-presence-2col-panel" ||
+        el.id === "muziki-president-notifications-box"
+      ) continue;
+      if (el.closest && (
+        el.closest("#muziki-members-ergonomic-col") ||
+        el.closest("#muziki-cotisations-hub") ||
+        el.closest("#muziki-presence-2col-panel")
+      )) continue;
 
       const txt = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
-      const matches = targets.some((t) => txt.includes(t));
-      if (!matches) continue;
+      if (!keywords.some((k) => txt.includes(k))) continue;
 
-      // Eviter de masquer un conteneur parent trop large qui engloberait toute la page
-      const hasMajorHeader = el.querySelector("h1, nav");
-      if (hasMajorHeader || txt.length > 2200) continue;
+      // Cibler uniquement un bloc compact (jamais un grand conteneur de page)
+      const hasNavOrMain = el.querySelector("nav, header, main") || el.querySelectorAll("button, a, input, select").length > 14;
+      if (hasNavOrMain || txt.length > 900) continue;
 
       el.style.setProperty("display", "none", "important");
       el.setAttribute("data-muziki-hidden", "1");
@@ -8431,9 +8457,9 @@ if (typeof window !== "undefined" && !window.__MUZIKI_RETIRE_RETARD_AUTO_V1__) {
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => { removeRetardAndAutoBlock(); setTimeout(removeRetardAndAutoBlock, 350); });
+    document.addEventListener("DOMContentLoaded", () => { removeRetardAndAutoBlock(); setTimeout(removeRetardAndAutoBlock, 300); setTimeout(removeRetardAndAutoBlock, 900); });
   } else {
-    removeRetardAndAutoBlock(); setTimeout(removeRetardAndAutoBlock, 350);
+    removeRetardAndAutoBlock(); setTimeout(removeRetardAndAutoBlock, 300); setTimeout(removeRetardAndAutoBlock, 900);
   }
 
   const obs = new MutationObserver(() => removeRetardAndAutoBlock());
