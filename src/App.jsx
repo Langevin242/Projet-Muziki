@@ -8995,12 +8995,14 @@ if (typeof window !== "undefined" && !window.__MUZIKI_LAYOUT_COMPACT_V1__) {
 /* MUZIKI_LAYOUT_COMPACT_END */
 
 /* MUZIKI_PRESIDENT_MODULE_START */
-if (typeof window !== "undefined" && !window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V1__) {
-  window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V1__ = true;
+if (typeof window !== "undefined" && !window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V2__) {
+  window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V2__ = true;
 
-  const hideOnlyNotifAndTresorerie = () => {
+  let timerId = null;
+
+  const runOnceClean = () => {
     const root = document.getElementById("root");
-    if (root && root.getAttribute("data-muziki-hidden") === "1") {
+    if (root) {
       root.removeAttribute("data-muziki-hidden");
       root.style.removeProperty("display");
     }
@@ -9008,42 +9010,48 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V1__
     document.getElementById("muziki-president-isolated-box")?.remove();
     document.getElementById("muziki-president-module")?.remove();
 
-    const notifEl = document.getElementById("muziki-president-notifications-box");
-    if (notifEl) {
-      notifEl.style.setProperty("display", "none", "important");
-      notifEl.setAttribute("data-muziki-removed", "1");
+    const notifBox = document.getElementById("muziki-president-notifications-box");
+    if (notifBox) {
+      notifBox.style.setProperty("display", "none", "important");
     }
 
-    const targets = ["notifications president", "notifications pr?sident", "tresorie predictive", "tr?sorie pr?dictive"];
-    const nodes = Array.from(document.querySelectorAll("div, section, article, aside"));
-
-    for (const el of nodes) {
+    const leaves = Array.from(document.querySelectorAll("div, section, article"));
+    for (let i = 0; i < leaves.length; i++) {
+      const el = leaves[i];
       if (!el || el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") continue;
       if (root && el.contains(root)) continue;
-      if (el.closest && (
-        el.closest("#muziki-members-ergonomic-col") ||
-        el.closest("#muziki-cotisations-hub") ||
-        el.closest("#muziki-top-4col-actions")
-      )) continue;
 
-      const txt = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
-      if (!txt || txt.length > 420) continue;
-      if (el.querySelector("nav, header, main") || el.querySelectorAll("button, a, input, select").length > 3) continue;
+      const rawText = (el.textContent || "").trim();
+      if (!rawText || rawText.length > 260) continue;
 
-      if (targets.some((t) => txt.includes(t))) {
-        el.style.setProperty("display", "none", "important");
-        el.setAttribute("data-muziki-removed", "1");
+      const lower = rawText.toLowerCase();
+      const isNotif = lower.startsWith("notifications president") || lower.startsWith("notifications pr?sident");
+      const isTresorerie = lower.includes("tresorie predictive") || lower.includes("tr?sorie pr?dictive");
+
+      if (isNotif || isTresorerie) {
+        if (el.querySelectorAll("button, a, input, select").length <= 2) {
+          el.style.setProperty("display", "none", "important");
+        }
       }
     }
   };
 
+  const scheduleClean = () => {
+    if (timerId) clearTimeout(timerId);
+    timerId = setTimeout(runOnceClean, 180);
+  };
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => { hideOnlyNotifAndTresorerie(); setTimeout(hideOnlyNotifAndTresorerie, 300); setTimeout(hideOnlyNotifAndTresorerie, 900); });
+    document.addEventListener("DOMContentLoaded", () => {
+      runOnceClean();
+      setTimeout(runOnceClean, 500);
+    }, { once: true });
   } else {
-    hideOnlyNotifAndTresorerie(); setTimeout(hideOnlyNotifAndTresorerie, 300); setTimeout(hideOnlyNotifAndTresorerie, 900);
+    runOnceClean();
+    setTimeout(runOnceClean, 500);
   }
 
-  const obs = new MutationObserver(() => hideOnlyNotifAndTresorerie());
-  obs.observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener("hashchange", scheduleClean);
+  window.addEventListener("popstate", scheduleClean);
 }
 /* MUZIKI_PRESIDENT_MODULE_END */
