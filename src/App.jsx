@@ -9099,3 +9099,337 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CLEAN_STABLE_V1__) {
   }
 }
 /* MUZIKI_CLEAN_STABLE_END */
+
+/* MUZIKI_BUREAU_CLEAN_V1_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_BUREAU_CLEAN_V1__) {
+  window.__MUZIKI_BUREAU_CLEAN_V1__ = true;
+
+  const MONTHS_B = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+  const SHEETS_B = [
+    "2026",
+    "2027",
+    "2028",
+    "Synthese 2026-2028",
+    "Journal mouvements",
+    "Retards & regularisation",
+    "Bilan mensuel J-3",
+    "Presences & Reunions"
+  ];
+
+  const escB = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const readB = (k, fb) => {
+    try {
+      const r = localStorage.getItem(k);
+      return r ? JSON.parse(r) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const getMembersB = () => {
+    const set = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const p = JSON.parse(localStorage.getItem(key) || "null");
+          const walk = (o) => {
+            if (!o) return;
+            if (Array.isArray(o)) return o.forEach(walk);
+            if (typeof o === "object") {
+              const nm = o.nomComplet || o.fullName || o.name || o.nom || o.prenom;
+              if (typeof nm === "string" && nm.trim().length > 1 && !nm.includes("@")) set.add(nm.trim());
+              Object.values(o).forEach((v) => { if (typeof v === "object") walk(v); });
+            }
+          };
+          walk(p);
+        }
+      }
+    } catch (_) {}
+    if (set.size === 0) ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => set.add(n));
+    return Array.from(set);
+  };
+
+  const getTxB = () => {
+    const vir = readB("muziki_virements_recus", []);
+    const enc = readB("muziki_encaissements_membres", []);
+    return [
+      ...(Array.isArray(vir) ? vir : []).map((v) => ({
+        member: v.member || "",
+        month: v.month || "Jan",
+        year: String(v.year || "2026"),
+        amount: parseFloat(v.amount) || 0,
+        mode: v.mode || "Virement",
+        dateLabel: v.dateExact || v.dateLabel || ""
+      })),
+      ...(Array.isArray(enc) ? enc : []).map((e) => ({
+        member: e.member || "",
+        month: e.month || "Jan",
+        year: String(e.year || "2026"),
+        amount: parseFloat(e.amount) || 0,
+        mode: e.mode || "Espece",
+        dateLabel: e.dateExact || ""
+      }))
+    ];
+  };
+
+  const buildWorkbookXmlB = (members, tx) => {
+    const sheetsXml = SHEETS_B.map((sh) => {
+      let headers = ["Membre", "Valeur"];
+      let rows = [];
+
+      if (["2026", "2027", "2028"].includes(sh)) {
+        const yrTx = tx.filter((t) => String(t.year) === sh);
+        headers = ["Membre", ...MONTHS_B, "Total " + sh];
+        rows = members.map((m) => {
+          let s = 0;
+          const vals = MONTHS_B.map((mo) => {
+            const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+            s += v;
+            return v.toFixed(2);
+          });
+          return [m, ...vals, s.toFixed(2)];
+        });
+      } else if (sh === "Synthese 2026-2028") {
+        headers = ["Membre", "2026", "2027", "2028", "Cumul"];
+        rows = members.map((m) => {
+          const s26 = tx.filter((t) => t.member === m && t.year === "2026").reduce((a, b) => a + b.amount, 0);
+          const s27 = tx.filter((t) => t.member === m && t.year === "2027").reduce((a, b) => a + b.amount, 0);
+          const s28 = tx.filter((t) => t.member === m && t.year === "2028").reduce((a, b) => a + b.amount, 0);
+          return [m, s26.toFixed(2), s27.toFixed(2), s28.toFixed(2), (s26 + s27 + s28).toFixed(2)];
+        });
+      } else if (sh === "Journal mouvements") {
+        headers = ["Date", "Annee", "Mois", "Membre", "Mode", "Montant"];
+        rows = tx.map((t) => [t.dateLabel || "-", t.year, t.month, t.member, t.mode, t.amount.toFixed(2)]);
+      } else if (sh === "Retards & regularisation") {
+        headers = ["Membre", "Mois payes", "Restants", "Statut"];
+        rows = members.map((m) => {
+          const paid = new Set(tx.filter((t) => t.member === m && t.year === "2026").map((t) => t.month));
+          const rem = Math.max(0, 12 - paid.size);
+          return [m, String(paid.size), String(rem), rem === 0 ? "A jour" : "En attente"];
+        });
+      } else if (sh === "Bilan mensuel J-3") {
+        headers = ["Indicateur", "Valeur"];
+        rows = [
+          ["Total cotisations", tx.reduce((a, b) => a + b.amount, 0).toFixed(2)],
+          ["Nombre de membres", String(members.length)],
+          ["Nombre de mouvements", String(tx.length)]
+        ];
+      } else {
+        const pres = readB("muziki_reunion_presence", { presents: [] });
+        const pList = Array.isArray(pres.presents) ? pres.presents : [];
+        headers = ["Membre", "Presence reunion"];
+        rows = members.map((m) => [m, pList.includes(m) ? "Present" : "Absent / Non pointe"]);
+      }
+
+      const headXml = headers.map((h) => "<Cell><Data ss:Type='String'>" + escB(h) + "</Data></Cell>").join("");
+      const bodyXml = rows
+        .map((r) => "<Row>" + r.map((c, idx) => {
+          const isNum = idx > 0 && !isNaN(Number(c)) && String(c).trim() !== "";
+          return "<Cell><Data ss:Type='" + (isNum ? "Number" : "String") + "'>" + escB(c) + "</Data></Cell>";
+        }).join("") + "</Row>")
+        .join("");
+      const safeName = sh.slice(0, 31).replace(/[\/?*[]:]/g, "-");
+      return "<Worksheet ss:Name='" + escB(safeName) + "'><Table><Row>" + headXml + "</Row>" + bodyXml + "</Table></Worksheet>";
+    }).join("");
+
+    return "<?xml version='1.0' encoding='UTF-8'?><Workbook xmlns='urn:schemas-microsoft-com:office:spreadsheet' xmlns:ss='urn:schemas-microsoft-com:office:spreadsheet'>" + sheetsXml + "</Workbook>";
+  };
+
+  const downloadFileB = (filename, content, mime) => {
+    const blob = new Blob([content], { type: mime || "application/octet-stream;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  // CRC32 + archive ZIP standard sans dependance externe
+  const crc32Table = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  const crc32B = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) c = crc32Table[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+
+  const buildSimpleZipB = (files) => {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    files.forEach((f) => {
+      const nameBytes = enc.encode(f.name);
+      const dataBytes = enc.encode(f.content);
+      const crc = crc32B(dataBytes);
+      const size = dataBytes.length;
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(4, 20, true);
+      dv.setUint16(6, 0x0800, true);
+      dv.setUint16(8, 0, true);
+      dv.setUint16(10, 0, true);
+      dv.setUint16(12, 0, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, size, true);
+      dv.setUint32(22, size, true);
+      dv.setUint16(26, nameBytes.length, true);
+      dv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+
+      localParts.push(lh, dataBytes);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cdv = new DataView(ch.buffer);
+      cdv.setUint32(0, 0x02014b50, true);
+      cdv.setUint16(4, 20, true);
+      cdv.setUint16(6, 20, true);
+      cdv.setUint16(8, 0x0800, true);
+      cdv.setUint16(10, 0, true);
+      cdv.setUint16(12, 0, true);
+      cdv.setUint16(14, 0, true);
+      cdv.setUint32(16, crc, true);
+      cdv.setUint32(20, size, true);
+      cdv.setUint32(24, size, true);
+      cdv.setUint16(28, nameBytes.length, true);
+      cdv.setUint16(30, 0, true);
+      cdv.setUint16(32, 0, true);
+      cdv.setUint16(34, 0, true);
+      cdv.setUint16(36, 0, true);
+      cdv.setUint32(38, 0, true);
+      cdv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+
+      centralParts.push(ch);
+      offset += lh.length + dataBytes.length;
+    });
+
+    const centralSize = centralParts.reduce((a, b) => a + b.length, 0);
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true);
+    edv.setUint16(4, 0, true);
+    edv.setUint16(6, 0, true);
+    edv.setUint16(8, files.length, true);
+    edv.setUint16(10, files.length, true);
+    edv.setUint32(12, centralSize, true);
+    edv.setUint32(16, offset, true);
+    edv.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+  };
+
+  const renderBureauBarAndPanel = () => {
+    const root = document.getElementById("root");
+    if (!root) return;
+
+    const notif = document.getElementById("muziki-president-notifications-box");
+    if (notif) notif.style.setProperty("display", "none", "important");
+
+    document.getElementById("muziki-top-4col-actions")?.remove();
+
+    let bar = document.getElementById("muziki-bureau-4col-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "muziki-bureau-4col-bar";
+      bar.style.cssText = "display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px auto;max-width:960px;padding:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;";
+      bar.innerHTML =
+        "<button type='button' id='mb-btn-xls' style='padding:6px 8px;font-size:11px;font-weight:800;border:none;border-radius:7px;background:#0f766e;color:#fff;cursor:pointer;'>Export Excel (.xls)</button>" +
+        "<button type='button' id='mb-btn-zip' style='padding:6px 8px;font-size:11px;font-weight:800;border:none;border-radius:7px;background:#1e293b;color:#fff;cursor:pointer;'>Archive ZIP</button>" +
+        "<button type='button' id='mb-btn-toggle' style='padding:6px 8px;font-size:11px;font-weight:800;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;cursor:pointer;'>Membres &amp; Tableaux</button>" +
+        "<button type='button' id='mb-btn-home' style='padding:6px 8px;font-size:11px;font-weight:800;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#0f172a;cursor:pointer;'>Accueil Roles</button>";
+      root.insertAdjacentElement("beforebegin", bar);
+
+      bar.querySelector("#mb-btn-xls").addEventListener("click", () => {
+        const xml = buildWorkbookXmlB(getMembersB(), getTxB());
+        downloadFileB("Muziki_Classeur_2026_2028.xls", xml, "application/vnd.ms-excel;charset=utf-8;");
+      });
+
+      bar.querySelector("#mb-btn-zip").addEventListener("click", () => {
+        const members = getMembersB();
+        const tx = getTxB();
+        const xml = buildWorkbookXmlB(members, tx);
+        const zipBlob = buildSimpleZipB([
+          { name: "Muziki_Classeur_2026_2028.xls", content: xml },
+          { name: "mouvements.json", content: JSON.stringify(tx, null, 2) },
+          { name: "membres.json", content: JSON.stringify(members, null, 2) }
+        ]);
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Muziki_Archive_Bureau.zip";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      bar.querySelector("#mb-btn-toggle").addEventListener("click", () => {
+        const p = document.getElementById("muziki-bureau-workspace-panel");
+        if (p) p.style.display = p.style.display === "none" ? "block" : "none";
+      });
+
+      bar.querySelector("#mb-btn-home").addEventListener("click", () => {
+        window.location.hash = "";
+        window.location.reload();
+      });
+    }
+
+    let panel = document.getElementById("muziki-bureau-workspace-panel");
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = "muziki-bureau-workspace-panel";
+      panel.style.cssText = "margin:8px auto 14px;max-width:960px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#ffffff;color:#0f172a;font-size:12px;";
+      bar.insertAdjacentElement("afterend", panel);
+
+      const drawPanel = () => {
+        const members = getMembersB();
+        const tx = getTxB();
+        panel.innerHTML =
+          "<div style='display:grid;grid-template-columns:220px 1fr;gap:12px;'>" +
+            "<div style='border:1px solid #e2e8f0;border-radius:10px;padding:8px;background:#f8fafc;'>" +
+              "<div style='font-weight:800;margin-bottom:6px;'>Membres (" + members.length + ")</div>" +
+              members.map((m) => "<div style='padding:4px 6px;border-bottom:1px solid #e2e8f0;font-weight:700;'>" + escB(m) + "</div>").join("") +
+            "</div>" +
+            "<div style='border:1px solid #e2e8f0;border-radius:10px;padding:8px;'>" +
+              "<div style='font-weight:800;margin-bottom:6px;'>Suivi cotisations &amp; classeur multi-onglets (2026-2028)</div>" +
+              "<div style='color:#475569;font-size:11px;'>Mouvements enregistres : <strong>" + tx.length + "</strong> ? Utilise les boutons <strong>Export Excel (.xls)</strong> ou <strong>Archive ZIP</strong> en haut.</div>" +
+            "</div>" +
+          "</div>";
+      };
+      drawPanel();
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      renderBureauBarAndPanel();
+      setTimeout(renderBureauBarAndPanel, 350);
+    }, { once: true });
+  } else {
+    renderBureauBarAndPanel();
+    setTimeout(renderBureauBarAndPanel, 350);
+  }
+}
+/* MUZIKI_BUREAU_CLEAN_V1_END */
