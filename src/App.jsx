@@ -1801,25 +1801,28 @@ export default function App() {
   };
   /* MUZIKI_COURRIER_WIRE_END */
 
-
   /* MUZIKI_SEED_MEMBRES_SECRETAIRE_START */
   useEffect(() => {
     if (typeof setMembres !== "function") return;
 
+    const kembelaFiche = {
+      nom: "Kembela Bihemi",
+      civilite: "Monsieur",
+      telephone: "0644266200",
+      email: "lakembebe@gmail.com",
+      conjoint: "Hermancia",
+      conjointe: "Hermancia",
+      nom_conjoint: "Hermancia",
+      adresse: "4 , allée Pauline Isabelle Utile",
+      nbEnfants: 4,
+      nomsEnfants: "Laurys, Polesema, Belkina, Belkina",
+      noms_enfants: "Laurys, Polesema, Belkina, Belkina",
+      enfants: ["Laurys", "Polesema", "Belkina", "Belkina"],
+      statut: "A JOUR",
+    };
+
     const membresAInserer = [
-      {
-        nom: "Kembela Bihemi",
-        civilite: "Monsieur",
-        telephone: "0644266200",
-        email: "lakembebe@gmail.com",
-        conjoint: "Hermancia",
-        conjointe: "Hermancia",
-        adresse: "4 , allée Pauline Isabelle Utile",
-        nbEnfants: 4,
-        nomsEnfants: "Laurys, Polesema, Belkina, Belkina",
-        enfants: ["Laurys", "Polesema", "Belkina", "Belkina"],
-        statut: "A JOUR",
-      },
+      kembelaFiche,
       { nom: "Alfred Mbandza", statut: "A JOUR" },
       { nom: "Arnaud Nzoungou", statut: "A JOUR" },
       { nom: "Anicet Loubassou", statut: "A JOUR" },
@@ -1846,18 +1849,8 @@ export default function App() {
           modifie = true;
           return {
             ...m,
-            nom: "Kembela Bihemi",
-            civilite: m?.civilite || "Monsieur",
-            telephone: m?.telephone || "0644266200",
-            email: m?.email || "lakembebe@gmail.com",
-            conjoint: m?.conjoint || "Hermancia",
-            conjointe: m?.conjointe || "Hermancia",
-            adresse: m?.adresse || "4 , allée Pauline Isabelle Utile",
-            nbEnfants: m?.nbEnfants || 4,
-            nomsEnfants: m?.nomsEnfants || "Laurys, Polesema, Belkina, Belkina",
-            enfants: Array.isArray(m?.enfants) && m.enfants.length > 0
-              ? m.enfants
-              : ["Laurys", "Polesema", "Belkina", "Belkina"],
+            ...kembelaFiche,
+            civilite: m?.civilite || kembelaFiche.civilite,
           };
         }
         return m;
