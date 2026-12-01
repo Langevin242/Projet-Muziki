@@ -6071,6 +6071,12 @@ export default function App() {
     isApplying = true;
     try {
       ensureModalAndFooter();
+      document.documentElement.style.setProperty("width", "100%", "important");
+      document.documentElement.style.setProperty("min-height", "100dvh", "important");
+      document.body.style.setProperty("width", "100%", "important");
+      document.body.style.setProperty("min-height", "100dvh", "important");
+      document.body.style.setProperty("margin", "0", "important");
+      document.body.style.setProperty("max-width", "100%", "important");
 
       let pays = window.MUZIKI_PAYS_ACTIF || "";
       try {
