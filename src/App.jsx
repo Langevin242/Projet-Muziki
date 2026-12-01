@@ -3927,21 +3927,7 @@ export default function App() {
                         />
                       </div>
                       <div style={{ marginTop: '8px' }}>
-                        <select
-                          aria-label="Frères et sœurs"
-                          value={freresSoeurs}
-                          onChange={(e) => setFreresSoeurs(e.target.value)}
-                          style={inputStyle}
-                        >
-                          <option value="">Frères et sœurs (sélectionner)</option>
-                          <option value="Aucun (0)">Aucun (0)</option>
-                          <option value="1 frère / sœur">1 frère / sœur</option>
-                          <option value="2 frères et sœurs">2 frères et sœurs</option>
-                          <option value="3 frères et sœurs">3 frères et sœurs</option>
-                          <option value="4 frères et sœurs">4 frères et sœurs</option>
-                          <option value="5 frères et sœurs">5 frères et sœurs</option>
-                          <option value="6 et plus">6 et plus</option>
-                        </select>
+                        <input type="text" placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)" value={typeof freresSoeurs !== "undefined" ? freresSoeurs : ""} onChange={(e) => typeof setFreresSoeurs === "function" && setFreresSoeurs(e.target.value)} style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }} />
                       </div>
                     </div>
                     <button type="submit" style={btnPrimary('#1e293b')}>
@@ -3958,11 +3944,13 @@ export default function App() {
 
                   {membres
                     .filter((m) => {
+                      const nomM = (m?.nom || '').trim().toLowerCase();
+                      if (!nomM || ['marie kabila', 'jean mukendi', 'sylvie ngoy'].includes(nomM)) return false;
                       const estRetire = (membresRetires || []).some(
                         (r) =>
                           (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
                           ((r?.nom || '').trim().toLowerCase() !== '' &&
-                            (r?.nom || '').trim().toLowerCase() === (m?.nom || '').trim().toLowerCase())
+                            (r?.nom || '').trim().toLowerCase() === nomM)
                       );
                       if (estRetire) return false;
                       return (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
