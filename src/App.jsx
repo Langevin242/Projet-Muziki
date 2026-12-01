@@ -22,7 +22,7 @@ const API =
   (typeof import.meta !== 'undefined' &&
     import.meta.env &&
     import.meta.env.VITE_API_URL) ||
-  'http://localhost:8000';
+  '';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 2000;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
@@ -712,6 +712,20 @@ export default function App() {
           return ov ? { ...m, ...ov } : m;
         });
 
+    if (!API) {
+      let locauxActuels = [];
+      try {
+        const rawLoc = localStorage.getItem('muziki_membres_locaux');
+        locauxActuels = rawLoc ? JSON.parse(rawLoc) : [];
+        if (!Array.isArray(locauxActuels)) locauxActuels = [];
+      } catch {
+        locauxActuels = [];
+      }
+      const locauxFiltres = appliquerFiltreEtOverrides(locauxActuels);
+      setMembres(locauxFiltres);
+      return;
+    }
+
     try {
       const [rMembres, rDash, rDocs, rDep, rPrets, rAbs] = await Promise.all([
         axios.get(`${API}/api/membres`),
@@ -1124,7 +1138,8 @@ export default function App() {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
     try {
-      await axios.post(`${API}/api/membres`, {
+      if (API) {
+        await axios.post(`${API}/api/membres`, {
         nom,
         telephone,
         email,
@@ -1134,7 +1149,8 @@ export default function App() {
         nom_pere: nomPere,
         nom_mere: nomMere,
         devise: deviseInscription,
-      });
+        });
+      }
       const nouveauMembreObjet = {
         id: 'local-' + Date.now(),
         nom: nom.trim(), prenom: (prenom || '').trim(), freresSoeurs, prenomPere: (prenomPere || '').trim(), prenomMere: (prenomMere || '').trim(),
