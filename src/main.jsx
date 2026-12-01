@@ -1,3 +1,4 @@
+import LangevincomButton from "./components/LangevincomButton";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
@@ -9,6 +10,7 @@ if (rootEl) {
     <React.StrictMode>
       <CoucheInstallationMuziki />
       <App />
+    <LangevincomButton size={44} />
     </React.StrictMode>
   );
 }
