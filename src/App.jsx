@@ -7435,416 +7435,242 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
 
 
 
-/* MUZIKI_RADICAL_CONNEXION_START */
-if (typeof window !== "undefined" && !window.__MUZIKI_AUTH_BILLING_V1__) {
-  window.__MUZIKI_AUTH_BILLING_V1__ = true;
-  window.__MUZIKI_ALLOW_INSTALL_MODAL__ = false;
 
-  const COUNTRY_CURRENCY = {
-    "France": "EUR ()",
-    "Belgique": "EUR ()",
-    "Luxembourg": "EUR ()",
-    "Allemagne": "EUR ()",
-    "Espagne": "EUR ()",
-    "Italie": "EUR ()",
-    "Portugal": "EUR ()",
-    "Suisse": "CHF",
-    "Canada": "CAD ($)",
-    "Congo-Brazzaville": "XAF (FCFA)",
-    "RD Congo": "CDF (FC)",
-    "Cameroun": "XAF (FCFA)",
-    "Gabon": "XAF (FCFA)",
-    "Tchad": "XAF (FCFA)",
-    "République centrafricaine": "XAF (FCFA)",
-    "Côte d'Ivoire": "XOF (FCFA)",
-    "Sénégal": "XOF (FCFA)",
-    "Bénin": "XOF (FCFA)",
-    "Togo": "XOF (FCFA)"
-  };
 
-  const escHtml = (v) =>
-    String(v || "")
-      .replace(/&/g, "&amp;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;")
-      .replace(/</g, "&lt;");
 
-  const getJson = (key, fallback) => {
-    try {
-      const rawVal = localStorage.getItem(key);
-      return rawVal ? JSON.parse(rawVal) : fallback;
-    } catch (_) {
-      return fallback;
-    }
-  };
+/* MUZIKI_REUNION_PRESENCE_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
+  window.__MUZIKI_REUNION_PRESENCE_V1__ = true;
 
-  const setJson = (key, val) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(val));
-    } catch (_) {}
-  };
+  const MOTIFS_PREDEFINIS = [
+    "Cotisation mensuelle",
+    "Achat materiel / logistique",
+    "Location salle / reunion",
+    "Evenement / ceremonie",
+    "Aide / solidarite membre",
+    "Frais bancaires / administratifs",
+    "Autre motif (saisie libre)"
+  ];
 
-  const syncCotisationToTresorerie = (cfg) => {
-    const montant = parseFloat(String(cfg.cotisationMensuelle || "0").replace(",", ".")) || 0;
-    if (montant <= 0) return;
-
-    const entry = {
-      id: "cotis-" + (cfg.nom || "asso").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + new Date().toISOString().slice(0, 7),
-      type: "cotisation_attendue",
-      source: "Inscription / Configuration",
-      association: cfg.nom || "Association Muziki",
-      pays: cfg.pays || "France",
-      devise: cfg.devise || "EUR ()",
-      montantMensuel: montant,
-      libelle: "Cotisation mensuelle attendue — " + (cfg.nom || "Association"),
-      updatedAt: new Date().toISOString()
-    };
-
-    const list = getJson("muziki_tresorerie", []);
-    const filtered = Array.isArray(list) ? list.filter((x) => x && x.id !== entry.id) : [];
-    filtered.unshift(entry);
-    setJson("muziki_tresorerie", filtered);
-    setJson("muziki_cotisation_mensuelle", { montant, devise: entry.devise, association: entry.association, updatedAt: entry.updatedAt });
-    window.dispatchEvent(new CustomEvent("muziki:cotisation-maj", { detail: entry }));
-  };
-
-  const checkTrialReminder = () => {
-    const sub = getJson("muziki_abonnement_599", null);
-    if (!sub || !sub.trialEndAt) return;
-    if (!sub.paid && Date.now() >= new Date(sub.trialEndAt).getTime()) {
-      if (document.getElementById("muziki-trial-due-banner")) return;
-      const banner = document.createElement("div");
-      banner.id = "muziki-trial-due-banner";
-      banner.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:2147483646;max-width:380px;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;border-radius:12px;padding:12px 14px;box-shadow:0 12px 30px rgba(0,0,0,0.2);font-size:12px;font-family:system-ui,-apple-system,sans-serif;";
-      banner.innerHTML =
-        "<div style='font-weight:800;margin-bottom:4px;'>Essai gratuit termine — Abonnement 5,99 /mois</div>" +
-        "<div style='margin-bottom:8px;'>Votre premier mois d'essai est arrive a echeance. Merci de regler l'abonnement de 5,99  pour continuer sans interruption.</div>" +
-        "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
-          "<button type='button' id='mc-dismiss-due' style='padding:5px 10px;border-radius:7px;border:1px solid #d97706;background:#fffbeb;color:#78350f;font-weight:700;cursor:pointer;'>Plus tard</button>" +
-          "<button type='button' id='mc-pay-due' style='padding:5px 12px;border-radius:7px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Payer 5,99 </button>" +
-        "</div>";
-      document.body.appendChild(banner);
-      banner.querySelector("#mc-dismiss-due").addEventListener("click", () => banner.remove());
-      banner.querySelector("#mc-pay-due").addEventListener("click", () => {
-        banner.remove();
-        openAuthOrSignup("signup");
-      });
-    }
-  };
-
-  const hideAutoModals = () => {
-    if (window.__MUZIKI_ALLOW_INSTALL_MODAL__) return;
-    document.querySelectorAll("div, section, dialog").forEach((el) => {
-      if (el.id === "muziki-auth-overlay") return;
-      const st = window.getComputedStyle(el);
-      const isFixed = st.position === "fixed" && parseInt(st.zIndex || "0", 10) >= 50;
-      if (isFixed) {
-        const txt = el.textContent || "";
-        if (txt.includes("Installation & Configuration") || txt.includes("Valider l'installation & inscrire")) {
-          el.style.setProperty("display", "none", "important");
-        }
+  const removeUnwantedButtons = () => {
+    document.getElementById("muziki-btn-connexion")?.remove();
+    document.querySelectorAll("button").forEach((btn) => {
+      const label = (btn.textContent || "").trim().toLowerCase().replace(/s+/g, " ");
+      if (label === "connexion" || label === "parametres installation" || label === "paramètres installation") {
+        btn.style.setProperty("display", "none", "important");
+        btn.setAttribute("disabled", "true");
+        btn.remove();
       }
     });
   };
 
-  const sendConfirmationNotice = (payload) => {
-    const notice = {
-      id: "notice-" + Date.now(),
-      to: payload.email,
-      subject: "Notice de confirmation Muziki — " + (payload.nom || "Association"),
-      plan: "Abonnement mensuel 5,99  (1er mois gratuit / essai)",
-      cotisationMensuelle: (payload.cotisationMensuelle || "0") + " " + (payload.devise || "EUR ()"),
-      pays: payload.pays || "France",
-      sentAt: new Date().toLocaleString("fr-FR")
-    };
-    const notices = getJson("muziki_notices_email", []);
-    notices.unshift(notice);
-    setJson("muziki_notices_email", notices);
-
-    const bodyText = encodeURIComponent(
-      "Bonjour " + (payload.presidentNom || "Membre") + ",\n\n" +
-      "Votre inscription et votre configuration pour \"" + (payload.nom || "Muziki") + "\" sont validees.\n" +
-      "- Pays : " + (payload.pays || "France") + "\n" +
-      "- Devise : " + (payload.devise || "EUR ()") + "\n" +
-      "- Cotisation mensuelle attendue (Tresorerie) : " + (payload.cotisationMensuelle || "0") + "\n" +
-      "- Offre : 5,99 /mois (1er mois gratuit / essai)\n\n" +
-      "Cordialement,\nEquipe Muziki"
-    );
+  const collectMemberNames = () => {
+    const names = new Set();
     try {
-      window.open("mailto:" + encodeURIComponent(payload.email || "") + "?subject=" + encodeURIComponent(notice.subject) + "&body=" + bodyText, "_blank");
-    } catch (_) {}
-    return notice;
-  };
-
-  const openAuthOrSignup = (initialMode) => {
-    const existing = document.getElementById("muziki-auth-overlay");
-    if (existing) existing.remove();
-
-    const savedCfg = getJson("muziki_config_installation", {
-      nom: "",
-      logo: "",
-      adresseSiege: "",
-      telephone: "",
-      email: "",
-      presidentNom: "",
-      pays: "France",
-      devise: "EUR ()",
-      cotisationMensuelle: "20",
-      identifiant: "",
-      motDePasse: ""
-    });
-
-    const accounts = getJson("muziki_comptes_membres", []);
-    let mode = initialMode || "login";
-    let logoDataUrl = savedCfg.logo || "";
-
-    const overlay = document.createElement("div");
-    overlay.id = "muziki-auth-overlay";
-    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.68);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;";
-
-    const render = () => {
-      const selectedCountry = savedCfg.pays || "France";
-      const autoCurrency = COUNTRY_CURRENCY[selectedCountry] || savedCfg.devise || "EUR ()";
-
-      overlay.innerHTML =
-        "<div style='width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 24px 60px rgba(15,23,42,0.35);box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;'>" +
-          "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;'>" +
-            "<h3 style='margin:0;font-size:17px;font-weight:800;'>" + (mode === "login" ? "Connexion Membre — Muziki" : "Creer un compte & Configuration") + "</h3>" +
-            "<button type='button' id='ma-close' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
-          "</div>" +
-          "<div id='ma-feedback' style='display:none;margin-bottom:10px;padding:9px 11px;border-radius:8px;font-size:12px;font-weight:700;'></div>" +
-          (mode === "login"
-            ? (
-              "<form id='ma-login-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
-                "<label style='font-weight:700;'>Identifiant (e-mail ou nom d'utilisateur)<input name='loginId' type='text' required value='" + escHtml(savedCfg.identifiant || savedCfg.email || "") + "' placeholder='ex: membre@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "<label style='font-weight:700;'>Mot de passe<input name='loginPwd' type='password' required placeholder='Votre mot de passe' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;'>" +
-                  "<button type='button' id='ma-go-signup' style='padding:9px 14px;border-radius:8px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Creer compte</button>" +
-                  "<button type='submit' style='padding:9px 18px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Se connecter</button>" +
-                "</div>" +
-              "</form>"
-            )
-            : (
-              "<form id='ma-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
-                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-                  "<label style='font-weight:700;'>Identifiant<input name='identifiant' type='text' required value='" + escHtml(savedCfg.identifiant || "") + "' placeholder='Identifiant membre' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                  "<label style='font-weight:700;'>Mot de passe<input name='motDePasse' type='password' required value='" + escHtml(savedCfg.motDePasse || "") + "' placeholder='Mot de passe' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "</div>" +
-                "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escHtml(savedCfg.nom || "") + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "<div style='border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#f8fafc;'>" +
-                  "<label style='font-weight:700;display:block;'>Logo (inserer une photo)<input id='ma-logo-file' type='file' accept='image/*' style='display:block;width:100%;margin-top:6px;font-size:12px;' /></label>" +
-                  "<div id='ma-logo-preview-wrap' style='margin-top:8px;display:" + (logoDataUrl ? "flex" : "none") + ";align-items:center;gap:8px;'>" +
-                    "<img id='ma-logo-img' src='" + escHtml(logoDataUrl) + "' alt='Logo' style='width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #cbd5e1;' />" +
-                    "<span style='font-size:11px;color:#475569;'>Photo chargee</span>" +
-                  "</div>" +
-                "</div>" +
-                "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escHtml(savedCfg.adresseSiege || "") + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-                  "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escHtml(savedCfg.telephone || "") + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                  "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escHtml(savedCfg.email || "") + "' placeholder='membre@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "</div>" +
-                "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escHtml(savedCfg.presidentNom || "") + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;'>" +
-                  "<label style='font-weight:700;'>Pays<select id='ma-pays' name='pays' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;'>" +
-                    Object.keys(COUNTRY_CURRENCY).map((p) => "<option value='" + escHtml(p) + "'" + (p === selectedCountry ? " selected" : "") + ">" + escHtml(p) + "</option>").join("") +
-                  "</select></label>" +
-                  "<label style='font-weight:700;'>Monnaie (auto)<input id='ma-devise' name='devise' type='text' readonly value='" + escHtml(autoCurrency) + "' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;box-sizing:border-box;font-weight:700;' /></label>" +
-                  "<label style='font-weight:700;'>Cotisation / mois<input name='cotisationMensuelle' type='number' step='0.01' min='0' required value='" + escHtml(savedCfg.cotisationMensuelle || "20") + "' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                "</div>" +
-                "<div style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#f8fafc;'>" +
-                  "<div style='font-weight:800;margin-bottom:4px;'>Abonnement : 5,99  / mois — 1er mois gratuit (essai)</div>" +
-                  "<div style='font-size:12px;color:#475569;margin-bottom:8px;'>Paiement securise par carte bancaire : une notification sera envoyee sur votre telephone pour valider l'achat, puis une notice vous sera envoyee par e-mail.</div>" +
-                  "<label style='display:flex;align-items:center;gap:6px;font-weight:700;font-size:12px;margin-bottom:8px;'>" +
-                    "<input id='ma-trial-only' type='checkbox' checked /> Activer d'abord le 1er mois gratuit (essai) avant prelevement 5,99 /mois" +
-                  "</label>" +
-                  "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-                    "<input name='cardHolder' type='text' placeholder='Titulaire de la carte' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
-                    "<input name='cardNumber' type='text' inputmode='numeric' placeholder='Numero de carte bancaire' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
-                  "</div>" +
-                  "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;'>" +
-                    "<input name='cardExp' type='text' placeholder='MM/AA' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
-                    "<input name='cardCvc' type='text' inputmode='numeric' placeholder='CVC' style='padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' />" +
-                  "</div>" +
-                "</div>" +
-                "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;'>" +
-                  "<button type='button' id='ma-back-login' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>J'ai deja un compte</button>" +
-                  "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Valider &amp; envoyer notice</button>" +
-                "</div>" +
-              "</form>"
-            )
-          ) +
-        "</div>";
-
-      const showFb = (msg, ok) => {
-        const fb = overlay.querySelector("#ma-feedback");
-        if (!fb) return;
-        fb.style.display = "block";
-        fb.style.background = ok ? "#dcfce7" : "#fee2e2";
-        fb.style.color = ok ? "#166534" : "#991b1b";
-        fb.textContent = msg;
-      };
-
-      overlay.querySelector("#ma-close").addEventListener("click", () => overlay.remove());
-
-      const goSignup = overlay.querySelector("#ma-go-signup");
-      if (goSignup) {
-        goSignup.addEventListener("click", () => {
-          mode = "signup";
-          render();
-        });
-      }
-
-      const backLogin = overlay.querySelector("#ma-back-login");
-      if (backLogin) {
-        backLogin.addEventListener("click", () => {
-          mode = "login";
-          render();
-        });
-      }
-
-      const loginForm = overlay.querySelector("#ma-login-form");
-      if (loginForm) {
-        loginForm.addEventListener("submit", (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.currentTarget);
-          const idVal = String(fd.get("loginId") || "").trim();
-          const pwdVal = String(fd.get("loginPwd") || "");
-          const match = (Array.isArray(accounts) ? accounts : []).find(
-            (a) => (a.identifiant === idVal || a.email === idVal) && a.motDePasse === pwdVal
-          ) || ((savedCfg.identifiant === idVal || savedCfg.email === idVal) && savedCfg.motDePasse && savedCfg.motDePasse === pwdVal ? savedCfg : null);
-
-          if (!match) {
-            showFb("Identifiant ou mot de passe incorrect. Cliquez sur 'Creer compte' si vous n'avez pas encore de compte.", false);
-            return;
-          }
-          localStorage.setItem("muziki_session_active", JSON.stringify({ identifiant: idVal, connectedAt: new Date().toISOString() }));
-          showFb("Connexion reussie. Bienvenue sur Muziki !", true);
-          setTimeout(() => overlay.remove(), 450);
-        });
-      }
-
-      const signupForm = overlay.querySelector("#ma-signup-form");
-      if (signupForm) {
-        const paysSel = overlay.querySelector("#ma-pays");
-        const deviseInp = overlay.querySelector("#ma-devise");
-        if (paysSel && deviseInp) {
-          paysSel.addEventListener("change", () => {
-            deviseInp.value = COUNTRY_CURRENCY[paysSel.value] || "EUR ()";
-          });
-        }
-
-        const fileInp = overlay.querySelector("#ma-logo-file");
-        if (fileInp) {
-          fileInp.addEventListener("change", () => {
-            const f = fileInp.files && fileInp.files[0];
-            if (!f) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-              logoDataUrl = String(reader.result || "");
-              const wrap = overlay.querySelector("#ma-logo-preview-wrap");
-              const img = overlay.querySelector("#ma-logo-img");
-              if (wrap && img) {
-                img.src = logoDataUrl;
-                wrap.style.display = "flex";
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (k.toLowerCase().includes("membre") || k.toLowerCase().includes("member") || k.toLowerCase().includes("adherent")) {
+          const val = JSON.parse(localStorage.getItem(k) || "null");
+          const walk = (item) => {
+            if (!item) return;
+            if (Array.isArray(item)) return item.forEach(walk);
+            if (typeof item === "object") {
+              const candidate = item.nomComplet || item.fullName || item.name || item.nom || item.prenom;
+              if (typeof candidate === "string" && candidate.trim().length > 1 && !candidate.includes("@")) {
+                names.add(candidate.trim());
               }
-            };
-            reader.readAsDataURL(f);
-          });
-        }
-
-        signupForm.addEventListener("submit", (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.currentTarget);
-          const paysVal = String(fd.get("pays") || "France");
-          const deviseVal = COUNTRY_CURRENCY[paysVal] || String(fd.get("devise") || "EUR ()");
-          const trialOnly = Boolean(overlay.querySelector("#ma-trial-only") && overlay.querySelector("#ma-trial-only").checked);
-
-          const payload = {
-            identifiant: String(fd.get("identifiant") || "").trim(),
-            motDePasse: String(fd.get("motDePasse") || ""),
-            nom: String(fd.get("nom") || "").trim(),
-            logo: logoDataUrl,
-            adresseSiege: String(fd.get("adresseSiege") || "").trim(),
-            telephone: String(fd.get("telephone") || "").trim(),
-            email: String(fd.get("email") || "").trim(),
-            presidentNom: String(fd.get("presidentNom") || "").trim(),
-            pays: paysVal,
-            devise: deviseVal,
-            cotisationMensuelle: String(fd.get("cotisationMensuelle") || "0").trim(),
-            updatedAt: new Date().toISOString()
+              Object.values(item).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
           };
-
-          const approvedPhone = window.confirm(
-            "Notification envoyee sur votre telephone (" + (payload.telephone || "mobile") + ") :\n" +
-            (trialOnly ? "Activer 1er mois gratuit (essai), puis 5,99 /mois ?" : "Valider le paiement de 5,99  / mois par carte bancaire ?")
-          );
-          if (!approvedPhone) {
-            showFb("Validation sur telephone annulee.", false);
-            return;
-          }
-
-          setJson("muziki_config_installation", payload);
-          localStorage.setItem("muziki_inscription_complete", "true");
-          localStorage.setItem("muziki_session_active", JSON.stringify({ identifiant: payload.identifiant || payload.email, connectedAt: new Date().toISOString() }));
-
-          const updatedAccounts = (Array.isArray(accounts) ? accounts : []).filter((a) => a.identifiant !== payload.identifiant);
-          updatedAccounts.push({ identifiant: payload.identifiant, email: payload.email, motDePasse: payload.motDePasse });
-          setJson("muziki_comptes_membres", updatedAccounts);
-
-          const trialEndAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-          setJson("muziki_abonnement_599", {
-            priceEur: 5.99,
-            firstMonthFree: true,
-            trialOnly: trialOnly,
-            paid: !trialOnly,
-            trialEndAt: trialEndAt,
-            updatedAt: new Date().toISOString()
-          });
-
-          syncCotisationToTresorerie(payload);
-          sendConfirmationNotice(payload);
-
-          showFb("Compte enregistre, cotisation ajoutee a la Tresorerie et notice envoyee par mail (" + payload.email + ").", true);
-          setTimeout(() => overlay.remove(), 700);
-        });
+          walk(val);
+        }
       }
+    } catch (_) {}
+
+    document.querySelectorAll("select option").forEach((opt) => {
+      const t = (opt.textContent || "").trim();
+      if (t && !t.startsWith("--") && !t.toLowerCase().includes("choisir") && !t.toLowerCase().includes("theme")) {
+        names.add(t);
+      }
+    });
+
+    if (names.size === 0) {
+      ["Membre 1", "Membre 2", "Membre 3", "Membre 4"].forEach((n) => names.add(n));
+    }
+    return Array.from(names);
+  };
+
+  const enhanceMotifSelects = () => {
+    document.querySelectorAll("input").forEach((inp) => {
+      if (inp.dataset.muzikiMotifDone === "1") return;
+      const ph = (inp.getAttribute("placeholder") || "").trim().toLowerCase();
+      if (ph === "motif" || ph.startsWith("motif ")) {
+        inp.dataset.muzikiMotifDone = "1";
+        const sel = document.createElement("select");
+        sel.className = inp.className;
+        sel.style.cssText = inp.style.cssText || "width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;margin-bottom:6px;box-sizing:border-box;";
+        MOTIFS_PREDEFINIS.forEach((m) => {
+          const o = document.createElement("option");
+          o.value = m;
+          o.textContent = m;
+          sel.appendChild(o);
+        });
+
+        const reminder = document.createElement("div");
+        reminder.style.cssText = "font-size:11px;font-weight:700;color:#0f766e;margin:2px 0 6px 0;";
+        reminder.textContent = "Rappel : Trois jours avant la reunion";
+
+        inp.style.display = "none";
+        sel.value = inp.value && MOTIFS_PREDEFINIS.includes(inp.value) ? inp.value : MOTIFS_PREDEFINIS[0];
+        inp.value = sel.value === "Autre motif (saisie libre)" ? "" : sel.value;
+
+        sel.addEventListener("change", () => {
+          if (sel.value === "Autre motif (saisie libre)") {
+            inp.style.display = "block";
+            inp.placeholder = "Precisez le motif (trois jours avant la reunion)";
+            inp.value = "";
+            inp.focus();
+          } else {
+            inp.style.display = "none";
+            inp.value = sel.value;
+          }
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        inp.insertAdjacentElement("beforebegin", sel);
+        sel.insertAdjacentElement("afterend", reminder);
+      }
+    });
+  };
+
+  const syncCompteRenduPresence = (presents, absents) => {
+    const resumeLine =
+      "Presents (" + presents.length + ") : " + (presents.length ? presents.join(", ") : "Aucun") +
+      " | Absents (" + absents.length + ") : " + (absents.length ? absents.join(", ") : "Aucun");
+
+    try {
+      localStorage.setItem("muziki_reunion_presence", JSON.stringify({ presents, absents, updatedAt: new Date().toISOString() }));
+    } catch (_) {}
+
+    const targets = Array.from(document.querySelectorAll("textarea, [contenteditable='true']"));
+    targets.forEach((el) => {
+      const ctxText = ((el.getAttribute("placeholder") || "") + " " + (el.parentElement ? el.parentElement.textContent : "")).toLowerCase();
+      const isCr = ctxText.includes("compte rendu") || ctxText.includes("cr ") || ctxText.includes("reunion") || ctxText.includes("réunion");
+      if (!isCr) return;
+
+      const current = el.tagName === "TEXTAREA" ? el.value : (el.textContent || "");
+      const blockText =
+        "--- PRESENCE REUNION (Trois jours avant la reunion) ---
+" +
+        "Presents : " + (presents.length ? presents.join(", ") : "Aucun") + "
+" +
+        "Absents : " + (absents.length ? absents.join(", ") : "Aucun") + "
+" +
+        "------------------------------------------------------";
+
+      const cleaned = current.replace(/--- PRESENCE REUNION[sS]*?------------------------------------------------------
+?/g, "").trimEnd();
+      const nextVal = cleaned ? (cleaned + "
+
+" + blockText) : blockText;
+
+      if (el.tagName === "TEXTAREA") {
+        if (el.value !== nextVal) {
+          el.value = nextVal;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      } else if (el.textContent !== nextVal) {
+        el.textContent = nextVal;
+      }
+    });
+
+    const crBox = document.getElementById("muziki-cr-presence-preview");
+    if (crBox) {
+      crBox.textContent = resumeLine;
+    }
+  };
+
+  const ensurePresenceTwoColumns = () => {
+    if (document.getElementById("muziki-presence-2col-panel")) return;
+    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, label, span"));
+    const anchor = allEls.find((el) => {
+      const txt = (el.textContent || "").trim().toLowerCase();
+      return txt === "compte rendu" || txt.startsWith("compte rendu") || txt.includes("nouvelle reunion") || txt.includes("nouvelle réunion");
+    });
+    if (!anchor || !anchor.parentElement) return;
+
+    const saved = (() => {
+      try { return JSON.parse(localStorage.getItem("muziki_reunion_presence") || "{}"); } catch (_) { return {}; }
+    })();
+    const presentsSet = new Set(Array.isArray(saved.presents) ? saved.presents : []);
+    const members = collectMemberNames();
+
+    const panel = document.createElement("div");
+    panel.id = "muziki-presence-2col-panel";
+    panel.style.cssText = "margin:10px 0;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font-size:13px;";
+
+    const renderColumns = () => {
+      const allNow = collectMemberNames();
+      const presents = allNow.filter((m) => presentsSet.has(m));
+      const absents = allNow.filter((m) => !presentsSet.has(m));
+
+      panel.innerHTML =
+        "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;'>" +
+          "<strong style='font-size:13px;'>Appel des membres — Trois jours avant la reunion</strong>" +
+          "<span style='font-size:11px;font-weight:700;color:#0f766e;'>Presents : " + presents.length + " | Absents : " + absents.length + "</span>" +
+        "</div>" +
+        "<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;'>" +
+          "<div style='background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;'>" +
+            "<div style='font-weight:800;color:#0f766e;margin-bottom:6px;'>1. Presents (cocher)</div>" +
+            "<div id='mp-col-presents' style='display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;'>" +
+              allNow.map((m) => {
+                const checked = presentsSet.has(m) ? "checked" : "";
+                return "<label style='display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:600;'><input type='checkbox' class='mp-chk' data-member='" + m.replace(/"/g, "&quot;") + "' " + checked + " /><span>" + m + "</span></label>";
+              }).join("") +
+            "</div>" +
+          "</div>" +
+          "<div style='background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;'>" +
+            "<div style='font-weight:800;color:#b91c1c;margin-bottom:6px;'>2. Absents (automatique)</div>" +
+            "<ul id='mp-col-absents' style='margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto;'>" +
+              (absents.length ? absents.map((a) => "<li>" + a + "</li>").join("") : "<li style='color:#64748b;'>Aucun absent</li>") +
+            "</ul>" +
+          "</div>" +
+        "</div>" +
+        "<div id='muziki-cr-presence-preview' style='margin-top:8px;padding:8px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12px;font-weight:700;'></div>";
+
+      panel.querySelectorAll(".mp-chk").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const name = chk.getAttribute("data-member") || "";
+          if (chk.checked) presentsSet.add(name);
+          else presentsSet.delete(name);
+          renderColumns();
+        });
+      });
+
+      syncCompteRenduPresence(presents, absents);
     };
 
-    document.body.appendChild(overlay);
-    render();
+    anchor.insertAdjacentElement("afterend", panel);
+    renderColumns();
   };
 
-  const ensureConnexionBtn = () => {
-    if (document.getElementById("muziki-btn-connexion")) return;
-    const btns = Array.from(document.querySelectorAll("button"));
-    const accueilBtn = btns.find((b) => (b.textContent || "").trim() === "Accueil");
-    if (!accueilBtn || !accueilBtn.parentElement) return;
-    const btn = document.createElement("button");
-    btn.id = "muziki-btn-connexion";
-    btn.type = "button";
-    btn.textContent = "Connexion";
-    btn.style.cssText = "margin-left:6px;padding:5px 11px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;";
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      window.__MUZIKI_ALLOW_INSTALL_MODAL__ = true;
-      openAuthOrSignup("login");
-    });
-    accueilBtn.insertAdjacentElement("afterend", btn);
-  };
-
-  const syncLoop = () => {
-    hideAutoModals();
-    ensureConnexionBtn();
-    checkTrialReminder();
+  const runAll = () => {
+    removeUnwantedButtons();
+    enhanceMotifSelects();
+    ensurePresenceTwoColumns();
   };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", () => { syncLoop(); setTimeout(syncLoop, 300); });
+    document.addEventListener("DOMContentLoaded", () => { runAll(); setTimeout(runAll, 300); setTimeout(runAll, 900); });
   } else {
-    syncLoop(); setTimeout(syncLoop, 300);
+    runAll(); setTimeout(runAll, 300); setTimeout(runAll, 900);
   }
-  const obs = new MutationObserver(() => syncLoop());
+
+  const obs = new MutationObserver(() => runAll());
   obs.observe(document.documentElement, { childList: true, subtree: true });
 }
-/* MUZIKI_RADICAL_CONNEXION_END */
+/* MUZIKI_REUNION_PRESENCE_END */
