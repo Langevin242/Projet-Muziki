@@ -7668,3 +7668,359 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V2__) {
   obs.observe(document.documentElement, { childList: true, subtree: true });
 }
 /* MUZIKI_REUNION_PRESENCE_END */
+
+/* MUZIKI_COTIS_VIREMENT_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
+  window.__MUZIKI_COTIS_VIREMENT_V1__ = true;
+
+  const MONTHS = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+  const TABLE_CHOICES = [
+    "Tableau dynamique",
+    "Tableau croise (Membre x Mois)",
+    "Retards & regularisation",
+    "Journal des virements",
+    "Recapitulatif annuel par membre"
+  ];
+  const CHART_CHOICES = [
+    "Cotisations par membre",
+    "Evolution mensuelle (Jan-Dec)",
+    "Taux de regularisation",
+    "Modes de paiement",
+    "Cumul vs objectif annuel"
+  ];
+
+  const esc = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const readStore = (k, fb) => {
+    try {
+      const v = localStorage.getItem(k);
+      return v ? JSON.parse(v) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const writeStore = (k, v) => {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (_) {}
+  };
+
+  const getMembersWithMeta = () => {
+    const map = new Map();
+    const addMember = (name, phone) => {
+      const clean = String(name || "").trim();
+      if (!clean || clean.length < 2 || clean.includes("@")) return;
+      const prev = map.get(clean) || { name: clean, phone: "" };
+      if (phone && !prev.phone) prev.phone = String(phone).trim();
+      map.set(clean, prev);
+    };
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const scan = (obj) => {
+            if (!obj) return;
+            if (Array.isArray(obj)) return obj.forEach(scan);
+            if (typeof obj === "object") {
+              const nm = obj.nomComplet || obj.fullName || obj.name || obj.nom || obj.prenom;
+              const ph = obj.telephone || obj.phone || obj.tel || obj.whatsapp || "";
+              if (typeof nm === "string") addMember(nm, ph);
+              Object.values(obj).forEach((v) => {
+                if (typeof v === "object") scan(v);
+              });
+            }
+          };
+          scan(parsed);
+        }
+      }
+    } catch (_) {}
+
+    if (map.size === 0) {
+      ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => addMember(n, ""));
+    }
+    return Array.from(map.values());
+  };
+
+  const buildWhatsappReceiptUrl = (tx) => {
+    const cfg = readStore("muziki_config_installation", {});
+    const asso = cfg.nom || "Association Muziki";
+    const dev = cfg.devise || "EUR ()";
+    const text = [
+      "🧾 *RECU DE VIREMENT — " + asso + "*",
+      "Membre : *" + tx.member + "*",
+      "Mois concerne : *" + tx.month + " " + tx.year + "*",
+      "Montant recu : *" + tx.amount + " " + dev + "*",
+      "Reference : " + (tx.reference || "VIR-" + tx.id.slice(-6)),
+      "Date : " + tx.dateLabel,
+      "Statut : Enregistre et valide ✅"
+    ].join("\n");
+
+    const digits = String(tx.phone || "").replace(/[^0-9]/g, "");
+    const encoded = encodeURIComponent(text);
+    return digits ? ("https://wa.me/" + digits + "?text=" + encoded) : ("https://wa.me/?text=" + encoded);
+  };
+
+  const renderTableView = (tableType, members, selectedMember, virements, monthlyTarget) => {
+    const filtered = selectedMember === "__ALL__" ? members : members.filter((m) => m.name === selectedMember);
+
+    if (tableType === "Tableau croise (Membre x Mois)") {
+      return (
+        "<div style='overflow-x:auto;'>" +
+          "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+            "<thead><tr style='background:#0f172a;color:#ffffff;'><th style='padding:7px;text-align:left;'>Membre</th>" +
+              MONTHS.map((mo) => "<th style='padding:7px;text-align:center;'>" + mo + "</th>").join("") +
+            "</tr></thead><tbody>" +
+            filtered.map((m) => {
+              const cells = MONTHS.map((mo) => {
+                const paid = virements.some((v) => v.member === m.name && v.month === mo);
+                return "<td style='padding:6px;text-align:center;border-bottom:1px solid #e2e8f0;background:" + (paid ? "#dcfce7;color:#166534;font-weight:800;" : "#fef2f2;color:#991b1b;") + "'>" + (paid ? "OK" : "-") + "</td>";
+              }).join("");
+              return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td>" + cells + "</tr>";
+            }).join("") +
+          "</tbody></table>" +
+        "</div>"
+      );
+    }
+
+    if (tableType === "Retards & regularisation") {
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:center;'>Mois cotises</th><th style='padding:7px;text-align:center;'>Mois restants</th><th style='padding:7px;text-align:left;'>Statut</th></tr></thead><tbody>" +
+          filtered.map((m) => {
+            const monthsPaid = new Set(virements.filter((v) => v.member === m.name).map((v) => v.month));
+            const rest = 12 - monthsPaid.size;
+            const st = rest === 0 ? "A jour ✅" : ("En attente (" + rest + " mois) ⏳");
+            return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + monthsPaid.size + " / 12</td><td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + rest + "</td><td style='padding:7px;border-bottom:1px solid #e2e8f0;font-weight:700;'>" + st + "</td></tr>";
+          }).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    if (tableType === "Journal des virements") {
+      const list = selectedMember === "__ALL__" ? virements : virements.filter((v) => v.member === selectedMember);
+      if (!list.length) return "<div style='font-size:12px;color:#64748b;'>Aucun virement enregistre pour le moment.</div>";
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Date</th><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:left;'>Mois</th><th style='padding:7px;text-align:right;'>Montant</th><th style='padding:7px;text-align:center;'>Recu WA</th></tr></thead><tbody>" +
+          list.map((v) =>
+            "<tr><td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(v.dateLabel) + "</td>" +
+            "<td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(v.member) + "</td>" +
+            "<td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(v.month) + " " + esc(v.year) + "</td>" +
+            "<td style='padding:7px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + esc(v.amount) + "</td>" +
+            "<td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'><a href='" + buildWhatsappReceiptUrl(v) + "' target='_blank' rel='noopener' style='color:#0f766e;font-weight:800;text-decoration:none;'>Envoyer recu</a></td></tr>"
+          ).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    if (tableType === "Recapitulatif annuel par membre") {
+      const goal = monthlyTarget * 12;
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:right;'>Total verse</th><th style='padding:7px;text-align:right;'>Objectif annuel</th><th style='padding:7px;text-align:right;'>Ecart</th></tr></thead><tbody>" +
+          filtered.map((m) => {
+            const sum = virements.filter((v) => v.member === m.name).reduce((acc, x) => acc + (parseFloat(x.amount) || 0), 0);
+            const diff = sum - goal;
+            return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + sum.toFixed(2) + "</td><td style='padding:7px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + goal.toFixed(2) + "</td><td style='padding:7px;text-align:right;font-weight:700;color:" + (diff >= 0 ? "#0f766e" : "#b91c1c") + ";border-bottom:1px solid #e2e8f0;'>" + (diff >= 0 ? "+" : "") + diff.toFixed(2) + "</td></tr>";
+          }).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    return (
+      "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+        "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:left;'>Mois cotises</th><th style='padding:7px;text-align:right;'>Total</th></tr></thead><tbody>" +
+        filtered.map((m) => {
+          const rowsM = virements.filter((v) => v.member === m.name);
+          const moList = Array.from(new Set(rowsM.map((r) => r.month)));
+          const total = rowsM.reduce((acc, r) => acc + (parseFloat(r.amount) || 0), 0);
+          return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + (moList.length ? (moList.length + " (" + moList.join(", ") + ")") : "0 mois") + "</td><td style='padding:7px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + total.toFixed(2) + "</td></tr>";
+        }).join("") +
+      "</tbody></table>"
+    );
+  };
+
+  const renderChartView = (chartType, members, virements, monthlyTarget) => {
+    const items = (chartType === "Evolution mensuelle (Jan-Dec)"
+      ? MONTHS.map((mo) => ({
+          label: mo,
+          val: virements.filter((v) => v.month === mo).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0)
+        }))
+      : members.map((m) => ({
+          label: m.name,
+          val: virements.filter((v) => v.member === m.name).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0)
+        }))
+    );
+    const maxVal = Math.max(1, ...items.map((x) => x.val));
+
+    return (
+      "<div style='display:flex;flex-direction:column;gap:8px;'>" +
+        "<div style='font-size:12px;font-weight:800;color:#0f172a;'>Diagramme : " + esc(chartType) + " (Objectif/mois : " + monthlyTarget + ")</div>" +
+        items.map((it) => {
+          const pct = Math.min(100, Math.round((it.val / maxVal) * 100));
+          return (
+            "<div style='display:grid;grid-template-columns:120px 1fr 70px;gap:8px;align-items:center;font-size:12px;'>" +
+              "<span style='font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>" + esc(it.label) + "</span>" +
+              "<div style='height:12px;background:#e2e8f0;border-radius:999px;overflow:hidden;'><div style='height:100%;width:" + pct + "%;background:#0f766e;'></div></div>" +
+              "<span style='text-align:right;font-weight:700;'>" + it.val.toFixed(0) + "</span>" +
+            "</div>"
+          );
+        }).join("") +
+      "</div>"
+    );
+  };
+
+  const ensureCotisationsHub = () => {
+    if (document.getElementById("muziki-cotisations-hub")) return;
+    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, span, label"));
+    const cotisAnchor = allEls.find((el) => {
+      const t = (el.textContent || "").trim().toLowerCase();
+      return t === "tableau dynamique des cotisations" || t === "cotisations" || t.startsWith("cotisations ");
+    });
+    if (!cotisAnchor || !cotisAnchor.parentElement) return;
+
+    const cfg = readStore("muziki_config_installation", {});
+    const cotisCfg = readStore("muziki_cotisation_mensuelle", {});
+    const monthlyTarget = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+    let selectedMember = "__ALL__";
+    let selectedTable = TABLE_CHOICES[0];
+    let selectedChart = CHART_CHOICES[0];
+    let activePanel = "table";
+
+    const hub = document.createElement("div");
+    hub.id = "muziki-cotisations-hub";
+    hub.style.cssText = "margin:12px 0;padding:14px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 16px rgba(15,23,42,0.06);";
+
+    const redraw = () => {
+      const members = getMembersWithMeta();
+      const virements = readStore("muziki_virements_recus", []);
+
+      hub.innerHTML =
+        "<div style='display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:start;'>" +
+          "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;'>" +
+            "<div style='font-size:12px;font-weight:800;margin-bottom:8px;'>Membres</div>" +
+            "<div style='display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;'>" +
+              "<button type='button' class='mcot-mbtn' data-m='__ALL__' style='text-align:left;padding:6px 8px;border-radius:7px;border:1px solid #cbd5e1;background:" + (selectedMember === "__ALL__" ? "#0f766e;color:#fff" : "#fff;color:#0f172a") + ";font-size:12px;font-weight:700;cursor:pointer;'>Tous les membres (" + members.length + ")</button>" +
+              members.map((m) =>
+                "<button type='button' class='mcot-mbtn' data-m='" + esc(m.name) + "' style='text-align:left;padding:6px 8px;border-radius:7px;border:1px solid #cbd5e1;background:" + (selectedMember === m.name ? "#0f766e;color:#fff" : "#fff;color:#0f172a") + ";font-size:12px;font-weight:600;cursor:pointer;'>" + esc(m.name) + "</button>"
+              ).join("") +
+            "</div>" +
+          "</div>" +
+          "<div style='display:flex;flex-direction:column;gap:10px;'>" +
+            "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;'>" +
+              "<label style='font-size:12px;font-weight:700;'>Tableaux : <select id='mcot-sel-table' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;'>" +
+                TABLE_CHOICES.map((t) => "<option value='" + esc(t) + "'" + (t === selectedTable ? " selected" : "") + ">" + esc(t) + "</option>").join("") +
+              "</select></label>" +
+              "<label style='font-size:12px;font-weight:700;'>Diagrammes : <select id='mcot-sel-chart' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;'>" +
+                CHART_CHOICES.map((c) => "<option value='" + esc(c) + "'" + (c === selectedChart ? " selected" : "") + ">" + esc(c) + "</option>").join("") +
+              "</select></label>" +
+            "</div>" +
+            "<div style='padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;'>" +
+              (activePanel === "table"
+                ? renderTableView(selectedTable, members, selectedMember, virements, monthlyTarget)
+                : renderChartView(selectedChart, members, virements, monthlyTarget)) +
+            "</div>" +
+            "<form id='mcot-virement-form' style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#f0fdfa;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;'>" +
+              "<div style='grid-column:1/-1;font-size:12px;font-weight:800;color:#0f766e;'>Enregistrer un virement &amp; generer recu WhatsApp</div>" +
+              "<select name='vMember' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
+                members.map((m) => "<option value='" + esc(m.name) + "'" + (selectedMember === m.name ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") +
+              "</select>" +
+              "<select name='vMonth' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
+                MONTHS.map((mo) => "<option value='" + mo + "'>" + mo + "</option>").join("") +
+              "</select>" +
+              "<input name='vAmount' type='number' step='0.01' required value='" + monthlyTarget + "' placeholder='Montant' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;' />" +
+              "<button type='submit' style='padding:8px 10px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>Valider virement + Recu WA</button>" +
+            "</form>" +
+            "<div id='mcot-receipt-box' style='font-size:12px;'></div>" +
+          "</div>" +
+        "</div>";
+
+      hub.querySelectorAll(".mcot-mbtn").forEach((b) => {
+        b.addEventListener("click", () => {
+          selectedMember = b.getAttribute("data-m") || "__ALL__";
+          redraw();
+        });
+      });
+
+      const tSel = hub.querySelector("#mcot-sel-table");
+      if (tSel) {
+        tSel.addEventListener("change", () => {
+          selectedTable = tSel.value;
+          activePanel = "table";
+          redraw();
+        });
+      }
+
+      const cSel = hub.querySelector("#mcot-sel-chart");
+      if (cSel) {
+        cSel.addEventListener("change", () => {
+          selectedChart = cSel.value;
+          activePanel = "chart";
+          redraw();
+        });
+      }
+
+      const vForm = hub.querySelector("#mcot-virement-form");
+      if (vForm) {
+        vForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const mName = String(fd.get("vMember") || members[0].name);
+          const mObj = members.find((x) => x.name === mName) || { name: mName, phone: "" };
+          const tx = {
+            id: "vir-" + Date.now(),
+            member: mName,
+            phone: mObj.phone || "",
+            month: String(fd.get("vMonth") || "Jan"),
+            year: String(new Date().getFullYear()),
+            amount: String(fd.get("vAmount") || monthlyTarget),
+            reference: "VIR-" + String(Date.now()).slice(-6),
+            dateLabel: new Date().toLocaleDateString("fr-FR")
+          };
+
+          const currentV = readStore("muziki_virements_recus", []);
+          currentV.unshift(tx);
+          writeStore("muziki_virements_recus", currentV);
+
+          const waUrl = buildWhatsappReceiptUrl(tx);
+          const box = hub.querySelector("#mcot-receipt-box");
+          if (box) {
+            box.innerHTML =
+              "<div style='padding:9px 12px;border-radius:9px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;'>" +
+                "<span>Virement enregistre pour <strong>" + esc(tx.member) + "</strong> (" + esc(tx.amount) + " — " + esc(tx.month) + ").</span>" +
+                "<a href='" + waUrl + "' target='_blank' rel='noopener' style='padding:6px 11px;border-radius:7px;background:#16a34a;color:#fff;font-weight:800;text-decoration:none;'>Ouvrir recu WhatsApp</a>" +
+              "</div>";
+          }
+
+          activePanel = "table";
+          selectedTable = "Journal des virements";
+          redraw();
+        });
+      }
+    };
+
+    cotisAnchor.insertAdjacentElement("afterend", hub);
+    redraw();
+  };
+
+  const bootCotis = () => {
+    ensureCotisationsHub();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { bootCotis(); setTimeout(bootCotis, 400); });
+  } else {
+    bootCotis(); setTimeout(bootCotis, 400);
+  }
+  const obs = new MutationObserver(() => bootCotis());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_COTIS_VIREMENT_END */
