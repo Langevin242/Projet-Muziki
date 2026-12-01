@@ -1,3 +1,12 @@
+import {
+  ADMIN_BACKUP_CREDENTIALS,
+  LOCAL_ADMIN_SESSION_KEY,
+  ACCESS_STATE_STORAGE_KEY,
+  createAccessState,
+  isFirstTrialMonthActive,
+  authenticateMainLogin,
+} from "./auth/muzikiAuth";
+import { MuzikiSignupForm, ModuleAccessGate } from "./auth/MuzikiAuthComponents";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -13,7 +22,7 @@ const API =
   (typeof import.meta !== 'undefined' &&
     import.meta.env &&
     import.meta.env.VITE_API_URL) ||
-  'http://localhost:8000';
+  '';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 2000;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
@@ -333,10 +342,70 @@ function masquerDeviseRole() {
 }
 
 export default function App() {
+  const [notificationsPresident, setNotificationsPresident] = useState(() => {
+    try {
+      const raw = localStorage.getItem("muziki_notifications_president");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  });
+  const [archivesOuvertesSecretaire, setArchivesOuvertesSecretaire] = useState(false);
+  const [sousMenuArchiveActif, setSousMenuArchiveActif] = useState("ex-membres");
+
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
 
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
+  const [muzikiAccessState, setMuzikiAccessState] = useState(() => {
+    try {
+      const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [muzikiSession, setMuzikiSession] = useState(() => {
+    try {
+      if (localStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "active") {
+        return { authenticated: true, role: "admin", isAdmin: true, mode: "LOCAL_PRIMARY_ADMIN" };
+      }
+    } catch {}
+    return { authenticated: false, role: null, isAdmin: false, mode: "GUEST" };
+  });
+  const [adminLoginId, setAdminLoginId] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminLoginMsg, setAdminLoginMsg] = useState("");
+  const [presidentNoticeMail, setPresidentNoticeMail] = useState(null);
+  const [showSignupPanel, setShowSignupPanel] = useState(false);
+
+  const sauvegarderMuzikiAccessState = (nextState) => {
+    setMuzikiAccessState(nextState);
+    try {
+      localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(nextState));
+    } catch {}
+  };
+
+  const handleAdminOrBureauLogin = (e) => {
+    e.preventDefault();
+    const res = authenticateMainLogin({
+      state: muzikiAccessState,
+      loginId: adminLoginId,
+      password: adminPassword,
+      storage: localStorage,
+    });
+    if (!res.authenticated) {
+      setAdminLoginMsg("Identifiant ou mot de passe incorrect.");
+      return;
+    }
+    setMuzikiSession(res);
+    setAdminLoginMsg(
+      res.isAdmin
+        ? "Session admin active (connexion automatique sur ce poste ou via identifiants admin)."
+        : "Session bureau ouverte avec les identifiants transmis par le President."
+    );
+  };
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
       const raw = localStorage.getItem('muziki_membres_locaux');
@@ -643,6 +712,20 @@ export default function App() {
           return ov ? { ...m, ...ov } : m;
         });
 
+    if (!API) {
+      let locauxActuels = [];
+      try {
+        const rawLoc = localStorage.getItem('muziki_membres_locaux');
+        locauxActuels = rawLoc ? JSON.parse(rawLoc) : [];
+        if (!Array.isArray(locauxActuels)) locauxActuels = [];
+      } catch {
+        locauxActuels = [];
+      }
+      const locauxFiltres = appliquerFiltreEtOverrides(locauxActuels);
+      setMembres(locauxFiltres);
+      return;
+    }
+
     try {
       const [rMembres, rDash, rDocs, rDep, rPrets, rAbs] = await Promise.all([
         axios.get(`${API}/api/membres`),
@@ -775,16 +858,21 @@ export default function App() {
   };
 
   const construireMessageContact = (membre) => {
-    if (!membre) return '';
-    const detteM = getTotalPretsDuMembre(membre.nom);
-    if (motifMessageContact === 'convocation_reunion') {
-      return `Bonjour ${(membre.nom) || "membre"}, vous etes convié(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
-    }
-    if (motifMessageContact === 'suivi_pret') {
-      return `Bonjour ${(membre.nom) || "membre"}, petit point transparent de la tresorerie Muziki : votre suivi pret/dette affiche actuellement ${detteM.toLocaleString()} ${deviseDefaut}.`;
-    }
-    return `Bonjour ${(membre.nom) || "membre"}, rappel amical de la tresorerie Muziki concernant la cotisation mensuelle (${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}). Merci pour votre regularite.`;
-  };
+    const m = membre || membreAContacter || {};
+    const detteM = typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre(m.nom) : 0;
+    const cotisMt = typeof COTISATION_MENSUELLE !== "undefined" ? COTISATION_MENSUELLE : 2000;
+    const dev = String(typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR").replace(/\$\s*EUR/gi, "EUR") || "EUR";
+    const corpsMsg = detteM > 0
+      ? `Nous faisons le point sur votre situation financière au sein de l'association : votre suivi prêt/dette affiche actuellement ${Number(detteM).toLocaleString()} ${dev}. Nous restons à votre disposition pour convenir des modalités de règlement.`
+      : `Nous vous adressons un rappel amical concernant la cotisation mensuelle (${Number(cotisMt).toLocaleString()} ${dev}). Nous vous remercions par avance pour votre régularité.`;
+    const courrier = genererCourrierNotification({
+      membre: m,
+      expediteurRole: typeof vue !== "undefined" ? vue : "Trésorier",
+      objet: detteM > 0 ? "Point de situation prêt / dette" : "Rappel de cotisation mensuelle",
+      corps: corpsMsg,
+    });
+    return courrier.texte;
+  };;
 
   const nettoyerTelephonePourLien = (tel) => (tel || '').replace(/[^\d+]/g, '');
 
@@ -1050,7 +1138,8 @@ export default function App() {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
     try {
-      await axios.post(`${API}/api/membres`, {
+      if (API) {
+        await axios.post(`${API}/api/membres`, {
         nom,
         telephone,
         email,
@@ -1060,10 +1149,11 @@ export default function App() {
         nom_pere: nomPere,
         nom_mere: nomMere,
         devise: deviseInscription,
-      });
+        });
+      }
       const nouveauMembreObjet = {
         id: 'local-' + Date.now(),
-        nom: nom.trim(),
+        nom: nom.trim(), prenom: (prenom || '').trim(), freresSoeurs, prenomPere: (prenomPere || '').trim(), prenomMere: (prenomMere || '').trim(),
         telephone: telephone.trim(),
         email: email.trim(),
         adresse: adresse.trim(),
@@ -1608,6 +1698,631 @@ export default function App() {
 
   const bandeauMessage = `${texteNonAJour}   ///   ${texteAbsencesDeux}   ///   `;
 
+
+  /* MUZIKI_COURRIER_NOTIF_START */
+  const resolveCiviliteMembre = (membre) => {
+    const raw = String(
+      membre?.civilite || membre?.genre || membre?.sexe || membre?.titre || ""
+    ).trim().toLowerCase();
+    if (/^(mme|madame|f|femme|féminin|feminin)/.test(raw)) return "Madame";
+    if (/^(m.|mr|monsieur|m|homme|masculin)/.test(raw)) return "Monsieur";
+    return "Madame / Monsieur";
+  };
+
+  const resolveTitreExpediteur = (role) => {
+    const r = String(role || "").trim().toLowerCase();
+    if (r.includes("tresor") || r.includes("trésor")) return "Le Trésorier / La Trésorière";
+    if (r.includes("presid") || r.includes("présid")) return "Le Président / La Présidente";
+    if (r.includes("secret") || r.includes("secrét")) return "Le Secrétaire / La Secrétaire";
+    if (r.includes("admin") || r.includes("bureau")) return "Le Bureau de l'Association";
+    return role ? String(role).trim() : "Le Bureau de l'Association";
+  };
+
+  const genererCourrierNotification = ({
+    membre = {},
+    expediteurRole = "Trésorier",
+    expediteurNom = "",
+    objet = "Information de la trésorerie",
+    corps = "",
+    reference = "",
+  } = {}) => {
+    let nomAsso = "Association Muziki";
+    let villeAsso = "";
+    try {
+      const cfgRaw = localStorage.getItem("muziki_config_installation");
+      if (cfgRaw) {
+        const cfg = JSON.parse(cfgRaw);
+        if (cfg?.nomAssociation) nomAsso = String(cfg.nomAssociation).trim();
+        if (cfg?.ville) villeAsso = String(cfg.ville).trim();
+      }
+    } catch (_) {}
+
+    const dateCourrier = new Date().toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+
+    const civilite = resolveCiviliteMembre(membre);
+    const nomComplet = String(
+      membre?.nom || membre?.nomComplet || membre?.fullName || "Membre"
+    ).trim();
+    const titreSignataire = resolveTitreExpediteur(expediteurRole);
+    const enteteLieuDate = villeAsso
+      ? `${villeAsso}, le ${dateCourrier}`
+      : `Le ${dateCourrier}`;
+
+    const lignes = [
+      `${nomAsso.toUpperCase()}`,
+      enteteLieuDate,
+      "",
+      `${civilite} ${nomComplet},`,
+      "",
+      `Objet : ${objet}${reference ? ` (Réf. : ${reference})` : ""}`,
+      "",
+      String(corps || "").trim(),
+      "",
+      "Cordialement,",
+      "",
+      titreSignataire,
+      expediteurNom ? `${expediteurNom} — ${nomAsso}` : nomAsso,
+    ];
+
+    return {
+      entete: nomAsso,
+      date: dateCourrier,
+      destinataire: `${civilite} ${nomComplet}`,
+      expediteur: titreSignataire,
+      texte: lignes.join("\n"),
+    };
+  };
+  /* MUZIKI_COURRIER_NOTIF_END */
+
+  /* MUZIKI_COURRIER_WIRE_START */
+  const [courrierApercu, setCourrierApercu] = useState(null);
+
+  const notifierMembreAvecCourrier = ({
+    membre = {},
+    expediteurRole = "Trésorier",
+    expediteurNom = "",
+    objet = "Notification de l'association",
+    corps = "",
+    reference = "",
+    ouvrirApercu = true,
+  } = {}) => {
+    const courrier = genererCourrierNotification({
+      membre,
+      expediteurRole,
+      expediteurNom,
+      objet,
+      corps,
+      reference,
+    });
+
+    const nomDest = String(membre?.nom || membre?.nomComplet || "Membre").trim();
+    const notifItem = {
+      id: `courrier-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      date: courrier.date,
+      membre: nomDest,
+      destinataire: courrier.destinataire,
+      association: courrier.entete,
+      expediteur: courrier.expediteur,
+      objet,
+      message: courrier.texte,
+      courrierTexte: courrier.texte,
+      lu: false,
+    };
+
+    if (typeof setNotificationsMembres === "function") {
+      setNotificationsMembres((prev) => [notifItem, ...(Array.isArray(prev) ? prev : [])]);
+    }
+    if (typeof tracerAudit === "function") {
+      tracerAudit(
+        "COURRIER",
+        `Courrier envoyé à ${courrier.destinataire} (${objet}) — Signé : ${courrier.expediteur}`
+      );
+    }
+    if (ouvrirApercu) {
+      setCourrierApercu(notifItem);
+    }
+    return notifItem;
+  };
+  /* MUZIKI_COURRIER_WIRE_END */
+
+  /* MUZIKI_FORM_MEMBRE_CHAMPS_START */
+  const [prenom, setPrenom] = useState("");
+  const [freresSoeurs, setFreresSoeurs] = useState("");
+  const [prenomPere, setPrenomPere] = useState("");
+  const [prenomMere, setPrenomMere] = useState("");
+  /* MUZIKI_FORM_MEMBRE_CHAMPS_END */
+
+  /* MUZIKI_PURGE_FICTIFS_START */
+  useEffect(() => {
+    const estBanni = (item) => {
+      const n = String(item?.nom || item?.nomComplet || item || "").trim().toLowerCase();
+      return ["marie kabila", "jean mukendi", "sylvie ngoy"].some((b) => n.includes(b));
+    };
+
+    if (typeof setMembres === "function") {
+      setMembres((prev) => (Array.isArray(prev) ? prev.filter((m) => !estBanni(m)) : prev));
+    }
+
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        if (["marie kabila", "jean mukendi", "sylvie ngoy"].some((b) => raw.toLowerCase().includes(b))) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const nettoye = parsed.filter((entry) => !estBanni(entry));
+              localStorage.setItem(key, JSON.stringify(nettoye));
+            } else if (parsed && typeof parsed === "object" && Array.isArray(parsed.membres)) {
+              parsed.membres = parsed.membres.filter((m) => !estBanni(m));
+              localStorage.setItem(key, JSON.stringify(parsed));
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }, []);
+  /* MUZIKI_PURGE_FICTIFS_END */
+
+  /* MUZIKI_SYNC_LOCAL_MEMBRES_START */
+  useEffect(() => {
+    if (typeof setMembres !== "function") return;
+    try {
+      const raw = localStorage.getItem("muziki_membres_locaux");
+      if (!raw) return;
+      const locaux = JSON.parse(raw);
+      if (!Array.isArray(locaux) || locaux.length === 0) return;
+
+      setMembres((prev) => {
+        const base = Array.isArray(prev) ? prev : [];
+        const idsConnus = new Set(base.map((m) => String(m?.id || "")).filter(Boolean));
+        const nomsConnus = new Set(
+          base.map((m) => String(m?.nom || "").trim().toLowerCase()).filter(Boolean)
+        );
+        const ajouts = locaux.filter((loc) => {
+          const idLoc = String(loc?.id || "");
+          const nomLoc = String(loc?.nom || "").trim().toLowerCase();
+          if (idLoc && idsConnus.has(idLoc)) return false;
+          if (nomLoc && nomsConnus.has(nomLoc)) return false;
+          return true;
+        });
+        return ajouts.length > 0 ? [...base, ...ajouts] : base;
+      });
+    } catch (_) {}
+  }, []);
+  /* MUZIKI_SYNC_LOCAL_MEMBRES_END */
+
+  /* MUZIKI_PROD_CLEAN_START */
+  useEffect(() => {
+    const clesSimuOuDemo = [
+      "muziki_president_votes_v1",
+      "muziki_pv_jour_votes_v1",
+      "muziki_archives_votes_v1",
+      "muziki_teams_messages_v1",
+      "muziki_tresor_notif_acquittement_v1",
+      "muziki_tresor_recus_archives_v1",
+      "muziki_installations_suivi",
+    ];
+
+    const nomsSimules = ["marie kabila", "jean mukendi", "sylvie ngoy"];
+    const estSimule = (val) => {
+      const txt = JSON.stringify(val || "").toLowerCase();
+      return nomsSimules.some((n) => txt.includes(n)) || txt.includes("validation du calendrier");
+    };
+
+    if (typeof setMembres === "function") {
+      setMembres((prev) => (Array.isArray(prev) ? prev.filter((m) => !estSimule(m)) : []));
+    }
+
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (!key.startsWith("muziki_")) continue;
+
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+
+        if (clesSimuOuDemo.includes(key) && estSimule(raw)) {
+          localStorage.setItem(key, "[]");
+          continue;
+        }
+
+        let modifie = false;
+        let nextRaw = raw;
+
+        if (nomsSimules.some((n) => raw.toLowerCase().includes(n))) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              nextRaw = JSON.stringify(parsed.filter((el) => !estSimule(el)));
+              modifie = true;
+            } else if (parsed && typeof parsed === "object") {
+              if (Array.isArray(parsed.membres)) {
+                parsed.membres = parsed.membres.filter((m) => !estSimule(m));
+              }
+              if (Array.isArray(parsed.prets)) {
+                parsed.prets = parsed.prets.filter((p) => !estSimule(p));
+              }
+              nextRaw = JSON.stringify(parsed);
+              modifie = true;
+            }
+          } catch (_) {}
+        }
+
+        if (/\$\s*EUR/i.test(nextRaw)) {
+          nextRaw = nextRaw.replace(/\$\s*EUR/gi, "EUR");
+          modifie = true;
+        }
+
+        if (modifie) {
+          localStorage.setItem(key, nextRaw);
+        }
+      }
+    } catch (_) {}
+  }, []);
+  /* MUZIKI_PROD_CLEAN_END */
+
+  /* MUZIKI_ORDER_EDIT_MODAL_START */
+  useEffect(() => {
+    const arrange = () => {
+      try {
+        const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, p, div, span"));
+        const titleEl = headings.find((el) => (el.textContent || "").trim() === "Modifier le membre");
+        if (!titleEl) return;
+
+        let modalBox = titleEl.parentElement;
+        while (modalBox && modalBox !== document.body) {
+          const hasSaveBtn = Array.from(modalBox.querySelectorAll("button")).some((b) =>
+            (b.textContent || "").includes("Enregistrer les modifications")
+          );
+          if (hasSaveBtn) break;
+          modalBox = modalBox.parentElement;
+        }
+        if (!modalBox || modalBox === document.body) return;
+
+        const saveBtn = Array.from(modalBox.querySelectorAll("button")).find((b) =>
+          (b.textContent || "").includes("Enregistrer les modifications")
+        );
+        const container = saveBtn ? saveBtn.parentElement : modalBox;
+        if (!container) return;
+
+        container.style.display = "flex";
+        container.style.flexDirection = "column";
+        container.style.gap = "8px";
+
+        let nomsParentsOrder = 40;
+        const children = Array.from(container.children);
+
+        // 1er passage : positionner le titre, les boutons, le prenom du membre et les noms des parents
+        children.forEach((child, index) => {
+          if (child === titleEl || child.contains(titleEl)) {
+            child.style.order = "-100";
+            return;
+          }
+          const txt = (child.textContent || "").toLowerCase();
+          if (txt.includes("enregistrer les modifications")) {
+            child.style.order = "200";
+            return;
+          }
+          if (txt.includes("annuler") && child.tagName === "BUTTON") {
+            child.style.order = "210";
+            return;
+          }
+
+          const inputs = Array.from(child.querySelectorAll("input, select, textarea"));
+          const hasPrenomMembre = inputs.some((inp) =>
+            (inp.placeholder || "").toLowerCase().includes("prenom du membre")
+          );
+          const hasParentsPrenoms = inputs.some((inp) =>
+            ["prenom du pere", "prenom de la mere"].includes((inp.placeholder || "").toLowerCase())
+          );
+          const hasFreres = inputs.some((inp) =>
+            (inp.placeholder || "").toLowerCase().includes("freres et soeurs")
+          );
+
+          // Detecter le groupe des noms des parents (deux champs cote a cote contenant les noms de famille des parents)
+          const isTwoColInputs =
+            inputs.length === 2 &&
+            inputs.every((i) => i.tagName === "INPUT") &&
+            !hasParentsPrenoms;
+
+          if (hasPrenomMembre) {
+            child.style.order = "5";
+          } else if (isTwoColInputs) {
+            const ord = index * 5 + 10;
+            nomsParentsOrder = ord;
+            child.style.order = String(ord);
+          } else if (hasParentsPrenoms) {
+            child.style.order = "99"; // ajuste juste apres le 1er passage
+          } else if (hasFreres) {
+            child.style.order = "120";
+          } else {
+            child.style.order = String(index * 5);
+          }
+        });
+
+        // 2e passage : placer strictement la case des prenoms des parents juste sous celle des noms des parents
+        children.forEach((child) => {
+          const inputs = Array.from(child.querySelectorAll("input, select, textarea"));
+          const hasParentsPrenoms = inputs.some((inp) =>
+            ["prenom du pere", "prenom de la mere"].includes((inp.placeholder || "").toLowerCase())
+          );
+          if (hasParentsPrenoms) {
+            child.style.order = String(nomsParentsOrder + 1);
+          }
+        });
+      } catch (_) {}
+    };
+
+    arrange();
+    const obs = new MutationObserver(arrange);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+  /* MUZIKI_ORDER_EDIT_MODAL_END */
+
+  /* MUZIKI_DOM_PURGE_BANNIS_START */
+  useEffect(() => {
+    const cibles = ["marie kabila", "jean mukendi", "sylvie ngoy"];
+    const previousMembresRef = { current: null };
+    let isSyncing = false;
+    let rafId = null;
+
+    const isOwnMutation = (mutations) => {
+      if (!mutations || mutations.length === 0) return false;
+      return mutations.every((m) => {
+        const targetEl = m.target && m.target.nodeType === 1 ? m.target : m.target && m.target.parentElement;
+        if (!targetEl) return false;
+        return Boolean(
+          targetEl.closest &&
+            targetEl.closest(
+              "#muziki-president-notifications-box, #muziki-secretaire-archives-panel, #muziki-secretaire-archive-trigger"
+            )
+        );
+      });
+    };
+
+    const enrichirEtSynchroniser = () => {
+      if (isSyncing || window.__MUZIKI_STOP_OBS__) return;
+      isSyncing = true;
+      try {
+        let locMap = new Map();
+        try {
+          const rawLoc = localStorage.getItem("muziki_membres_locaux");
+          const arrLoc = rawLoc ? JSON.parse(rawLoc) : [];
+          if (Array.isArray(arrLoc)) {
+            arrLoc.forEach((m) => {
+              const k = (m?.nom || "").trim().toLowerCase();
+              if (k) locMap.set(k, m);
+            });
+          }
+        } catch (_) {}
+
+        const cards = Array.from(document.querySelectorAll("div, li, tr")).filter((el) => {
+          if (el === document.body || el.id === "root") return false;
+          if (el.closest && (el.closest("form") || el.closest("[role='dialog']") || el.closest("#muziki-sup-modal"))) return false;
+          const btns = Array.from(el.querySelectorAll("button")).map((b) => (b.textContent || "").trim().toLowerCase());
+          const hasActions = btns.includes("modifier") && btns.some((t) => t.startsWith("retirer"));
+          if (!hasActions) return false;
+          const hasNested = Array.from(el.children).some((ch) => {
+            const cBtns = Array.from(ch.querySelectorAll("button")).map((b) => (b.textContent || "").trim().toLowerCase());
+            return cBtns.includes("modifier") && cBtns.some((t) => t.startsWith("retirer"));
+          });
+          return !hasNested;
+        });
+
+        cards.forEach((card) => {
+          const leaves = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div")).filter(
+            (n) => n.children.length === 0 && !n.closest("button")
+          );
+          const nameNode = leaves.find((n) => {
+            const t = (n.textContent || "").trim();
+            if (!t || t.length > 80) return false;
+            const low = t.toLowerCase();
+            if (["modifier", "contacter", "a jour", "non a jour", "non à jour", "non Ã  jour"].includes(low)) return false;
+            if (t.includes("@") || /^[+]?\d[\d\s.-]{5,}$/.test(t) || t.includes("•")) return false;
+            return true;
+          });
+          if (!nameNode) return;
+          const currentTxt = (nameNode.textContent || "").trim();
+          const parts = currentTxt.split(/\s+/);
+          const locMatch = locMap.get((parts[0] || currentTxt).toLowerCase());
+          const prenomLoc = (locMatch?.prenom || "").trim();
+          if (prenomLoc && !currentTxt.toLowerCase().includes(prenomLoc.toLowerCase())) {
+            const nextTxt = currentTxt + " " + prenomLoc;
+            if (nameNode.textContent !== nextTxt) nameNode.textContent = nextTxt;
+          }
+        });
+
+        const currentNames = cards
+          .map((card) => {
+            const leaves = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div")).filter(
+              (n) => n.children.length === 0 && !n.closest("button")
+            );
+            const nameNode = leaves.find((n) => {
+              const t = (n.textContent || "").trim();
+              if (!t || t.length > 80) return false;
+              const low = t.toLowerCase();
+              if (["modifier", "contacter", "a jour", "non a jour", "non à jour", "non Ã  jour"].includes(low)) return false;
+              if (t.includes("@") || /^[+]?\d[\d\s.-]{5,}$/.test(t) || t.includes("•")) return false;
+              return true;
+            });
+            return (nameNode?.textContent || "").trim();
+          })
+          .filter((n) => n && !cibles.some((c) => n.toLowerCase().includes(c)));
+
+        if (previousMembresRef.current !== null) {
+          const prevSet = new Set(previousMembresRef.current.map((x) => x.toLowerCase()));
+          const currSet = new Set(currentNames.map((x) => x.toLowerCase()));
+
+          currentNames.forEach((nomComplet) => {
+            if (!prevSet.has(nomComplet.toLowerCase())) {
+              const [nPart, ...pPart] = nomComplet.split(/\s+/);
+              ajouterNotificationPresident("AJOUT", { nom: nPart, prenom: pPart.join(" ") });
+            }
+          });
+
+          previousMembresRef.current.forEach((nomComplet) => {
+            if (!currSet.has(nomComplet.toLowerCase())) {
+              const [nPart, ...pPart] = nomComplet.split(/\s+/);
+              ajouterNotificationPresident("RETRAIT", { nom: nPart, prenom: pPart.join(" ") }, "Retrait membre");
+            }
+          });
+        }
+        previousMembresRef.current = currentNames;
+
+        const archiveBlocks = Array.from(document.querySelectorAll("section, aside, div, nav")).filter((el) => {
+          if (el === document.body || el.id === "root") return false;
+          if (el.id === "muziki-secretaire-archives-panel" || el.closest("#muziki-secretaire-archives-panel")) return false;
+          const txt = (el.textContent || "").toLowerCase();
+          const hasArchiveTitle = txt.includes("archives ex-membres") || (txt.includes("archives") && txt.includes("sous-menu"));
+          if (!hasArchiveTitle) return false;
+          return txt.length < 2500;
+        });
+        archiveBlocks.forEach((blk) => {
+          if (blk.style.display !== "none") blk.style.display = "none";
+        });
+
+        const isSecretaireView = (document.body.textContent || "").toLowerCase().includes("ajouter un membre");
+        if (isSecretaireView && !document.getElementById("muziki-secretaire-archive-trigger")) {
+          const addHeading = Array.from(document.querySelectorAll("h1, h2, h3, h4, p, div")).find(
+            (el) => (el.textContent || "").trim().toLowerCase() === "ajouter un membre"
+          );
+          const host = addHeading?.parentElement;
+          if (host) {
+            const bar = document.createElement("div");
+            bar.id = "muziki-secretaire-archive-trigger";
+            bar.style.cssText = "display:flex;justify-content:flex-end;margin-bottom:8px;";
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = "Archives";
+            btn.style.cssText =
+              "font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;cursor:pointer;font-weight:600;";
+            btn.onclick = () => {
+              setArchivesOuvertesSecretaire((v) => !v);
+            };
+            bar.appendChild(btn);
+            host.insertBefore(bar, host.firstChild);
+          }
+        }
+
+        let secPanel = document.getElementById("muziki-secretaire-archives-panel");
+        if (archivesOuvertesSecretaire && isSecretaireView) {
+          if (!secPanel) {
+            secPanel = document.createElement("div");
+            secPanel.id = "muziki-secretaire-archives-panel";
+            secPanel.style.cssText =
+              "margin:12px 0;padding:12px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;font-size:12px;";
+            const searchInput = Array.from(document.querySelectorAll("input")).find((inp) =>
+              (inp.placeholder || "").toLowerCase().includes("rechercher un membre")
+            );
+            if (searchInput?.parentElement) {
+              searchInput.parentElement.insertBefore(secPanel, searchInput);
+            } else {
+              document.body.appendChild(secPanel);
+            }
+          }
+          const retiresList = Array.isArray(membresRetires) ? membresRetires : [];
+          secPanel.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <strong style="color:#1e293b;">Archives (Secretaire)</strong>
+              <span style="color:#64748b;font-size:11px;">Sous-menus</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+              <button type="button" data-sub="ex-membres" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:${sousMenuArchiveActif === "ex-membres" ? "#1e293b" : "#fff"};color:${sousMenuArchiveActif === "ex-membres" ? "#fff" : "#334155"};cursor:pointer;font-size:11px;">Ex-membres (${retiresList.length})</button>
+              <button type="button" data-sub="notifications" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:${sousMenuArchiveActif === "notifications" ? "#1e293b" : "#fff"};color:${sousMenuArchiveActif === "notifications" ? "#fff" : "#334155"};cursor:pointer;font-size:11px;">Notifications President (${notificationsPresident.length})</button>
+              <button type="button" data-sub="journal" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:${sousMenuArchiveActif === "journal" ? "#1e293b" : "#fff"};color:${sousMenuArchiveActif === "journal" ? "#fff" : "#334155"};cursor:pointer;font-size:11px;">Journal mouvements</button>
+            </div>
+            <div id="muziki-secretaire-archive-body" style="color:#334155;"></div>
+          `;
+          secPanel.querySelectorAll("button[data-sub]").forEach((b) => {
+            b.onclick = () => setSousMenuArchiveActif(b.getAttribute("data-sub") || "ex-membres");
+          });
+          const bodyEl = secPanel.querySelector("#muziki-secretaire-archive-body");
+          if (bodyEl) {
+            if (sousMenuArchiveActif === "ex-membres") {
+              bodyEl.innerHTML = retiresList.length
+                ? retiresList.map((r) => `<div style="padding:4px 0;border-bottom:1px solid #e2e8f0;">${r.nom || ""} ${r.prenom || ""} — ${r.motif || "Retire"}</div>`).join("")
+                : "<div>Aucun membre archive.</div>";
+            } else if (sousMenuArchiveActif === "notifications") {
+              bodyEl.innerHTML = notificationsPresident.length
+                ? notificationsPresident.map((n) => `<div style="padding:4px 0;border-bottom:1px solid #e2e8f0;">[${n.date}] <strong>${n.type}</strong> : ${n.identite} ${n.motif ? "(" + n.motif + ")" : ""}</div>`).join("")
+                : "<div>Aucune notification archivee.</div>";
+            } else {
+              bodyEl.innerHTML = notificationsPresident.length
+                ? notificationsPresident.map((n) => `<div style="padding:4px 0;border-bottom:1px solid #e2e8f0;">${n.date} — ${n.type} de ${n.identite} (archivee)</div>`).join("")
+                : "<div>Aucun mouvement enregistre.</div>";
+            }
+          }
+        } else if (secPanel) {
+          secPanel.remove();
+        }
+
+        const isPresidentView = (document.body.textContent || "").toLowerCase().includes("president");
+        let presBox = document.getElementById("muziki-president-notifications-box");
+        if (isPresidentView && !isSecretaireView) {
+          if (!presBox) {
+            presBox = document.createElement("div");
+            presBox.id = "muziki-president-notifications-box";
+            presBox.style.cssText =
+              "margin:12px 0;padding:12px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;font-size:12px;";
+            document.body.insertBefore(presBox, document.body.firstChild);
+          }
+          presBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="color:#1e3a8a;">Notifications President (archivees : ${notificationsPresident.length})</strong>
+            </div>
+            ${
+              notificationsPresident.length
+                ? notificationsPresident
+                    .slice(0, 8)
+                    .map(
+                      (n) =>
+                        `<div style="padding:4px 0;border-bottom:1px solid #dbeafe;color:#1e293b;"><strong>${n.type}</strong> — ${n.identite} <span style="color:#64748b;">(${n.date})</span> ${n.motif ? "— Motif : " + n.motif : ""}</div>`
+                    )
+                    .join("")
+                : `<div style="color:#475569;">Aucune notification d'ajout ou de retrait de membre pour le moment.</div>`
+            }
+          `;
+        } else if (presBox) {
+          presBox.remove();
+        }
+      } catch (_) {}
+      finally {
+        setTimeout(() => {
+          isSyncing = false;
+        }, 120);
+      }
+    };
+
+    const scheduleSync = () => {
+      if (isSyncing || rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        enrichirEtSynchroniser();
+      });
+    };
+
+    enrichirEtSynchroniser();
+    const obs = new MutationObserver((mutations) => {
+      if (isSyncing || isOwnMutation(mutations)) return;
+      scheduleSync();
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      obs.disconnect();
+    };
+  }, [notificationsPresident, archivesOuvertesSecretaire, sousMenuArchiveActif, membresRetires]);
+  /* MUZIKI_NOTIFS_ARCHIVES_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
@@ -1713,6 +2428,23 @@ export default function App() {
             >
               Accueil
             </button>
+          <button
+            type="button"
+            onClick={() => setShowSignupPanel(true)}
+            style={{
+              padding: "5px 11px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              backgroundColor: "#ffffff",
+              color: "#0f172a",
+              fontWeight: "700",
+              fontSize: "12px",
+              cursor: "pointer",
+              whiteSpace: "nowrap"
+            }}
+          >
+            Connexion
+          </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -2522,6 +3254,130 @@ export default function App() {
             <option value="rapprochement_bancaire">Power BI : Rapprochement RIB & virements</option>
           </select>
         </label>
+
+  /* MUZIKI_COURRIER_MODAL_START */
+  {courrierApercu && (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        backgroundColor: "rgba(15, 23, 42, 0.55)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "16px",
+        zIndex: 99999,
+      }}
+    >
+      <div
+        style={{
+          backgroundColor: "#ffffff",
+          color: "#0f172a",
+          borderRadius: "12px",
+          maxWidth: "620px",
+          width: "100%",
+          padding: "20px",
+          boxShadow: "0 20px 45px rgba(15, 23, 42, 0.25)",
+          border: "1px solid #cbd5e1",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+          <div>
+            <div style={{ fontSize: "12px", fontWeight: 700, textTransform: "uppercase", color: "#0369a1" }}>
+              {courrierApercu.association} • {courrierApercu.date}
+            </div>
+            <div style={{ fontSize: "16px", fontWeight: 700 }}>
+              Courrier officiel — {courrierApercu.destinataire}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCourrierApercu(null)}
+            style={{
+              padding: "6px 10px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              background: "#f8fafc",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Fermer
+          </button>
+        </div>
+
+        <pre
+          style={{
+            whiteSpace: "pre-wrap",
+            fontFamily: "inherit",
+            backgroundColor: "#f8fafc",
+            border: "1px solid #e2e8f0",
+            borderRadius: "8px",
+            padding: "14px",
+            fontSize: "13.5px",
+            lineHeight: 1.55,
+            maxHeight: "55vh",
+            overflowY: "auto",
+            marginBottom: "14px",
+          }}
+        >
+          {courrierApercu.courrierTexte || courrierApercu.message}
+        </pre>
+
+        <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                navigator.clipboard?.writeText(courrierApercu.courrierTexte || courrierApercu.message || "");
+              } catch (_) {}
+            }}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: "1px solid #0284c7",
+              background: "#e0f2fe",
+              color: "#0369a1",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Copier le courrier
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                const win = window.open("", "_blank", "width=720,height=640");
+                if (win) {
+                  const safeText = String(courrierApercu.courrierTexte || courrierApercu.message || "")
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;");
+                  win.document.write(`<html><body style="font-family:Arial,sans-serif;padding:32px;line-height:1.6;"><pre style="white-space:pre-wrap;font-family:inherit;">${safeText}</pre></body></html>`);
+                  win.document.close();
+                  win.print();
+                }
+              } catch (_) {}
+            }}
+            style={{
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: "none",
+              background: "#0f172a",
+              color: "#ffffff",
+              cursor: "pointer",
+              fontWeight: 600,
+            }}
+          >
+            Imprimer / PDF
+          </button>
+        </div>
+      </div>
+    </div>
+  )}
+  /* MUZIKI_COURRIER_MODAL_END */
+
       </div>
     </div>
     <div style={{ marginTop: '10px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f1f5f9', fontSize: '11px', color: '#334155' }}>
@@ -3261,11 +4117,17 @@ export default function App() {
                       Ajouter un membre
                     </p>
                     <input
-                      placeholder="Nom complet *"
+                      placeholder="nom *"
                       value={nom}
                       onChange={(e) => setNom(e.target.value)}
                       style={inputStyle}
                       required
+                    />
+                    <input
+                      placeholder="Prénom"
+                      value={prenom}
+                      onChange={(e) => setPrenom(e.target.value)}
+                      style={inputStyle}
                     />
                     <input
                       placeholder="Telephone"
@@ -3321,6 +4183,23 @@ export default function App() {
                           style={inputStyle}
                         />
                       </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '8px' }}>
+                        <input
+                          placeholder="Prénom du père"
+                          value={prenomPere}
+                          onChange={(e) => setPrenomPere(e.target.value)}
+                          style={inputStyle}
+                        />
+                        <input
+                          placeholder="Prénom de la mère"
+                          value={prenomMere}
+                          onChange={(e) => setPrenomMere(e.target.value)}
+                          style={inputStyle}
+                        />
+                      </div>
+                      <div style={{ marginTop: '8px' }}>
+                        <input type="text" placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)" value={typeof freresSoeurs !== "undefined" ? freresSoeurs : ""} onChange={(e) => typeof setFreresSoeurs === "function" && setFreresSoeurs(e.target.value)} style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }} />
+                      </div>
                     </div>
                     <button type="submit" style={btnPrimary('#1e293b')}>
                       Enregistrer
@@ -3336,11 +4215,13 @@ export default function App() {
 
                   {membres
                     .filter((m) => {
+                      const nomM = (m?.nom || '').trim().toLowerCase();
+                      if (!nomM || ['marie kabila', 'jean mukendi', 'sylvie ngoy'].includes(nomM)) return false;
                       const estRetire = (membresRetires || []).some(
                         (r) =>
                           (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
                           ((r?.nom || '').trim().toLowerCase() !== '' &&
-                            (r?.nom || '').trim().toLowerCase() === (m?.nom || '').trim().toLowerCase())
+                            (r?.nom || '').trim().toLowerCase() === nomM)
                       );
                       if (estRetire) return false;
                       return (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
@@ -3696,7 +4577,141 @@ export default function App() {
                 style={inputStyle}
               />
             </div>
-            <button type="submit" style={btnPrimary('#1d4ed8')}>
+
+
+{/* MUZIKI_EDIT_ALL_FIELDS_START */}
+{(() => {
+  const candidats = [
+    typeof membreEnEdition !== "undefined" ? membreEnEdition : null,
+    typeof membreModif !== "undefined" ? membreModif : null,
+    typeof membreEdition !== "undefined" ? membreEdition : null,
+    typeof editMembre !== "undefined" ? editMembre : null,
+    typeof membreSelectionne !== "undefined" ? membreSelectionne : null,
+  ].filter((x) => x && typeof x === "object");
+
+  let cur = candidats[0] || {};
+  try {
+    const rawLoc = localStorage.getItem("muziki_membres_locaux");
+    if (rawLoc) {
+      const arrLoc = JSON.parse(rawLoc);
+      if (Array.isArray(arrLoc) && arrLoc.length > 0) {
+        const matchLoc = arrLoc.find(
+          (m) =>
+            (cur.id && String(m?.id) === String(cur.id)) ||
+            (cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase()) ||
+            (cur.email && String(m?.email || "").trim().toLowerCase() === String(cur.email || "").trim().toLowerCase())
+        ) || arrLoc[0];
+        if (matchLoc && typeof matchLoc === "object") {
+          cur = { ...matchLoc, ...cur };
+        }
+      }
+    }
+  } catch (_) {}
+
+  const setters = [
+    typeof setMembreEnEdition === "function" ? setMembreEnEdition : null,
+    typeof setMembreModif === "function" ? setMembreModif : null,
+    typeof setMembreEdition === "function" ? setMembreEdition : null,
+    typeof setEditMembre === "function" ? setEditMembre : null,
+    typeof setMembreSelectionne === "function" ? setMembreSelectionne : null,
+  ].filter(Boolean);
+
+  const updateField = (field, val) => {
+    const nextObj = { ...cur, [field]: val };
+    setters.forEach((fn) => {
+      try {
+        fn((prev) => (prev && typeof prev === "object" ? { ...prev, [field]: val } : nextObj));
+      } catch (_) {}
+    });
+
+    if (typeof setMembres === "function") {
+      setMembres((prev) =>
+        Array.isArray(prev)
+          ? prev.map((m) => {
+              const sameId = cur.id && String(m?.id) === String(cur.id);
+              const sameNom = cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase();
+              return sameId || sameNom ? { ...m, [field]: val } : m;
+            })
+          : prev
+      );
+    }
+
+    try {
+      const rawLoc = localStorage.getItem("muziki_membres_locaux");
+      if (rawLoc) {
+        const arrLoc = JSON.parse(rawLoc);
+        if (Array.isArray(arrLoc)) {
+          const majLoc = arrLoc.map((m) => {
+            const sameId = cur.id && String(m?.id) === String(cur.id);
+            const sameNom = cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase();
+            return sameId || sameNom ? { ...m, [field]: val } : m;
+          });
+          localStorage.setItem("muziki_membres_locaux", JSON.stringify(majLoc));
+        }
+      }
+    } catch (_) {}
+  };
+
+  const baseInputStyle =
+    typeof inputStyle !== "undefined"
+      ? inputStyle
+      : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" };
+
+  return (
+    <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
+      <div>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
+          Prenom
+        </label>
+        <input
+          type="text"
+          placeholder="Prenom du membre"
+          value={cur.prenom || ""}
+          onChange={(e) => updateField("prenom", e.target.value)}
+          style={baseInputStyle}
+        />
+      </div>
+
+      <div>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
+          Prenoms des parents (Pere / Mere)
+        </label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+          <input
+            type="text"
+            placeholder="Prenom du pere"
+            value={cur.prenomPere || ""}
+            onChange={(e) => updateField("prenomPere", e.target.value)}
+            style={baseInputStyle}
+          />
+          <input
+            type="text"
+            placeholder="Prenom de la mere"
+            value={cur.prenomMere || ""}
+            onChange={(e) => updateField("prenomMere", e.target.value)}
+            style={baseInputStyle}
+          />
+        </div>
+      </div>
+
+      <div>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
+          Freres et soeurs (noms et prenoms)
+        </label>
+        <input
+          type="text"
+          placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)"
+          value={cur.freresSoeurs || ""}
+          onChange={(e) => updateField("freresSoeurs", e.target.value)}
+          style={baseInputStyle}
+        />
+      </div>
+    </div>
+  );
+})()}
+{/* MUZIKI_EDIT_ALL_FIELDS_END */}
+
+<button type="submit" style={btnPrimary('#1d4ed8')}>
               Enregistrer les modifications
             </button>
             <button
@@ -5073,6 +6088,12 @@ export default function App() {
     isApplying = true;
     try {
       ensureModalAndFooter();
+      document.documentElement.style.setProperty("width", "100%", "important");
+      document.documentElement.style.setProperty("min-height", "100dvh", "important");
+      document.body.style.setProperty("width", "100%", "important");
+      document.body.style.setProperty("min-height", "100dvh", "important");
+      document.body.style.setProperty("margin", "0", "important");
+      document.body.style.setProperty("max-width", "100%", "important");
 
       let pays = window.MUZIKI_PAYS_ACTIF || "";
       try {
@@ -5126,9 +6147,9 @@ export default function App() {
 
         if (isRole && el.children.length <= 2) {
           el.setAttribute("data-m-role", "1");
-          el.style.setProperty("background", th.bg, "important");
-          el.style.setProperty("color", th.fg, "important");
-          el.style.setProperty("text-shadow", th.shadow, "important");
+          el.style.setProperty("background", "#ffffff", "important");
+          el.style.setProperty("color", "#0f172a", "important");
+          el.style.setProperty("text-shadow", "none", "important");
           el.style.setProperty("font-weight", "800", "important");
           el.style.setProperty("font-size", "17px", "important");
           el.style.setProperty("min-height", "58px", "important");
@@ -6192,7 +7213,11 @@ export default function App() {
             "<button type='button' id='muziki-cancel-profil' style='padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:600;cursor:pointer;'>Fermer</button>" +
             "<button type='button' id='muziki-save-profil-all' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
           "</div>" +
-        "</div>";
+          "</div>";
+
+
+
+      
 
       modal.querySelector("#muziki-close-profil").addEventListener("click", () => modal.remove());
       modal.querySelector("#muziki-cancel-profil").addEventListener("click", () => modal.remove());
@@ -6346,3 +7371,1687 @@ export default function App() {
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
 
+
+
+if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
+  window.__MUZIKI_CONNEXION_BOUND__ = true;
+  window.addEventListener("muziki:open-signup", () => {
+    if (document.getElementById("muziki-connexion-modal-overlay")) return;
+    const savedRaw = (() => { try { return JSON.parse(localStorage.getItem("muziki_config_installation") || "{}"); } catch (_) { return {}; } })();
+    const overlay = document.createElement("div");
+    overlay.id = "muziki-connexion-modal-overlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
+    overlay.innerHTML =
+      "<div style='width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 20px 45px rgba(15,23,42,0.3);box-sizing:border-box;font-family:inherit;'>" +
+        "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;'>" +
+          "<h3 style='margin:0;font-size:17px;font-weight:800;'>Inscription / Configuration Association</h3>" +
+          "<button type='button' id='mc-close-top' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
+        "</div>" +
+        "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
+          "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + (savedRaw.nom || "").replace(/'/g, "&#39;") + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + (savedRaw.logo || "").replace(/'/g, "&#39;") + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + (savedRaw.adresseSiege || "").replace(/'/g, "&#39;") + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + (savedRaw.telephone || "").replace(/'/g, "&#39;") + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + (savedRaw.email || "").replace(/'/g, "&#39;") + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + (savedRaw.presidentNom || "").replace(/'/g, "&#39;") + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + (savedRaw.pays || "").replace(/'/g, "&#39;") + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + (savedRaw.cotisation || "").replace(/'/g, "&#39;") + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "</div>" +
+          "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:8px;'>" +
+            "<button type='button' id='mc-cancel' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>Annuler</button>" +
+            "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Enregistrer l'inscription</button>" +
+          "</div>" +
+        "</form>" +
+      "</div>";
+    document.body.appendChild(overlay);
+    const closeModal = () => overlay.remove();
+    overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
+    overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
+    overlay.querySelector("#mc-signup-form").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.currentTarget);
+      const data = {
+        nom: String(fd.get("nom") || "").trim(),
+        logo: String(fd.get("logo") || "").trim(),
+        adresseSiege: String(fd.get("adresseSiege") || "").trim(),
+        telephone: String(fd.get("telephone") || "").trim(),
+        email: String(fd.get("email") || "").trim(),
+        presidentNom: String(fd.get("presidentNom") || "").trim(),
+        pays: String(fd.get("pays") || "").trim(),
+        cotisation: String(fd.get("cotisation") || "").trim(),
+        updatedAt: new Date().toISOString()
+      };
+      try {
+        localStorage.setItem("muziki_config_installation", JSON.stringify(data));
+        localStorage.setItem("muziki_inscription_complete", "true");
+      } catch (_) {}
+      closeModal();
+    });
+  });
+}
+
+
+
+
+
+
+
+
+/* MUZIKI_REUNION_PRESENCE_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V2__) {
+  window.__MUZIKI_REUNION_PRESENCE_V2__ = true;
+
+  const MOTIFS_PREDEFINIS = [
+    "Cotisation mensuelle",
+    "Achat materiel / logistique",
+    "Location salle / reunion",
+    "Evenement / ceremonie",
+    "Aide / solidarite membre",
+    "Frais bancaires / administratifs",
+    "Autre motif (saisie libre)"
+  ];
+
+  const removeUnwantedButtons = () => {
+    document.getElementById("muziki-btn-connexion")?.remove();
+    document.querySelectorAll("button").forEach((btn) => {
+      const label = (btn.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (label === "connexion" || label === "parametres installation" || label === "paramètres installation") {
+        btn.style.setProperty("display", "none", "important");
+        btn.setAttribute("disabled", "true");
+        btn.remove();
+      }
+    });
+  };
+
+  const collectMemberNames = () => {
+    const names = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (k.toLowerCase().includes("membre") || k.toLowerCase().includes("member") || k.toLowerCase().includes("adherent")) {
+          const val = JSON.parse(localStorage.getItem(k) || "null");
+          const walk = (item) => {
+            if (!item) return;
+            if (Array.isArray(item)) return item.forEach(walk);
+            if (typeof item === "object") {
+              const candidate = item.nomComplet || item.fullName || item.name || item.nom || item.prenom;
+              if (typeof candidate === "string" && candidate.trim().length > 1 && !candidate.includes("@")) {
+                names.add(candidate.trim());
+              }
+              Object.values(item).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
+          };
+          walk(val);
+        }
+      }
+    } catch (_) {}
+
+    document.querySelectorAll("select option").forEach((opt) => {
+      const t = (opt.textContent || "").trim();
+      if (t && !t.startsWith("--") && !t.toLowerCase().includes("choisir") && !t.toLowerCase().includes("theme")) {
+        names.add(t);
+      }
+    });
+
+    if (names.size === 0) {
+      ["Membre 1", "Membre 2", "Membre 3", "Membre 4"].forEach((n) => names.add(n));
+    }
+    return Array.from(names);
+  };
+
+  const enhanceMotifSelects = () => {
+    document.querySelectorAll("input").forEach((inp) => {
+      if (inp.dataset.muzikiMotifDone === "1") return;
+      const ph = (inp.getAttribute("placeholder") || "").trim().toLowerCase();
+      if (ph === "motif" || ph.startsWith("motif ")) {
+        inp.dataset.muzikiMotifDone = "1";
+        const sel = document.createElement("select");
+        sel.className = inp.className;
+        sel.style.cssText = inp.style.cssText || "width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;margin-bottom:6px;box-sizing:border-box;";
+        MOTIFS_PREDEFINIS.forEach((m) => {
+          const o = document.createElement("option");
+          o.value = m;
+          o.textContent = m;
+          sel.appendChild(o);
+        });
+
+        const reminder = document.createElement("div");
+        reminder.style.cssText = "font-size:11px;font-weight:700;color:#0f766e;margin:2px 0 6px 0;";
+        reminder.textContent = "Rappel : Trois jours avant la reunion";
+
+        inp.style.display = "none";
+        sel.value = inp.value && MOTIFS_PREDEFINIS.includes(inp.value) ? inp.value : MOTIFS_PREDEFINIS[0];
+        inp.value = sel.value === "Autre motif (saisie libre)" ? "" : sel.value;
+
+        sel.addEventListener("change", () => {
+          if (sel.value === "Autre motif (saisie libre)") {
+            inp.style.display = "block";
+            inp.placeholder = "Precisez le motif (trois jours avant la reunion)";
+            inp.value = "";
+            inp.focus();
+          } else {
+            inp.style.display = "none";
+            inp.value = sel.value;
+          }
+          inp.dispatchEvent(new Event("input", { bubbles: true }));
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+
+        inp.insertAdjacentElement("beforebegin", sel);
+        sel.insertAdjacentElement("afterend", reminder);
+      }
+    });
+  };
+
+  const syncCompteRenduPresence = (presents, absents) => {
+    const resumeLine =
+      "Presents (" + presents.length + ") : " + (presents.length ? presents.join(", ") : "Aucun") +
+      " | Absents (" + absents.length + ") : " + (absents.length ? absents.join(", ") : "Aucun");
+
+    try {
+      localStorage.setItem("muziki_reunion_presence", JSON.stringify({ presents, absents, updatedAt: new Date().toISOString() }));
+    } catch (_) {}
+
+    const blockText = [
+      "--- PRESENCE REUNION (Trois jours avant la reunion) ---",
+      "Presents : " + (presents.length ? presents.join(", ") : "Aucun"),
+      "Absents : " + (absents.length ? absents.join(", ") : "Aucun"),
+      "------------------------------------------------------"
+    ].join("\n");
+
+    const targets = Array.from(document.querySelectorAll("textarea, [contenteditable='true']"));
+    targets.forEach((el) => {
+      const ctxText = ((el.getAttribute("placeholder") || "") + " " + (el.parentElement ? el.parentElement.textContent : "")).toLowerCase();
+      const isCr = ctxText.includes("compte rendu") || ctxText.includes("cr ") || ctxText.includes("reunion") || ctxText.includes("réunion");
+      if (!isCr) return;
+
+      const current = el.tagName === "TEXTAREA" ? el.value : (el.textContent || "");
+      const cleaned = current.replace(/--- PRESENCE REUNION[\s\S]*?------------------------------------------------------\n?/g, "").trimEnd();
+      const nextVal = cleaned ? (cleaned + "\n\n" + blockText) : blockText;
+
+      if (el.tagName === "TEXTAREA") {
+        if (el.value !== nextVal) {
+          el.value = nextVal;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      } else if (el.textContent !== nextVal) {
+        el.textContent = nextVal;
+      }
+    });
+
+    const crBox = document.getElementById("muziki-cr-presence-preview");
+    if (crBox) {
+      crBox.textContent = resumeLine;
+    }
+  };
+
+  const ensurePresenceTwoColumns = () => {
+    if (document.getElementById("muziki-presence-2col-panel")) return;
+    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, label, span"));
+    const anchor = allEls.find((el) => {
+      const txt = (el.textContent || "").trim().toLowerCase();
+      return txt === "compte rendu" || txt.startsWith("compte rendu") || txt.includes("nouvelle reunion") || txt.includes("nouvelle réunion");
+    });
+    if (!anchor || !anchor.parentElement) return;
+
+    const saved = (() => {
+      try { return JSON.parse(localStorage.getItem("muziki_reunion_presence") || "{}"); } catch (_) { return {}; }
+    })();
+    const presentsSet = new Set(Array.isArray(saved.presents) ? saved.presents : []);
+
+    const panel = document.createElement("div");
+    panel.id = "muziki-presence-2col-panel";
+    panel.style.cssText = "margin:10px 0;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font-size:13px;";
+
+    const renderColumns = () => {
+      const allNow = collectMemberNames();
+      const presents = allNow.filter((m) => presentsSet.has(m));
+      const absents = allNow.filter((m) => !presentsSet.has(m));
+
+      panel.innerHTML =
+        "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;'>" +
+          "<strong style='font-size:13px;'>Appel des membres - Trois jours avant la reunion</strong>" +
+          "<span style='font-size:11px;font-weight:700;color:#0f766e;'>Presents : " + presents.length + " | Absents : " + absents.length + "</span>" +
+        "</div>" +
+        "<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;'>" +
+          "<div style='background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;'>" +
+            "<div style='font-weight:800;color:#0f766e;margin-bottom:6px;'>1. Presents (cocher)</div>" +
+            "<div id='mp-col-presents' style='display:flex;flex-direction:column;gap:6px;max-height:180px;overflow-y:auto;'>" +
+              allNow.map((m) => {
+                const checked = presentsSet.has(m) ? "checked" : "";
+                return "<label style='display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:600;'><input type='checkbox' class='mp-chk' data-member='" + m.replace(/"/g, "&quot;") + "' " + checked + " /><span>" + m + "</span></label>";
+              }).join("") +
+            "</div>" +
+          "</div>" +
+          "<div style='background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;'>" +
+            "<div style='font-weight:800;color:#b91c1c;margin-bottom:6px;'>2. Absents (automatique)</div>" +
+            "<ul id='mp-col-absents' style='margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto;'>" +
+              (absents.length ? absents.map((a) => "<li>" + a + "</li>").join("") : "<li style='color:#64748b;'>Aucun absent</li>") +
+            "</ul>" +
+          "</div>" +
+        "</div>" +
+        "<div id='muziki-cr-presence-preview' style='margin-top:8px;padding:8px 10px;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:12px;font-weight:700;'></div>";
+
+      panel.querySelectorAll(".mp-chk").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          const name = chk.getAttribute("data-member") || "";
+          if (chk.checked) presentsSet.add(name);
+          else presentsSet.delete(name);
+          renderColumns();
+        });
+      });
+
+      syncCompteRenduPresence(presents, absents);
+    };
+
+    anchor.insertAdjacentElement("afterend", panel);
+    renderColumns();
+  };
+
+  const runAll = () => {
+    removeUnwantedButtons();
+    enhanceMotifSelects();
+    ensurePresenceTwoColumns();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { runAll(); setTimeout(runAll, 300); setTimeout(runAll, 900); });
+  } else {
+    runAll(); setTimeout(runAll, 300); setTimeout(runAll, 900);
+  }
+
+  const obs = new MutationObserver(() => runAll());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_REUNION_PRESENCE_END */
+
+/* MUZIKI_COTIS_VIREMENT_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
+  window.__MUZIKI_COTIS_VIREMENT_V1__ = true;
+
+  const MONTHS = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+  const TABLE_CHOICES = [
+    "Tableau dynamique",
+    "Tableau croise (Membre x Mois)",
+    "Retards & regularisation",
+    "Journal des virements",
+    "Recapitulatif annuel par membre"
+  ];
+  const CHART_CHOICES = [
+    "Cotisations par membre",
+    "Evolution mensuelle (Jan-Dec)",
+    "Taux de regularisation",
+    "Modes de paiement",
+    "Cumul vs objectif annuel"
+  ];
+
+  const esc = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const readStore = (k, fb) => {
+    try {
+      const v = localStorage.getItem(k);
+      return v ? JSON.parse(v) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const writeStore = (k, v) => {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (_) {}
+  };
+
+  const getMembersWithMeta = () => {
+    const map = new Map();
+    const addMember = (name, phone) => {
+      const clean = String(name || "").trim();
+      if (!clean || clean.length < 2 || clean.includes("@")) return;
+      const prev = map.get(clean) || { name: clean, phone: "" };
+      if (phone && !prev.phone) prev.phone = String(phone).trim();
+      map.set(clean, prev);
+    };
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const scan = (obj) => {
+            if (!obj) return;
+            if (Array.isArray(obj)) return obj.forEach(scan);
+            if (typeof obj === "object") {
+              const nm = obj.nomComplet || obj.fullName || obj.name || obj.nom || obj.prenom;
+              const ph = obj.telephone || obj.phone || obj.tel || obj.whatsapp || "";
+              if (typeof nm === "string") addMember(nm, ph);
+              Object.values(obj).forEach((v) => {
+                if (typeof v === "object") scan(v);
+              });
+            }
+          };
+          scan(parsed);
+        }
+      }
+    } catch (_) {}
+
+    if (map.size === 0) {
+      ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => addMember(n, ""));
+    }
+    return Array.from(map.values());
+  };
+
+  const buildWhatsappReceiptUrl = (tx) => {
+    const cfg = readStore("muziki_config_installation", {});
+    const asso = cfg.nom || "Association Muziki";
+    const dev = cfg.devise || "EUR ()";
+    const text = [
+      "🧾 *RECU DE VIREMENT — " + asso + "*",
+      "Membre : *" + tx.member + "*",
+      "Mois concerne : *" + tx.month + " " + tx.year + "*",
+      "Montant recu : *" + tx.amount + " " + dev + "*",
+      "Reference : " + (tx.reference || "VIR-" + tx.id.slice(-6)),
+      "Date : " + tx.dateLabel,
+      "Statut : Enregistre et valide ✅"
+    ].join("\n");
+
+    const digits = String(tx.phone || "").replace(/[^0-9]/g, "");
+    const encoded = encodeURIComponent(text);
+    return digits ? ("https://wa.me/" + digits + "?text=" + encoded) : ("https://wa.me/?text=" + encoded);
+  };
+
+  const renderTableView = (tableType, members, selectedMember, virements, monthlyTarget) => {
+    const filtered = selectedMember === "__ALL__" ? members : members.filter((m) => m.name === selectedMember);
+
+    if (tableType === "Tableau croise (Membre x Mois)") {
+      return (
+        "<div style='overflow-x:auto;'>" +
+          "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+            "<thead><tr style='background:#0f172a;color:#ffffff;'><th style='padding:7px;text-align:left;'>Membre</th>" +
+              MONTHS.map((mo) => "<th style='padding:7px;text-align:center;'>" + mo + "</th>").join("") +
+            "</tr></thead><tbody>" +
+            filtered.map((m) => {
+              const cells = MONTHS.map((mo) => {
+                const paid = virements.some((v) => v.member === m.name && v.month === mo);
+                return "<td style='padding:6px;text-align:center;border-bottom:1px solid #e2e8f0;background:" + (paid ? "#dcfce7;color:#166534;font-weight:800;" : "#fef2f2;color:#991b1b;") + "'>" + (paid ? "OK" : "-") + "</td>";
+              }).join("");
+              return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td>" + cells + "</tr>";
+            }).join("") +
+          "</tbody></table>" +
+        "</div>"
+      );
+    }
+
+    if (tableType === "Retards & regularisation") {
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:center;'>Mois cotises</th><th style='padding:7px;text-align:center;'>Mois restants</th><th style='padding:7px;text-align:left;'>Statut</th></tr></thead><tbody>" +
+          filtered.map((m) => {
+            const monthsPaid = new Set(virements.filter((v) => v.member === m.name).map((v) => v.month));
+            const rest = 12 - monthsPaid.size;
+            const st = rest === 0 ? "A jour ✅" : ("En attente (" + rest + " mois) ⏳");
+            return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + monthsPaid.size + " / 12</td><td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + rest + "</td><td style='padding:7px;border-bottom:1px solid #e2e8f0;font-weight:700;'>" + st + "</td></tr>";
+          }).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    if (tableType === "Journal des virements") {
+      const list = selectedMember === "__ALL__" ? virements : virements.filter((v) => v.member === selectedMember);
+      if (!list.length) return "<div style='font-size:12px;color:#64748b;'>Aucun virement enregistre pour le moment.</div>";
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Date</th><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:left;'>Mois</th><th style='padding:7px;text-align:right;'>Montant</th><th style='padding:7px;text-align:center;'>Recu WA</th></tr></thead><tbody>" +
+          list.map((v) =>
+            "<tr><td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(v.dateLabel) + "</td>" +
+            "<td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(v.member) + "</td>" +
+            "<td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(v.month) + " " + esc(v.year) + "</td>" +
+            "<td style='padding:7px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + esc(v.amount) + "</td>" +
+            "<td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'><a href='" + buildWhatsappReceiptUrl(v) + "' target='_blank' rel='noopener' style='color:#0f766e;font-weight:800;text-decoration:none;'>Envoyer recu</a></td></tr>"
+          ).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    if (tableType === "Recapitulatif annuel par membre") {
+      const goal = monthlyTarget * 12;
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:right;'>Total verse</th><th style='padding:7px;text-align:right;'>Objectif annuel</th><th style='padding:7px;text-align:right;'>Ecart</th></tr></thead><tbody>" +
+          filtered.map((m) => {
+            const sum = virements.filter((v) => v.member === m.name).reduce((acc, x) => acc + (parseFloat(x.amount) || 0), 0);
+            const diff = sum - goal;
+            return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + sum.toFixed(2) + "</td><td style='padding:7px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + goal.toFixed(2) + "</td><td style='padding:7px;text-align:right;font-weight:700;color:" + (diff >= 0 ? "#0f766e" : "#b91c1c") + ";border-bottom:1px solid #e2e8f0;'>" + (diff >= 0 ? "+" : "") + diff.toFixed(2) + "</td></tr>";
+          }).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    return (
+      "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+        "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:left;'>Mois cotises</th><th style='padding:7px;text-align:right;'>Total</th></tr></thead><tbody>" +
+        filtered.map((m) => {
+          const rowsM = virements.filter((v) => v.member === m.name);
+          const moList = Array.from(new Set(rowsM.map((r) => r.month)));
+          const total = rowsM.reduce((acc, r) => acc + (parseFloat(r.amount) || 0), 0);
+          return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + (moList.length ? (moList.length + " (" + moList.join(", ") + ")") : "0 mois") + "</td><td style='padding:7px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + total.toFixed(2) + "</td></tr>";
+        }).join("") +
+      "</tbody></table>"
+    );
+  };
+
+  const renderChartView = (chartType, members, virements, monthlyTarget) => {
+    const items = (chartType === "Evolution mensuelle (Jan-Dec)"
+      ? MONTHS.map((mo) => ({
+          label: mo,
+          val: virements.filter((v) => v.month === mo).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0)
+        }))
+      : members.map((m) => ({
+          label: m.name,
+          val: virements.filter((v) => v.member === m.name).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0)
+        }))
+    );
+    const maxVal = Math.max(1, ...items.map((x) => x.val));
+
+    return (
+      "<div style='display:flex;flex-direction:column;gap:8px;'>" +
+        "<div style='font-size:12px;font-weight:800;color:#0f172a;'>Diagramme : " + esc(chartType) + " (Objectif/mois : " + monthlyTarget + ")</div>" +
+        items.map((it) => {
+          const pct = Math.min(100, Math.round((it.val / maxVal) * 100));
+          return (
+            "<div style='display:grid;grid-template-columns:120px 1fr 70px;gap:8px;align-items:center;font-size:12px;'>" +
+              "<span style='font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>" + esc(it.label) + "</span>" +
+              "<div style='height:12px;background:#e2e8f0;border-radius:999px;overflow:hidden;'><div style='height:100%;width:" + pct + "%;background:#0f766e;'></div></div>" +
+              "<span style='text-align:right;font-weight:700;'>" + it.val.toFixed(0) + "</span>" +
+            "</div>"
+          );
+        }).join("") +
+      "</div>"
+    );
+  };
+
+  const ensureCotisationsHub = () => {
+    if (document.getElementById("muziki-cotisations-hub")) return;
+    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, span, label"));
+    const cotisAnchor = allEls.find((el) => {
+      const t = (el.textContent || "").trim().toLowerCase();
+      return t === "tableau dynamique des cotisations" || t === "cotisations" || t.startsWith("cotisations ");
+    });
+    if (!cotisAnchor || !cotisAnchor.parentElement) return;
+
+    const cfg = readStore("muziki_config_installation", {});
+    const cotisCfg = readStore("muziki_cotisation_mensuelle", {});
+    const monthlyTarget = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+    let selectedMember = "__ALL__";
+    let selectedTable = TABLE_CHOICES[0];
+    let selectedChart = CHART_CHOICES[0];
+    let activePanel = "table";
+
+    const hub = document.createElement("div");
+    hub.id = "muziki-cotisations-hub";
+    hub.style.cssText = "margin:12px 0;padding:14px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 16px rgba(15,23,42,0.06);";
+
+    const redraw = () => {
+      const members = getMembersWithMeta();
+      const virements = readStore("muziki_virements_recus", []);
+
+      hub.innerHTML =
+        "<div style='display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:start;'>" +
+          "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;'>" +
+            "<div style='font-size:12px;font-weight:800;margin-bottom:8px;'>Membres</div>" +
+            "<div style='display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;'>" +
+              "<button type='button' class='mcot-mbtn' data-m='__ALL__' style='text-align:left;padding:6px 8px;border-radius:7px;border:1px solid #cbd5e1;background:" + (selectedMember === "__ALL__" ? "#0f766e;color:#fff" : "#fff;color:#0f172a") + ";font-size:12px;font-weight:700;cursor:pointer;'>Tous les membres (" + members.length + ")</button>" +
+              members.map((m) =>
+                "<button type='button' class='mcot-mbtn' data-m='" + esc(m.name) + "' style='text-align:left;padding:6px 8px;border-radius:7px;border:1px solid #cbd5e1;background:" + (selectedMember === m.name ? "#0f766e;color:#fff" : "#fff;color:#0f172a") + ";font-size:12px;font-weight:600;cursor:pointer;'>" + esc(m.name) + "</button>"
+              ).join("") +
+            "</div>" +
+          "</div>" +
+          "<div style='display:flex;flex-direction:column;gap:10px;'>" +
+            "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;'>" +
+              "<label style='font-size:12px;font-weight:700;'>Tableaux : <select id='mcot-sel-table' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;'>" +
+                TABLE_CHOICES.map((t) => "<option value='" + esc(t) + "'" + (t === selectedTable ? " selected" : "") + ">" + esc(t) + "</option>").join("") +
+              "</select></label>" +
+              "<label style='font-size:12px;font-weight:700;'>Diagrammes : <select id='mcot-sel-chart' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;'>" +
+                CHART_CHOICES.map((c) => "<option value='" + esc(c) + "'" + (c === selectedChart ? " selected" : "") + ">" + esc(c) + "</option>").join("") +
+              "</select></label>" +
+            "</div>" +
+            "<div style='padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;'>" +
+              (activePanel === "table"
+                ? renderTableView(selectedTable, members, selectedMember, virements, monthlyTarget)
+                : renderChartView(selectedChart, members, virements, monthlyTarget)) +
+            "</div>" +
+            "<form id='mcot-virement-form' style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#f0fdfa;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;'>" +
+              "<div style='grid-column:1/-1;font-size:12px;font-weight:800;color:#0f766e;'>Enregistrer un virement &amp; generer recu WhatsApp</div>" +
+              "<select name='vMember' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
+                members.map((m) => "<option value='" + esc(m.name) + "'" + (selectedMember === m.name ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") +
+              "</select>" +
+              "<select name='vMonth' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
+                MONTHS.map((mo) => "<option value='" + mo + "'>" + mo + "</option>").join("") +
+              "</select>" +
+              "<input name='vAmount' type='number' step='0.01' required value='" + monthlyTarget + "' placeholder='Montant' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;' />" +
+              "<button type='submit' style='padding:8px 10px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>Valider virement + Recu WA</button>" +
+            "</form>" +
+            "<div id='mcot-receipt-box' style='font-size:12px;'></div>" +
+          "</div>" +
+        "</div>";
+
+      hub.querySelectorAll(".mcot-mbtn").forEach((b) => {
+        b.addEventListener("click", () => {
+          selectedMember = b.getAttribute("data-m") || "__ALL__";
+          redraw();
+        });
+      });
+
+      const tSel = hub.querySelector("#mcot-sel-table");
+      if (tSel) {
+        tSel.addEventListener("change", () => {
+          selectedTable = tSel.value;
+          activePanel = "table";
+          redraw();
+        });
+      }
+
+      const cSel = hub.querySelector("#mcot-sel-chart");
+      if (cSel) {
+        cSel.addEventListener("change", () => {
+          selectedChart = cSel.value;
+          activePanel = "chart";
+          redraw();
+        });
+      }
+
+      const vForm = hub.querySelector("#mcot-virement-form");
+      if (vForm) {
+        vForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const mName = String(fd.get("vMember") || members[0].name);
+          const mObj = members.find((x) => x.name === mName) || { name: mName, phone: "" };
+          const tx = {
+            id: "vir-" + Date.now(),
+            member: mName,
+            phone: mObj.phone || "",
+            month: String(fd.get("vMonth") || "Jan"),
+            year: String(new Date().getFullYear()),
+            amount: String(fd.get("vAmount") || monthlyTarget),
+            reference: "VIR-" + String(Date.now()).slice(-6),
+            dateLabel: new Date().toLocaleDateString("fr-FR")
+          };
+
+          const currentV = readStore("muziki_virements_recus", []);
+          currentV.unshift(tx);
+          writeStore("muziki_virements_recus", currentV);
+
+          const waUrl = buildWhatsappReceiptUrl(tx);
+          const box = hub.querySelector("#mcot-receipt-box");
+          if (box) {
+            box.innerHTML =
+              "<div style='padding:9px 12px;border-radius:9px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;'>" +
+                "<span>Virement enregistre pour <strong>" + esc(tx.member) + "</strong> (" + esc(tx.amount) + " — " + esc(tx.month) + ").</span>" +
+                "<a href='" + waUrl + "' target='_blank' rel='noopener' style='padding:6px 11px;border-radius:7px;background:#16a34a;color:#fff;font-weight:800;text-decoration:none;'>Ouvrir recu WhatsApp</a>" +
+              "</div>";
+          }
+
+          activePanel = "table";
+          selectedTable = "Journal des virements";
+          redraw();
+        });
+      }
+    };
+
+    cotisAnchor.insertAdjacentElement("afterend", hub);
+    redraw();
+  };
+
+  const bootCotis = () => {
+    ensureCotisationsHub();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { bootCotis(); setTimeout(bootCotis, 400); });
+  } else {
+    bootCotis(); setTimeout(bootCotis, 400);
+  }
+  const obs = new MutationObserver(() => bootCotis());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_COTIS_VIREMENT_END */
+
+/* MUZIKI_MEMBRES_ACTIONS_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
+  window.__MUZIKI_MEMBRES_ACTIONS_V2__ = true;
+
+  const MONTHS_LIST = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+
+  const escA = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const getStore = (k, fb) => {
+    try {
+      const rawV = localStorage.getItem(k);
+      return rawV ? JSON.parse(rawV) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const setStore = (k, v) => {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch (_) {}
+  };
+
+  const getMembersList = () => {
+    const map = new Map();
+    const put = (name, phone) => {
+      const n = String(name || "").trim();
+      if (!n || n.length < 2 || n.includes("@")) return;
+      const prev = map.get(n) || { name: n, phone: "" };
+      if (phone && !prev.phone) prev.phone = String(phone).trim();
+      map.set(n, prev);
+    };
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const walk = (item) => {
+            if (!item) return;
+            if (Array.isArray(item)) return item.forEach(walk);
+            if (typeof item === "object") {
+              const nm = item.nomComplet || item.fullName || item.name || item.nom || item.prenom;
+              const ph = item.telephone || item.phone || item.tel || item.whatsapp || "";
+              if (typeof nm === "string") put(nm, ph);
+              Object.values(item).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
+          };
+          walk(parsed);
+        }
+      }
+    } catch (_) {}
+
+    if (map.size === 0) {
+      ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => put(n, ""));
+    }
+    return Array.from(map.values());
+  };
+
+  const getMemberPayments = (memberName) => {
+    const virements = getStore("muziki_virements_recus", []);
+    const encaissements = getStore("muziki_encaissements_membres", []);
+    const combined = [
+      ...(Array.isArray(virements) ? virements : []).map((v) => ({
+        id: v.id || ("vir-" + Math.random()),
+        member: v.member,
+        mode: v.mode || "Virement",
+        month: v.month || "Jan",
+        year: String(v.year || new Date().getFullYear()),
+        amount: parseFloat(v.amount) || 0,
+        dateExact: v.dateExact || v.dateLabel || "",
+        timeExact: v.timeExact || "",
+        ts: v.ts || 0
+      })),
+      ...(Array.isArray(encaissements) ? encaissements : []).map((e) => ({
+        id: e.id || ("enc-" + Math.random()),
+        member: e.member,
+        mode: e.mode || "Espece",
+        month: e.month || "Jan",
+        year: String(e.year || new Date().getFullYear()),
+        amount: parseFloat(e.amount) || 0,
+        dateExact: e.dateExact || "",
+        timeExact: e.timeExact || "",
+        ts: e.ts || 0
+      }))
+    ];
+
+    return combined
+      .filter((p) => p.member === memberName)
+      .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  };
+
+  const openActionModal = (memberObj, tabName, onRefresh) => {
+    document.getElementById("muziki-member-action-modal")?.remove();
+    const cfg = getStore("muziki_config_installation", {});
+    const cotisCfg = getStore("muziki_cotisation_mensuelle", {});
+    const devise = cotisCfg.devise || cfg.devise || "EUR ()";
+    const asso = cfg.nom || "Association Muziki";
+    const defaultAmt = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+
+    let currentTab = tabName || "encaisser";
+
+    const modal = document.createElement("div");
+    modal.id = "muziki-member-action-modal";
+    modal.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.62);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;";
+
+    const renderBody = () => {
+      const history = getMemberPayments(memberObj.name);
+      const byYear = {};
+      history.forEach((h) => {
+        const y = h.year || String(new Date().getFullYear());
+        if (!byYear[y]) byYear[y] = [];
+        byYear[y].push(h);
+      });
+      const yearsSorted = Object.keys(byYear).sort((a, b) => Number(b) - Number(a));
+      const totalAll = history.reduce((s, x) => s + (parseFloat(x.amount) || 0), 0);
+
+      let tabContent = "";
+
+      if (currentTab === "encaisser") {
+        tabContent =
+          "<form id='mma-enc-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
+            "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+              "<label style='font-weight:700;'>Mode de paiement" +
+                "<select name='mode' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;'>" +
+                  "<option value='Espece'>Espece</option>" +
+                  "<option value='Cheque'>Cheque</option>" +
+                "</select>" +
+              "</label>" +
+              "<label style='font-weight:700;'>Mois concerne" +
+                "<select name='month' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;'>" +
+                  MONTHS_LIST.map((m) => "<option value='" + m + "'>" + m + "</option>").join("") +
+                "</select>" +
+              "</label>" +
+            "</div>" +
+            "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+              "<label style='font-weight:700;'>Montant (" + escA(devise) + ")" +
+                "<input name='amount' type='number' step='0.01' min='0.01' required value='" + defaultAmt + "' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;box-sizing:border-box;' />" +
+              "</label>" +
+              "<label style='font-weight:700;'>Annee" +
+                "<input name='year' type='number' min='2020' max='2099' required value='" + new Date().getFullYear() + "' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;box-sizing:border-box;' />" +
+              "</label>" +
+            "</div>" +
+            "<label style='font-weight:700;'>Reference / N? cheque / Observation" +
+              "<input name='ref' type='text' placeholder='Ex. : Cheque n?4521 ou billetage' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;box-sizing:border-box;' />" +
+            "</label>" +
+            "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:4px;'>" +
+              "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;'>Valider l'encaissement</button>" +
+            "</div>" +
+          "</form>";
+      } else if (currentTab === "historique") {
+        tabContent =
+          "<div style='display:flex;flex-direction:column;gap:10px;max-height:58dvh;overflow-y:auto;'>" +
+            "<div style='padding:8px 10px;border-radius:8px;background:#f0fdfa;border:1px solid #99f6e4;font-size:12px;font-weight:800;color:#0f766e;'>" +
+              "Total cumule : " + totalAll.toFixed(2) + " " + escA(devise) + " (" + history.length + " paiement(s))" +
+            "</div>" +
+            (yearsSorted.length === 0
+              ? "<div style='font-size:12px;color:#64748b;padding:8px;'>Aucun paiement enregistre pour " + escA(memberObj.name) + ".</div>"
+              : yearsSorted.map((yr) => {
+                  const rows = byYear[yr];
+                  const yrSum = rows.reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
+                  return (
+                    "<div style='border:1px solid #e2e8f0;border-radius:10px;padding:10px;background:#f8fafc;'>" +
+                      "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;'>" +
+                        "<strong style='font-size:13px;color:#0f172a;'>Annee " + escA(yr) + "</strong>" +
+                        "<span style='font-size:12px;font-weight:800;color:#0f766e;'>" + yrSum.toFixed(2) + " " + escA(devise) + "</span>" +
+                      "</div>" +
+                      "<table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+                        "<thead><tr style='background:#e2e8f0;color:#0f172a;'><th style='padding:5px;text-align:left;'>Date</th><th style='padding:5px;text-align:left;'>Heure</th><th style='padding:5px;text-align:left;'>Mois</th><th style='padding:5px;text-align:left;'>Mode</th><th style='padding:5px;text-align:right;'>Montant</th></tr></thead>" +
+                        "<tbody>" +
+                          rows.map((r) =>
+                            "<tr>" +
+                              "<td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escA(r.dateExact || "-") + "</td>" +
+                              "<td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escA(r.timeExact || "-") + "</td>" +
+                              "<td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escA(r.month) + "</td>" +
+                              "<td style='padding:5px;border-bottom:1px solid #e2e8f0;font-weight:700;'>" + escA(r.mode) + "</td>" +
+                              "<td style='padding:5px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:800;color:#0f766e;'>" + (parseFloat(r.amount) || 0).toFixed(2) + " " + escA(devise) + "</td>" +
+                            "</tr>"
+                          ).join("") +
+                        "</tbody>" +
+                      "</table>" +
+                    "</div>"
+                  );
+                }).join("")
+            ) +
+          "</div>";
+      } else {
+        const lastPay = history[0];
+        const yearNow = String(new Date().getFullYear());
+        const yearTotal = (byYear[yearNow] || []).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
+
+        const msgBilan = [
+          "BILAN - " + asso,
+          "Membre : " + memberObj.name,
+          "Situation arretee au " + new Date().toLocaleDateString("fr-FR") + " a " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+          "Total verse (" + yearNow + ") : " + yearTotal.toFixed(2) + " " + devise,
+          "Cumul general : " + totalAll.toFixed(2) + " " + devise
+        ].join("\n");
+
+        const msgPaiement = lastPay
+          ? [
+              "CONFIRMATION DE PAIEMENT - " + asso,
+              "Membre : " + memberObj.name,
+              "Montant : " + (parseFloat(lastPay.amount) || 0).toFixed(2) + " " + devise + " (" + lastPay.mode + ")",
+              "Mois : " + lastPay.month + " " + lastPay.year,
+              "Date & heure : " + (lastPay.dateExact || "") + " " + (lastPay.timeExact || "")
+            ].join("\n")
+          : [
+              "RAPPEL COTISATION - " + asso,
+              "Bonjour " + memberObj.name + ", merci de nous transmettre votre reglement mensuel (" + defaultAmt.toFixed(2) + " " + devise + ")."
+            ].join("\n");
+
+        const msgHisto = [
+          "HISTORIQUE ANNUEL (" + yearNow + ") - " + asso,
+          "Membre : " + memberObj.name,
+          "Total " + yearNow + " : " + yearTotal.toFixed(2) + " " + devise + " (" + (byYear[yearNow] || []).length + " reglement(s))",
+          ((byYear[yearNow] || []).map((x) => "- " + x.month + " (" + (x.dateExact || "") + " " + (x.timeExact || "") + ") : " + (parseFloat(x.amount) || 0).toFixed(2) + " " + devise + " [" + x.mode + "]").join("\n") || "Aucun paiement cette annee.")
+        ].join("\n");
+
+        const digits = String(memberObj.phone || "").replace(/[^0-9]/g, "");
+        const mkWa = (txt) => digits ? ("https://wa.me/" + digits + "?text=" + encodeURIComponent(txt)) : ("https://wa.me/?text=" + encodeURIComponent(txt));
+
+        tabContent =
+          "<div style='display:flex;flex-direction:column;gap:10px;font-size:12px;'>" +
+            "<div style='display:flex;gap:6px;flex-wrap:wrap;'>" +
+              "<button type='button' class='mma-tpl' data-tpl='bilan' style='padding:6px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Bilan</button>" +
+              "<button type='button' class='mma-tpl' data-tpl='paiement' style='padding:6px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Paiement</button>" +
+              "<button type='button' class='mma-tpl' data-tpl='historique' style='padding:6px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Historique annuel</button>" +
+            "</div>" +
+            "<textarea id='mma-msg-area' rows='6' style='width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-family:inherit;font-size:12px;box-sizing:border-box;'>" + escA(msgBilan) + "</textarea>" +
+            "<div style='display:flex;justify-content:flex-end;'>" +
+              "<a id='mma-wa-send' href='" + mkWa(msgBilan) + "' target='_blank' rel='noopener' style='padding:8px 14px;border-radius:8px;background:#16a34a;color:#fff;font-weight:800;text-decoration:none;'>Envoyer sur WhatsApp</a>" +
+            "</div>" +
+          "</div>";
+      }
+
+      modal.innerHTML =
+        "<div style='width:100%;max-width:560px;max-height:90dvh;overflow-y:auto;background:#fff;color:#0f172a;border-radius:14px;padding:16px;box-shadow:0 24px 60px rgba(15,23,42,0.35);box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
+            "<div style='font-size:16px;font-weight:800;'>" + escA(memberObj.name) + "</div>" +
+            "<button type='button' id='mma-close' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
+          "</div>" +
+          "<div style='display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;'>" +
+            "<button type='button' class='mma-tab' data-t='encaisser' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "encaisser" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
+            "<button type='button' class='mma-tab' data-t='historique' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "historique" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
+            "<button type='button' class='mma-tab' data-t='contacter' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "contacter" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Contacter</button>" +
+          "</div>" +
+          tabContent +
+        "</div>";
+
+      modal.querySelector("#mma-close").addEventListener("click", () => modal.remove());
+      modal.querySelectorAll(".mma-tab").forEach((tb) => {
+        tb.addEventListener("click", () => {
+          currentTab = tb.getAttribute("data-t") || "encaisser";
+          renderBody();
+        });
+      });
+
+      const encForm = modal.querySelector("#mma-enc-form");
+      if (encForm) {
+        encForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const now = new Date();
+          const rec = {
+            id: "enc-" + Date.now(),
+            member: memberObj.name,
+            mode: String(fd.get("mode") || "Espece"),
+            month: String(fd.get("month") || "Jan"),
+            year: String(fd.get("year") || now.getFullYear()),
+            amount: parseFloat(String(fd.get("amount") || "0")) || 0,
+            ref: String(fd.get("ref") || "").trim(),
+            dateExact: now.toLocaleDateString("fr-FR"),
+            timeExact: now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+            ts: now.getTime()
+          };
+          const list = getStore("muziki_encaissements_membres", []);
+          list.unshift(rec);
+          setStore("muziki_encaissements_membres", list);
+          if (typeof onRefresh === "function") onRefresh();
+          currentTab = "historique";
+          renderBody();
+        });
+      }
+
+      const area = modal.querySelector("#mma-msg-area");
+      const sendLink = modal.querySelector("#mma-wa-send");
+      const digits = String(memberObj.phone || "").replace(/[^0-9]/g, "");
+      const updateLink = () => {
+        if (!area || !sendLink) return;
+        const txt = area.value || "";
+        sendLink.href = digits ? ("https://wa.me/" + digits + "?text=" + encodeURIComponent(txt)) : ("https://wa.me/?text=" + encodeURIComponent(txt));
+      };
+      if (area) {
+        area.addEventListener("input", updateLink);
+      }
+      modal.querySelectorAll(".mma-tpl").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (!area) return;
+          const kind = b.getAttribute("data-tpl");
+          if (kind === "bilan") area.value = msgBilan;
+          else if (kind === "paiement") area.value = msgPaiement;
+          else area.value = msgHisto;
+          updateLink();
+        });
+      });
+    };
+
+    document.body.appendChild(modal);
+    renderBody();
+  };
+
+  const ensureMembersErgonomicColumn = () => {
+    if (document.getElementById("muziki-members-ergonomic-col")) return;
+    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, span, label"));
+    const anchor = allEls.find((el) => {
+      const t = (el.textContent || "").trim().toLowerCase();
+      return t === "tableau dynamique des cotisations" || t === "cotisations" || t.startsWith("cotisations ");
+    });
+    if (!anchor || !anchor.parentElement) return;
+
+    const col = document.createElement("div");
+    col.id = "muziki-members-ergonomic-col";
+    col.style.cssText = "margin:12px 0;padding:12px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,0.05);";
+
+    const renderList = () => {
+      const members = getMembersList();
+      col.innerHTML =
+        "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
+          "<strong style='font-size:14px;'>Membres (" + members.length + ")</strong>" +
+          "<span style='font-size:11px;color:#64748b;font-weight:600;'>Actions rapides par membre</span>" +
+        "</div>" +
+        "<div style='display:flex;flex-direction:column;gap:8px;'>" +
+          members.map((m) =>
+            "<div style='display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;flex-wrap:wrap;'>" +
+              "<span style='font-weight:800;font-size:13px;color:#0f172a;'>" + escA(m.name) + "</span>" +
+              "<div style='display:flex;gap:6px;flex-wrap:wrap;'>" +
+                "<button type='button' class='mma-act-btn' data-m='" + escA(m.name) + "' data-a='encaisser' style='padding:5px 10px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
+                "<button type='button' class='mma-act-btn' data-m='" + escA(m.name) + "' data-a='historique' style='padding:5px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
+                "<button type='button' class='mma-act-btn' data-m='" + escA(m.name) + "' data-a='contacter' style='padding:5px 10px;border-radius:7px;border:1px solid #16a34a;background:#f0fdf4;color:#15803d;font-weight:700;font-size:12px;cursor:pointer;'>Contacter</button>" +
+              "</div>" +
+            "</div>"
+          ).join("") +
+        "</div>";
+
+      col.querySelectorAll(".mma-act-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mName = btn.getAttribute("data-m") || "";
+          const act = btn.getAttribute("data-a") || "encaisser";
+          const mObj = getMembersList().find((x) => x.name === mName) || { name: mName, phone: "" };
+          openActionModal(mObj, act, renderList);
+        });
+      });
+    };
+
+    anchor.insertAdjacentElement("beforebegin", col);
+    renderList();
+  };
+
+  const bootMA = () => {
+    ensureMembersErgonomicColumn();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { bootMA(); setTimeout(bootMA, 400); });
+  } else {
+    bootMA(); setTimeout(bootMA, 400);
+  }
+  const obs = new MutationObserver(() => bootMA());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_MEMBRES_ACTIONS_END */
+
+/* MUZIKI_RETIRE_RETARD_AUTO_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_RETIRE_RETARD_AUTO_V2__) {
+  window.__MUZIKI_RETIRE_RETARD_AUTO_V2__ = true;
+
+  const restoreRoot = () => {
+    const root = document.getElementById("root");
+    if (root && root.getAttribute("data-muziki-hidden") === "1") {
+      root.removeAttribute("data-muziki-hidden");
+      root.style.removeProperty("display");
+    }
+    document.querySelectorAll('[data-muziki-hidden="1"]').forEach((el) => {
+      if (el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") {
+        el.removeAttribute("data-muziki-hidden");
+        el.style.removeProperty("display");
+      }
+    });
+  };
+
+  const removeRetardAndAutoBlock = () => {
+    restoreRoot();
+    const keywords = ["membres en retard", "encaissement automatique", "declencher auto", "d?clencher auto"];
+    const nodes = Array.from(document.querySelectorAll("section, article, aside, form, div"));
+
+    for (const el of nodes) {
+      if (!el || el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") continue;
+      if (el.contains(document.getElementById("root"))) continue;
+      if (
+        el.id === "muziki-members-ergonomic-col" ||
+        el.id === "muziki-cotisations-hub" ||
+        el.id === "muziki-member-action-modal" ||
+        el.id === "muziki-presence-2col-panel" ||
+        el.id === "muziki-president-notifications-box"
+      ) continue;
+      if (el.closest && (
+        el.closest("#muziki-members-ergonomic-col") ||
+        el.closest("#muziki-cotisations-hub") ||
+        el.closest("#muziki-presence-2col-panel")
+      )) continue;
+
+      const txt = (el.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (!keywords.some((k) => txt.includes(k))) continue;
+
+      // Cibler uniquement un bloc compact (jamais un grand conteneur de page)
+      const hasNavOrMain = el.querySelector("nav, header, main") || el.querySelectorAll("button, a, input, select").length > 14;
+      if (hasNavOrMain || txt.length > 900) continue;
+
+      el.style.setProperty("display", "none", "important");
+      el.setAttribute("data-muziki-hidden", "1");
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { removeRetardAndAutoBlock(); setTimeout(removeRetardAndAutoBlock, 300); setTimeout(removeRetardAndAutoBlock, 900); });
+  } else {
+    removeRetardAndAutoBlock(); setTimeout(removeRetardAndAutoBlock, 300); setTimeout(removeRetardAndAutoBlock, 900);
+  }
+
+  const obs = new MutationObserver(() => removeRetardAndAutoBlock());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_RETIRE_RETARD_AUTO_END */
+
+/* MUZIKI_EXCEL_MULTI_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_EXCEL_MULTI_V3__) {
+  window.__MUZIKI_EXCEL_MULTI_V3__ = true;
+
+  const YEAR_SHEETS = ["2026", "2027", "2028"];
+  const EXTRA_SHEETS = [
+    "Synthese 2026-2028",
+    "Journal mouvements",
+    "Retards & regularisation",
+    "Bilan mensuel J-3",
+    "Presences & Reunions"
+  ];
+  const ALL_SHEETS = [...YEAR_SHEETS, ...EXTRA_SHEETS];
+  const EXCEL_MONTHS = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+
+  const escX = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const getExcelStore = (k, fb) => {
+    try {
+      const r = localStorage.getItem(k);
+      return r ? JSON.parse(r) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const getExcelMembers = () => {
+    const names = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const walk = (obj) => {
+            if (!obj) return;
+            if (Array.isArray(obj)) return obj.forEach(walk);
+            if (typeof obj === "object") {
+              const nm = obj.nomComplet || obj.fullName || obj.name || obj.nom || obj.prenom;
+              if (typeof nm === "string" && nm.trim().length > 1 && !nm.includes("@")) names.add(nm.trim());
+              Object.values(obj).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
+          };
+          walk(parsed);
+        }
+      }
+    } catch (_) {}
+    if (names.size === 0) ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => names.add(n));
+    return Array.from(names);
+  };
+
+  const getAllTransactions = () => {
+    const vir = getExcelStore("muziki_virements_recus", []);
+    const enc = getExcelStore("muziki_encaissements_membres", []);
+    return [
+      ...(Array.isArray(vir) ? vir : []).map((v) => ({
+        member: v.member || "",
+        month: v.month || "Jan",
+        year: String(v.year || "2026"),
+        amount: parseFloat(v.amount) || 0,
+        mode: v.mode || "Virement",
+        dateLabel: v.dateExact || v.dateLabel || ""
+      })),
+      ...(Array.isArray(enc) ? enc : []).map((e) => ({
+        member: e.member || "",
+        month: e.month || "Jan",
+        year: String(e.year || "2026"),
+        amount: parseFloat(e.amount) || 0,
+        mode: e.mode || "Espece",
+        dateLabel: e.dateExact || ""
+      }))
+    ];
+  };
+
+  const buildSheetRows = (sheetName, members, allTx, memberFilter) => {
+    const listMembers = memberFilter === "__ALL__" ? members : members.filter((m) => m === memberFilter);
+
+    if (YEAR_SHEETS.includes(sheetName)) {
+      const yrTx = allTx.filter((t) => String(t.year) === sheetName);
+      const headers = ["Membre", ...EXCEL_MONTHS, "Total " + sheetName];
+      const rows = listMembers.map((m) => {
+        let sum = 0;
+        const vals = EXCEL_MONTHS.map((mo) => {
+          const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+          sum += v;
+          return v.toFixed(2);
+        });
+        return [m, ...vals, sum.toFixed(2)];
+      });
+      return { headers, rows };
+    }
+
+    if (sheetName === "Synthese 2026-2028") {
+      const headers = ["Membre", "2026", "2027", "2028", "Cumul 3 ans"];
+      const rows = listMembers.map((m) => {
+        const s26 = allTx.filter((t) => t.member === m && t.year === "2026").reduce((a, b) => a + b.amount, 0);
+        const s27 = allTx.filter((t) => t.member === m && t.year === "2027").reduce((a, b) => a + b.amount, 0);
+        const s28 = allTx.filter((t) => t.member === m && t.year === "2028").reduce((a, b) => a + b.amount, 0);
+        return [m, s26.toFixed(2), s27.toFixed(2), s28.toFixed(2), (s26 + s27 + s28).toFixed(2)];
+      });
+      return { headers, rows };
+    }
+
+    if (sheetName === "Journal mouvements") {
+      const filteredTx = memberFilter === "__ALL__" ? allTx : allTx.filter((t) => t.member === memberFilter);
+      const headers = ["Date", "Annee", "Mois", "Membre", "Mode", "Montant"];
+      const rows = filteredTx.map((t) => [t.dateLabel || "-", t.year, t.month, t.member, t.mode, t.amount.toFixed(2)]);
+      return { headers, rows };
+    }
+
+    if (sheetName === "Retards & regularisation") {
+      const headers = ["Membre", "Mois payes (2026)", "Mois restants", "Statut"];
+      const rows = listMembers.map((m) => {
+        const paidMonths = new Set(allTx.filter((t) => t.member === m && t.year === "2026").map((t) => t.month));
+        const rem = Math.max(0, 12 - paidMonths.size);
+        return [m, String(paidMonths.size), String(rem), rem === 0 ? "A jour" : "En attente"];
+      });
+      return { headers, rows };
+    }
+
+    if (sheetName === "Bilan mensuel J-3") {
+      const totalCotis = allTx.reduce((a, b) => a + b.amount, 0);
+      const headers = ["Indicateur", "Valeur"];
+      const rows = [
+        ["Periode de reference", "J-3 avant reunion"],
+        ["Total cotisations enregistrees", totalCotis.toFixed(2)],
+        ["Nombre de membres actifs", String(listMembers.length)],
+        ["Nombre de mouvements", String(allTx.length)]
+      ];
+      return { headers, rows };
+    }
+
+    const pres = getExcelStore("muziki_reunion_presence", { presents: [], absents: [] });
+    const pList = Array.isArray(pres.presents) ? pres.presents : [];
+    const headers = ["Membre", "Dernier statut reunion"];
+    const rows = listMembers.map((m) => [m, pList.includes(m) ? "Present" : "Absent / Non pointe"]);
+    return { headers, rows };
+  };
+
+  const buildWorkbookXml = (members, allTx, memberFilter) => {
+    const sheetsXml = ALL_SHEETS.map((sh) => {
+      const { headers, rows } = buildSheetRows(sh, members, allTx, memberFilter);
+      const headXml = headers.map((h) => "<Cell><Data ss:Type='String'>" + escX(h) + "</Data></Cell>").join("");
+      const bodyXml = rows
+        .map((r) => "<Row>" + r.map((c, idx) => {
+          const isNum = idx > 0 && !isNaN(Number(c)) && String(c).trim() !== "";
+          const cellType = isNum ? "Number" : "String";
+          return "<Cell><Data ss:Type='" + cellType + "'>" + escX(c) + "</Data></Cell>";
+        }).join("") + "</Row>")
+        .join("");
+      const safeName = sh.slice(0, 31).replace(/[\/?*[]:]/g, "-");
+      return "<Worksheet ss:Name='" + escX(safeName) + "'><Table><Row>" + headXml + "</Row>" + bodyXml + "</Table></Worksheet>";
+    }).join("");
+
+    return (
+      "<?xml version='1.0' encoding='UTF-8'?>" +
+      "<?mso-application progid='Excel.Sheet'?>" +
+      "<Workbook xmlns='urn:schemas-microsoft-com:office:spreadsheet' xmlns:ss='urn:schemas-microsoft-com:office:spreadsheet'>" +
+      sheetsXml +
+      "</Workbook>"
+    );
+  };
+
+  const ensureExcelDropdownBox = () => {
+    if (document.getElementById("muziki-excel-multi-dropdown")) return;
+    const hub = document.getElementById("muziki-cotisations-hub");
+    if (!hub || !hub.parentElement) return;
+
+    let activeSheet = "2026";
+    let memberFilter = "__ALL__";
+
+    const box = document.createElement("div");
+    box.id = "muziki-excel-multi-dropdown";
+    box.style.cssText = "margin:10px 0;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font-size:12px;";
+
+    const renderExcelBox = () => {
+      const members = getExcelMembers();
+      const allTx = getAllTransactions();
+      const { headers, rows } = buildSheetRows(activeSheet, members, allTx, memberFilter);
+
+      box.innerHTML =
+        "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;'>" +
+          "<div style='display:flex;gap:8px;align-items:center;flex-wrap:wrap;'>" +
+            "<label style='font-weight:800;display:flex;align-items:center;gap:6px;'>Fichier Excel :" +
+              "<select id='mxl-sheet-select' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;'>" +
+                ALL_SHEETS.map((s) => "<option value='" + escX(s) + "'" + (s === activeSheet ? " selected" : "") + ">" + escX(s) + "</option>").join("") +
+              "</select>" +
+            "</label>" +
+            "<select id='mxl-member-select' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;'>" +
+              "<option value='__ALL__'" + (memberFilter === "__ALL__" ? " selected" : "") + ">Tous les membres</option>" +
+              members.map((m) => "<option value='" + escX(m) + "'" + (memberFilter === m ? " selected" : "") + ">" + escX(m) + "</option>").join("") +
+            "</select>" +
+          "</div>" +
+          "<button type='button' id='mxl-download-btn' style='padding:7px 12px;border-radius:8px;border:none;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;'>Telecharger Classeur Complet (.xls)</button>" +
+        "</div>" +
+        "<div style='margin-top:8px;overflow-x:auto;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:6px;'>" +
+          "<table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+            "<thead><tr style='background:#0f172a;color:#fff;'>" +
+              headers.map((h, i) => "<th style='padding:5px;text-align:" + (i === 0 ? "left" : "center") + ";'>" + escX(h) + "</th>").join("") +
+            "</tr></thead><tbody>" +
+            (rows.length
+              ? rows.map((r) =>
+                  "<tr>" +
+                    r.map((c, i) => "<td style='padding:5px;text-align:" + (i === 0 ? "left" : "center") + ";font-weight:" + (i === 0 || i === r.length - 1 ? "700" : "400") + ";border-bottom:1px solid #e2e8f0;'>" + escX(c) + "</td>").join("") +
+                  "</tr>"
+                ).join("")
+              : "<tr><td colspan='" + headers.length + "' style='padding:8px;text-align:center;color:#64748b;'>Aucune donnee pour cette selection.</td></tr>") +
+          "</tbody></table>" +
+        "</div>";
+
+      const sSel = box.querySelector("#mxl-sheet-select");
+      if (sSel) sSel.addEventListener("change", () => { activeSheet = sSel.value; renderExcelBox(); });
+
+      const mSel = box.querySelector("#mxl-member-select");
+      if (mSel) mSel.addEventListener("change", () => { memberFilter = mSel.value; renderExcelBox(); });
+
+      const dlBtn = box.querySelector("#mxl-download-btn");
+      if (dlBtn) {
+        dlBtn.addEventListener("click", () => {
+          const xml = buildWorkbookXml(members, allTx, memberFilter);
+          const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "Muziki_Classeur_Complet_2026_2028.xls";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        });
+      }
+    };
+
+    hub.insertAdjacentElement("afterend", box);
+    renderExcelBox();
+  };
+
+  const bootExcel = () => ensureExcelDropdownBox();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { bootExcel(); setTimeout(bootExcel, 400); });
+  } else {
+    bootExcel(); setTimeout(bootExcel, 400);
+  }
+  const obs = new MutationObserver(() => bootExcel());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_EXCEL_MULTI_END */
+
+/* MUZIKI_LAYOUT_COMPACT_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_LAYOUT_COMPACT_V1__) {
+  window.__MUZIKI_LAYOUT_COMPACT_V1__ = true;
+
+  const COMP_MONTHS = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+  const EXCEL_SHEETS = [
+    "Excel : Onglet 2026",
+    "Excel : Onglet 2027",
+    "Excel : Onglet 2028",
+    "Excel : Synthese 2026-2028",
+    "Excel : Journal mouvements",
+    "Excel : Retards & regularisation",
+    "Excel : Bilan mensuel J-3",
+    "Excel : Presences & Reunions"
+  ];
+
+  const escC = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const readC = (k, fb) => {
+    try {
+      const r = localStorage.getItem(k);
+      return r ? JSON.parse(r) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const getAllTxC = () => {
+    const vir = readC("muziki_virements_recus", []);
+    const enc = readC("muziki_encaissements_membres", []);
+    return [
+      ...(Array.isArray(vir) ? vir : []).map((v) => ({
+        member: v.member || "",
+        month: v.month || "Jan",
+        year: String(v.year || "2026"),
+        amount: parseFloat(v.amount) || 0,
+        mode: v.mode || "Virement",
+        dateLabel: v.dateExact || v.dateLabel || ""
+      })),
+      ...(Array.isArray(enc) ? enc : []).map((e) => ({
+        member: e.member || "",
+        month: e.month || "Jan",
+        year: String(e.year || "2026"),
+        amount: parseFloat(e.amount) || 0,
+        mode: e.mode || "Espece",
+        dateLabel: e.dateExact || ""
+      }))
+    ];
+  };
+
+  const getMembersC = () => {
+    const names = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const walk = (obj) => {
+            if (!obj) return;
+            if (Array.isArray(obj)) return obj.forEach(walk);
+            if (typeof obj === "object") {
+              const nm = obj.nomComplet || obj.fullName || obj.name || obj.nom || obj.prenom;
+              if (typeof nm === "string" && nm.trim().length > 1 && !nm.includes("@")) names.add(nm.trim());
+              Object.values(obj).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
+          };
+          walk(parsed);
+        }
+      }
+    } catch (_) {}
+    if (names.size === 0) ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => names.add(n));
+    return Array.from(names);
+  };
+
+  const buildExcelSheetHtml = (label, members, allTx) => {
+    const clean = label.replace(/^Excels*:s*/i, "");
+    const listM = members;
+
+    if (["Onglet 2026", "Onglet 2027", "Onglet 2028"].includes(clean)) {
+      const yr = clean.replace("Onglet ", "");
+      const yrTx = allTx.filter((t) => String(t.year) === yr);
+      return (
+        "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;'>" +
+          "<strong style='font-size:12px;'>Classeur Excel ? " + escC(clean) + "</strong>" +
+          "<button type='button' id='mcot-export-xls-btn' style='padding:5px 10px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:800;font-size:11px;cursor:pointer;'>Exporter .xls (2026-2028)</button>" +
+        "</div>" +
+        "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#0f172a;color:#fff;'><th style='padding:5px;text-align:left;'>Membre</th>" +
+            COMP_MONTHS.map((m) => "<th style='padding:5px;text-align:center;'>" + m + "</th>").join("") +
+            "<th style='padding:5px;text-align:right;'>Total</th></tr></thead><tbody>" +
+          listM.map((m) => {
+            const tot = yrTx.filter((t) => t.member === m).reduce((a, b) => a + b.amount, 0);
+            return "<tr><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(m) + "</td>" +
+              COMP_MONTHS.map((mo) => {
+                const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+                return "<td style='padding:5px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + (v > 0 ? v.toFixed(0) : "-") + "</td>";
+              }).join("") +
+              "<td style='padding:5px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + tot.toFixed(2) + "</td></tr>";
+          }).join("") +
+        "</tbody></table></div>"
+      );
+    }
+
+    if (clean === "Synthese 2026-2028") {
+      return (
+        "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#0f172a;color:#fff;'><th style='padding:5px;text-align:left;'>Membre</th><th style='padding:5px;text-align:right;'>2026</th><th style='padding:5px;text-align:right;'>2027</th><th style='padding:5px;text-align:right;'>2028</th><th style='padding:5px;text-align:right;'>Cumul</th></tr></thead><tbody>" +
+          listM.map((m) => {
+            const s26 = allTx.filter((t) => t.member === m && t.year === "2026").reduce((a, b) => a + b.amount, 0);
+            const s27 = allTx.filter((t) => t.member === m && t.year === "2027").reduce((a, b) => a + b.amount, 0);
+            const s28 = allTx.filter((t) => t.member === m && t.year === "2028").reduce((a, b) => a + b.amount, 0);
+            return "<tr><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(m) + "</td><td style='padding:5px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + s26.toFixed(2) + "</td><td style='padding:5px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + s27.toFixed(2) + "</td><td style='padding:5px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + s28.toFixed(2) + "</td><td style='padding:5px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + (s26 + s27 + s28).toFixed(2) + "</td></tr>";
+          }).join("") +
+        "</tbody></table></div>"
+      );
+    }
+
+    if (clean === "Journal mouvements") {
+      return (
+        "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:5px;text-align:left;'>Date</th><th style='padding:5px;text-align:left;'>Membre</th><th style='padding:5px;text-align:left;'>Mois</th><th style='padding:5px;text-align:left;'>Mode</th><th style='padding:5px;text-align:right;'>Montant</th></tr></thead><tbody>" +
+          (allTx.length
+            ? allTx.map((t) => "<tr><td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escC(t.dateLabel || "-") + "</td><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(t.member) + "</td><td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escC(t.month + " " + t.year) + "</td><td style='padding:5px;border-bottom:1px solid #e2e8f0;'>" + escC(t.mode) + "</td><td style='padding:5px;text-align:right;font-weight:800;color:#0f766e;border-bottom:1px solid #e2e8f0;'>" + t.amount.toFixed(2) + "</td></tr>").join("")
+            : "<tr><td colspan='5' style='padding:8px;text-align:center;color:#64748b;'>Aucun mouvement.</td></tr>") +
+        "</tbody></table></div>"
+      );
+    }
+
+    if (clean === "Retards & regularisation") {
+      return (
+        "<table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+          "<thead><tr style='background:#f1f5f9;color:#0f172a;'><th style='padding:5px;text-align:left;'>Membre</th><th style='padding:5px;text-align:center;'>Mois payes</th><th style='padding:5px;text-align:center;'>Restants</th><th style='padding:5px;text-align:left;'>Statut</th></tr></thead><tbody>" +
+          listM.map((m) => {
+            const paid = new Set(allTx.filter((t) => t.member === m && t.year === "2026").map((t) => t.month));
+            const rem = Math.max(0, 12 - paid.size);
+            return "<tr><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + escC(m) + "</td><td style='padding:5px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + paid.size + "/12</td><td style='padding:5px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + rem + "</td><td style='padding:5px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + (rem === 0 ? "A jour" : "En attente") + "</td></tr>";
+          }).join("") +
+        "</tbody></table>"
+      );
+    }
+
+    if (clean === "Bilan mensuel J-3") {
+      const sumAll = allTx.reduce((a, b) => a + b.amount, 0);
+      return "<div style='font-size:11px;line-height:1.6;'><strong>Bilan J-3 :</strong> Total cotisations enregistrees = <strong>" + sumAll.toFixed(2) + "</strong> | Membres = <strong>" + listM.length + "</strong> | Mouvements = <strong>" + allTx.length + "</strong>.</div>";
+    }
+
+    const pres = readC("muziki_reunion_presence", { presents: [] });
+    const pArr = Array.isArray(pres.presents) ? pres.presents : [];
+    return "<div style='font-size:11px;line-height:1.6;'><strong>Presences &amp; Reunions :</strong> " + listM.map((m) => escC(m) + " (" + (pArr.includes(m) ? "Present" : "Absent") + ")").join(" ? ") + "</div>";
+  };
+
+  const triggerXlsDownload = (members, allTx) => {
+    const sheets = ["2026", "2027", "2028"].map((yr) => {
+      const yrTx = allTx.filter((t) => String(t.year) === yr);
+      const head = ["Membre", ...COMP_MONTHS, "Total"].map((h) => "<Cell><Data ss:Type='String'>" + escC(h) + "</Data></Cell>").join("");
+      const body = members.map((m) => {
+        const tot = yrTx.filter((t) => t.member === m).reduce((a, b) => a + b.amount, 0);
+        const cells = COMP_MONTHS.map((mo) => {
+          const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+          return "<Cell><Data ss:Type='Number'>" + v.toFixed(2) + "</Data></Cell>";
+        }).join("");
+        return "<Row><Cell><Data ss:Type='String'>" + escC(m) + "</Data></Cell>" + cells + "<Cell><Data ss:Type='Number'>" + tot.toFixed(2) + "</Data></Cell></Row>";
+      }).join("");
+      return "<Worksheet ss:Name='" + yr + "'><Table><Row>" + head + "</Row>" + body + "</Table></Worksheet>";
+    }).join("");
+
+    const xml = "<?xml version='1.0' encoding='UTF-8'?><Workbook xmlns='urn:schemas-microsoft-com:office:spreadsheet' xmlns:ss='urn:schemas-microsoft-com:office:spreadsheet'>" + sheets + "</Workbook>";
+    const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Muziki_2026_2028.xls";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const applyCompactLayout = () => {
+    // 1. Retirer l'ancien bloc Excel autonome s'il existe, et injecter ses options dans #mcot-sel-table
+    document.getElementById("muziki-excel-multi-dropdown")?.remove();
+    const tSel = document.getElementById("mcot-sel-table");
+    if (tSel) {
+      EXCEL_SHEETS.forEach((optLabel) => {
+        if (!Array.from(tSel.options).some((o) => o.value === optLabel)) {
+          const opt = document.createElement("option");
+          opt.value = optLabel;
+          opt.textContent = optLabel;
+          tSel.appendChild(opt);
+        }
+      });
+
+      const hub = document.getElementById("muziki-cotisations-hub");
+      if (hub && String(tSel.value || "").startsWith("Excel :")) {
+        let excelSlot = hub.querySelector("#mcot-excel-inline-slot");
+        if (!excelSlot) {
+          excelSlot = document.createElement("div");
+          excelSlot.id = "mcot-excel-inline-slot";
+          excelSlot.style.cssText = "margin-top:8px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#ffffff;";
+          hub.appendChild(excelSlot);
+        }
+        const members = getMembersC();
+        const allTx = getAllTxC();
+        excelSlot.innerHTML = buildExcelSheetHtml(tSel.value, members, allTx);
+        const expBtn = excelSlot.querySelector("#mcot-export-xls-btn");
+        if (expBtn) expBtn.addEventListener("click", () => triggerXlsDownload(members, allTx));
+      } else {
+        document.getElementById("mcot-excel-inline-slot")?.remove();
+      }
+    }
+
+    // 2. Placer les boutons principaux en haut en grille compacte de 4 colonnes
+    const topBar = document.querySelector("header, nav, .top-bar, .navbar") || document.body.firstElementChild;
+    const actionBtns = Array.from(document.querySelectorAll("button")).filter((b) => {
+      if (b.closest("#muziki-members-ergonomic-col") || b.closest("#muziki-cotisations-hub") || b.closest("#muziki-member-action-modal")) return false;
+      const t = (b.textContent || "").trim();
+      return t.length > 0 && t.length <= 28;
+    });
+
+    if (actionBtns.length >= 4) {
+      let grid4 = document.getElementById("muziki-top-4col-actions");
+      if (!grid4) {
+        grid4 = document.createElement("div");
+        grid4.id = "muziki-top-4col-actions";
+        grid4.style.cssText = "display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0;padding:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;";
+        if (topBar && topBar.parentElement) {
+          topBar.insertAdjacentElement("afterend", grid4);
+        } else {
+          document.body.prepend(grid4);
+        }
+      }
+
+      actionBtns.slice(0, 8).forEach((btn) => {
+        btn.style.setProperty("padding", "5px 8px", "important");
+        btn.style.setProperty("font-size", "11px", "important");
+        btn.style.setProperty("min-height", "28px", "important");
+        btn.style.setProperty("width", "100%", "important");
+        btn.style.setProperty("white-space", "nowrap", "important");
+        btn.style.setProperty("overflow", "hidden", "important");
+        btn.style.setProperty("text-overflow", "ellipsis", "important");
+        if (btn.parentElement !== grid4) {
+          grid4.appendChild(btn);
+        }
+      });
+    }
+
+    // 3. S'assurer que la colonne des membres est bien en dessous des boutons du haut
+    const grid4Ref = document.getElementById("muziki-top-4col-actions");
+    const membersCol = document.getElementById("muziki-members-ergonomic-col");
+    if (grid4Ref && membersCol && grid4Ref.parentElement === membersCol.parentElement) {
+      if (membersCol.compareDocumentPosition(grid4Ref) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        grid4Ref.insertAdjacentElement("afterend", membersCol);
+      }
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { applyCompactLayout(); setTimeout(applyCompactLayout, 400); });
+  } else {
+    applyCompactLayout(); setTimeout(applyCompactLayout, 400);
+  }
+  const obs = new MutationObserver(() => applyCompactLayout());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_LAYOUT_COMPACT_END */
+
+/* MUZIKI_PRESIDENT_MODULE_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V2__) {
+  window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V2__ = true;
+
+  let timerId = null;
+
+  const runOnceClean = () => {
+    const root = document.getElementById("root");
+    if (root) {
+      root.removeAttribute("data-muziki-hidden");
+      root.style.removeProperty("display");
+    }
+
+    document.getElementById("muziki-president-isolated-box")?.remove();
+    document.getElementById("muziki-president-module")?.remove();
+
+    const notifBox = document.getElementById("muziki-president-notifications-box");
+    if (notifBox) {
+      notifBox.style.setProperty("display", "none", "important");
+    }
+
+    const leaves = Array.from(document.querySelectorAll("div, section, article"));
+    for (let i = 0; i < leaves.length; i++) {
+      const el = leaves[i];
+      if (!el || el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") continue;
+      if (root && el.contains(root)) continue;
+
+      const rawText = (el.textContent || "").trim();
+      if (!rawText || rawText.length > 260) continue;
+
+      const lower = rawText.toLowerCase();
+      const isNotif = lower.startsWith("notifications president") || lower.startsWith("notifications pr?sident");
+      const isTresorerie = lower.includes("tresorie predictive") || lower.includes("tr?sorie pr?dictive");
+
+      if (isNotif || isTresorerie) {
+        if (el.querySelectorAll("button, a, input, select").length <= 2) {
+          el.style.setProperty("display", "none", "important");
+        }
+      }
+    }
+  };
+
+  const scheduleClean = () => {
+    if (timerId) clearTimeout(timerId);
+    timerId = setTimeout(runOnceClean, 180);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      runOnceClean();
+      setTimeout(runOnceClean, 500);
+    }, { once: true });
+  } else {
+    runOnceClean();
+    setTimeout(runOnceClean, 500);
+  }
+
+  window.addEventListener("hashchange", scheduleClean);
+  window.addEventListener("popstate", scheduleClean);
+}
+/* MUZIKI_PRESIDENT_MODULE_END */
