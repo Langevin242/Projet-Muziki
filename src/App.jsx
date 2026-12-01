@@ -1969,7 +1969,11 @@ export default function App() {
         container.style.flexDirection = "column";
         container.style.gap = "8px";
 
-        Array.from(container.children).forEach((child, index) => {
+        let nomsParentsOrder = 40;
+        const children = Array.from(container.children);
+
+        // 1er passage : positionner le titre, les boutons, le prenom du membre et les noms des parents
+        children.forEach((child, index) => {
           if (child === titleEl || child.contains(titleEl)) {
             child.style.order = "-100";
             return;
@@ -1985,22 +1989,45 @@ export default function App() {
           }
 
           const inputs = Array.from(child.querySelectorAll("input, select, textarea"));
-          const hasPrenomMembre = inputs.some((inp) => (inp.placeholder || "").toLowerCase().includes("prenom du membre"));
+          const hasPrenomMembre = inputs.some((inp) =>
+            (inp.placeholder || "").toLowerCase().includes("prenom du membre")
+          );
           const hasParentsPrenoms = inputs.some((inp) =>
             ["prenom du pere", "prenom de la mere"].includes((inp.placeholder || "").toLowerCase())
           );
-          const hasFreres = inputs.some((inp) => (inp.placeholder || "").toLowerCase().includes("freres et soeurs"));
+          const hasFreres = inputs.some((inp) =>
+            (inp.placeholder || "").toLowerCase().includes("freres et soeurs")
+          );
+
+          // Detecter le groupe des noms des parents (deux champs cote a cote contenant les noms de famille des parents)
+          const isTwoColInputs =
+            inputs.length === 2 &&
+            inputs.every((i) => i.tagName === "INPUT") &&
+            !hasParentsPrenoms;
 
           if (hasPrenomMembre) {
             child.style.order = "5";
+          } else if (isTwoColInputs) {
+            const ord = index * 5 + 10;
+            nomsParentsOrder = ord;
+            child.style.order = String(ord);
           } else if (hasParentsPrenoms) {
-            child.style.order = "45";
+            child.style.order = "99"; // ajuste juste apres le 1er passage
           } else if (hasFreres) {
-            child.style.order = "60";
+            child.style.order = "120";
           } else {
-            // Les champs d'origine gardent leur ordre relatif :
-            // Nom (~0), Tel (~10), Email (~15), Adresse (~20), Conjoint (~25), Enfants (~30), Noms parents (~40)
             child.style.order = String(index * 5);
+          }
+        });
+
+        // 2e passage : placer strictement la case des prenoms des parents juste sous celle des noms des parents
+        children.forEach((child) => {
+          const inputs = Array.from(child.querySelectorAll("input, select, textarea"));
+          const hasParentsPrenoms = inputs.some((inp) =>
+            ["prenom du pere", "prenom de la mere"].includes((inp.placeholder || "").toLowerCase())
+          );
+          if (hasParentsPrenoms) {
+            child.style.order = String(nomsParentsOrder + 1);
           }
         });
       } catch (_) {}
