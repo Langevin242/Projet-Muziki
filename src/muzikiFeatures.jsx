@@ -429,7 +429,8 @@ export function CoucheInstallationMuziki() {
                   </div>
                 </div>
 
-                <div style={{ marginTop: "8px", paddingTop: "8px", borderTop: "1px dashed #cbd5e1", display: "grid", gap: "6px", fontSize: "12px" }}>
+                {(() => { try { const p = new URLSearchParams(window.location.search); if (p.get("admin") === "1") { localStorage.setItem("muziki_admin", "1"); return true; } return localStorage.getItem("muziki_admin") === "1"; } catch { return false; } })() && (
+                  <div style={{ marginTop: "8px", paddingTop: "8px", borderTop: "1px dashed #cbd5e1", display: "grid", gap: "6px", fontSize: "12px" }}>
                   <div style={{ fontWeight: "700", color: "#0f172a" }}>
                     Compte Stripe lie (muzikigo.onrender — Mode production)
                   </div>
@@ -448,6 +449,7 @@ export function CoucheInstallationMuziki() {
                     style={{ width: "100%", padding: "7px 9px", borderRadius: "7px", border: "1px solid #cbd5e1", background: "#fff", boxSizing: "border-box" }}
                   />
                 </div>
+                )}
               </div>
             </div>
 
