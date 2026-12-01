@@ -1,3 +1,4 @@
+import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
 /* MUZIKI_API_SAFEGUARD (désactivé pour diagnostic) */
