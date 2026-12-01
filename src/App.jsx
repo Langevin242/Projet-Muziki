@@ -2622,24 +2622,36 @@ export default function App() {
 
             {sousPage === 'dashboard' && (
               <>
+                <style>{`
+                  @keyframes muzikiMarquee {
+                    0% { transform: translateX(100%); }
+                    100% { transform: translateX(-100%); }
+                  }
+                  .muziki-marquee-box:hover .muziki-marquee-text {
+                    animation-play-state: paused;
+                  }
+                `}</style>
                 <div
+                  className="muziki-marquee-box"
                   style={{
                     background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
                     border: '1.5px solid #d97706',
                     borderRadius: '12px',
-                    padding: '10px 14px',
+                    padding: '9px 12px',
                     marginBottom: '14px',
+                    overflow: 'hidden',
                     boxShadow: '0 4px 12px rgba(217, 119, 6, 0.14)',
                   }}
                 >
                   <div
+                    className="muziki-marquee-text"
                     style={{
+                      display: 'inline-block',
+                      whiteSpace: 'nowrap',
                       fontSize: '12px',
                       fontWeight: '800',
                       color: '#78350f',
-                      lineHeight: 1.45,
-                      whiteSpace: 'normal',
-                      overflowWrap: 'anywhere',
+                      animation: 'muzikiMarquee 18s linear infinite',
                     }}
                   >
                     {bandeauMessage}
