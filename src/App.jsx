@@ -8466,3 +8466,257 @@ if (typeof window !== "undefined" && !window.__MUZIKI_RETIRE_RETARD_AUTO_V2__) {
   obs.observe(document.documentElement, { childList: true, subtree: true });
 }
 /* MUZIKI_RETIRE_RETARD_AUTO_END */
+
+/* MUZIKI_EXCEL_MULTI_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_EXCEL_MULTI_V3__) {
+  window.__MUZIKI_EXCEL_MULTI_V3__ = true;
+
+  const YEAR_SHEETS = ["2026", "2027", "2028"];
+  const EXTRA_SHEETS = [
+    "Synthese 2026-2028",
+    "Journal mouvements",
+    "Retards & regularisation",
+    "Bilan mensuel J-3",
+    "Presences & Reunions"
+  ];
+  const ALL_SHEETS = [...YEAR_SHEETS, ...EXTRA_SHEETS];
+  const EXCEL_MONTHS = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+
+  const escX = (v) =>
+    String(v || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;")
+      .replace(/</g, "&lt;");
+
+  const getExcelStore = (k, fb) => {
+    try {
+      const r = localStorage.getItem(k);
+      return r ? JSON.parse(r) : fb;
+    } catch (_) {
+      return fb;
+    }
+  };
+
+  const getExcelMembers = () => {
+    const names = new Set();
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) || "";
+        if (/membre|member|adherent/i.test(key)) {
+          const parsed = JSON.parse(localStorage.getItem(key) || "null");
+          const walk = (obj) => {
+            if (!obj) return;
+            if (Array.isArray(obj)) return obj.forEach(walk);
+            if (typeof obj === "object") {
+              const nm = obj.nomComplet || obj.fullName || obj.name || obj.nom || obj.prenom;
+              if (typeof nm === "string" && nm.trim().length > 1 && !nm.includes("@")) names.add(nm.trim());
+              Object.values(obj).forEach((v) => {
+                if (typeof v === "object") walk(v);
+              });
+            }
+          };
+          walk(parsed);
+        }
+      }
+    } catch (_) {}
+    if (names.size === 0) ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => names.add(n));
+    return Array.from(names);
+  };
+
+  const getAllTransactions = () => {
+    const vir = getExcelStore("muziki_virements_recus", []);
+    const enc = getExcelStore("muziki_encaissements_membres", []);
+    return [
+      ...(Array.isArray(vir) ? vir : []).map((v) => ({
+        member: v.member || "",
+        month: v.month || "Jan",
+        year: String(v.year || "2026"),
+        amount: parseFloat(v.amount) || 0,
+        mode: v.mode || "Virement",
+        dateLabel: v.dateExact || v.dateLabel || ""
+      })),
+      ...(Array.isArray(enc) ? enc : []).map((e) => ({
+        member: e.member || "",
+        month: e.month || "Jan",
+        year: String(e.year || "2026"),
+        amount: parseFloat(e.amount) || 0,
+        mode: e.mode || "Espece",
+        dateLabel: e.dateExact || ""
+      }))
+    ];
+  };
+
+  const buildSheetRows = (sheetName, members, allTx, memberFilter) => {
+    const listMembers = memberFilter === "__ALL__" ? members : members.filter((m) => m === memberFilter);
+
+    if (YEAR_SHEETS.includes(sheetName)) {
+      const yrTx = allTx.filter((t) => String(t.year) === sheetName);
+      const headers = ["Membre", ...EXCEL_MONTHS, "Total " + sheetName];
+      const rows = listMembers.map((m) => {
+        let sum = 0;
+        const vals = EXCEL_MONTHS.map((mo) => {
+          const v = yrTx.filter((t) => t.member === m && t.month === mo).reduce((a, b) => a + b.amount, 0);
+          sum += v;
+          return v.toFixed(2);
+        });
+        return [m, ...vals, sum.toFixed(2)];
+      });
+      return { headers, rows };
+    }
+
+    if (sheetName === "Synthese 2026-2028") {
+      const headers = ["Membre", "2026", "2027", "2028", "Cumul 3 ans"];
+      const rows = listMembers.map((m) => {
+        const s26 = allTx.filter((t) => t.member === m && t.year === "2026").reduce((a, b) => a + b.amount, 0);
+        const s27 = allTx.filter((t) => t.member === m && t.year === "2027").reduce((a, b) => a + b.amount, 0);
+        const s28 = allTx.filter((t) => t.member === m && t.year === "2028").reduce((a, b) => a + b.amount, 0);
+        return [m, s26.toFixed(2), s27.toFixed(2), s28.toFixed(2), (s26 + s27 + s28).toFixed(2)];
+      });
+      return { headers, rows };
+    }
+
+    if (sheetName === "Journal mouvements") {
+      const filteredTx = memberFilter === "__ALL__" ? allTx : allTx.filter((t) => t.member === memberFilter);
+      const headers = ["Date", "Annee", "Mois", "Membre", "Mode", "Montant"];
+      const rows = filteredTx.map((t) => [t.dateLabel || "-", t.year, t.month, t.member, t.mode, t.amount.toFixed(2)]);
+      return { headers, rows };
+    }
+
+    if (sheetName === "Retards & regularisation") {
+      const headers = ["Membre", "Mois payes (2026)", "Mois restants", "Statut"];
+      const rows = listMembers.map((m) => {
+        const paidMonths = new Set(allTx.filter((t) => t.member === m && t.year === "2026").map((t) => t.month));
+        const rem = Math.max(0, 12 - paidMonths.size);
+        return [m, String(paidMonths.size), String(rem), rem === 0 ? "A jour" : "En attente"];
+      });
+      return { headers, rows };
+    }
+
+    if (sheetName === "Bilan mensuel J-3") {
+      const totalCotis = allTx.reduce((a, b) => a + b.amount, 0);
+      const headers = ["Indicateur", "Valeur"];
+      const rows = [
+        ["Periode de reference", "J-3 avant reunion"],
+        ["Total cotisations enregistrees", totalCotis.toFixed(2)],
+        ["Nombre de membres actifs", String(listMembers.length)],
+        ["Nombre de mouvements", String(allTx.length)]
+      ];
+      return { headers, rows };
+    }
+
+    const pres = getExcelStore("muziki_reunion_presence", { presents: [], absents: [] });
+    const pList = Array.isArray(pres.presents) ? pres.presents : [];
+    const headers = ["Membre", "Dernier statut reunion"];
+    const rows = listMembers.map((m) => [m, pList.includes(m) ? "Present" : "Absent / Non pointe"]);
+    return { headers, rows };
+  };
+
+  const buildWorkbookXml = (members, allTx, memberFilter) => {
+    const sheetsXml = ALL_SHEETS.map((sh) => {
+      const { headers, rows } = buildSheetRows(sh, members, allTx, memberFilter);
+      const headXml = headers.map((h) => "<Cell><Data ss:Type='String'>" + escX(h) + "</Data></Cell>").join("");
+      const bodyXml = rows
+        .map((r) => "<Row>" + r.map((c, idx) => {
+          const isNum = idx > 0 && !isNaN(Number(c)) && String(c).trim() !== "";
+          const cellType = isNum ? "Number" : "String";
+          return "<Cell><Data ss:Type='" + cellType + "'>" + escX(c) + "</Data></Cell>";
+        }).join("") + "</Row>")
+        .join("");
+      const safeName = sh.slice(0, 31).replace(/[\/?*[]:]/g, "-");
+      return "<Worksheet ss:Name='" + escX(safeName) + "'><Table><Row>" + headXml + "</Row>" + bodyXml + "</Table></Worksheet>";
+    }).join("");
+
+    return (
+      "<?xml version='1.0' encoding='UTF-8'?>" +
+      "<?mso-application progid='Excel.Sheet'?>" +
+      "<Workbook xmlns='urn:schemas-microsoft-com:office:spreadsheet' xmlns:ss='urn:schemas-microsoft-com:office:spreadsheet'>" +
+      sheetsXml +
+      "</Workbook>"
+    );
+  };
+
+  const ensureExcelDropdownBox = () => {
+    if (document.getElementById("muziki-excel-multi-dropdown")) return;
+    const hub = document.getElementById("muziki-cotisations-hub");
+    if (!hub || !hub.parentElement) return;
+
+    let activeSheet = "2026";
+    let memberFilter = "__ALL__";
+
+    const box = document.createElement("div");
+    box.id = "muziki-excel-multi-dropdown";
+    box.style.cssText = "margin:10px 0;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font-size:12px;";
+
+    const renderExcelBox = () => {
+      const members = getExcelMembers();
+      const allTx = getAllTransactions();
+      const { headers, rows } = buildSheetRows(activeSheet, members, allTx, memberFilter);
+
+      box.innerHTML =
+        "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;'>" +
+          "<div style='display:flex;gap:8px;align-items:center;flex-wrap:wrap;'>" +
+            "<label style='font-weight:800;display:flex;align-items:center;gap:6px;'>Fichier Excel :" +
+              "<select id='mxl-sheet-select' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;'>" +
+                ALL_SHEETS.map((s) => "<option value='" + escX(s) + "'" + (s === activeSheet ? " selected" : "") + ">" + escX(s) + "</option>").join("") +
+              "</select>" +
+            "</label>" +
+            "<select id='mxl-member-select' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;'>" +
+              "<option value='__ALL__'" + (memberFilter === "__ALL__" ? " selected" : "") + ">Tous les membres</option>" +
+              members.map((m) => "<option value='" + escX(m) + "'" + (memberFilter === m ? " selected" : "") + ">" + escX(m) + "</option>").join("") +
+            "</select>" +
+          "</div>" +
+          "<button type='button' id='mxl-download-btn' style='padding:7px 12px;border-radius:8px;border:none;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;'>Telecharger Classeur Complet (.xls)</button>" +
+        "</div>" +
+        "<div style='margin-top:8px;overflow-x:auto;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:6px;'>" +
+          "<table style='width:100%;border-collapse:collapse;font-size:11px;'>" +
+            "<thead><tr style='background:#0f172a;color:#fff;'>" +
+              headers.map((h, i) => "<th style='padding:5px;text-align:" + (i === 0 ? "left" : "center") + ";'>" + escX(h) + "</th>").join("") +
+            "</tr></thead><tbody>" +
+            (rows.length
+              ? rows.map((r) =>
+                  "<tr>" +
+                    r.map((c, i) => "<td style='padding:5px;text-align:" + (i === 0 ? "left" : "center") + ";font-weight:" + (i === 0 || i === r.length - 1 ? "700" : "400") + ";border-bottom:1px solid #e2e8f0;'>" + escX(c) + "</td>").join("") +
+                  "</tr>"
+                ).join("")
+              : "<tr><td colspan='" + headers.length + "' style='padding:8px;text-align:center;color:#64748b;'>Aucune donnee pour cette selection.</td></tr>") +
+          "</tbody></table>" +
+        "</div>";
+
+      const sSel = box.querySelector("#mxl-sheet-select");
+      if (sSel) sSel.addEventListener("change", () => { activeSheet = sSel.value; renderExcelBox(); });
+
+      const mSel = box.querySelector("#mxl-member-select");
+      if (mSel) mSel.addEventListener("change", () => { memberFilter = mSel.value; renderExcelBox(); });
+
+      const dlBtn = box.querySelector("#mxl-download-btn");
+      if (dlBtn) {
+        dlBtn.addEventListener("click", () => {
+          const xml = buildWorkbookXml(members, allTx, memberFilter);
+          const blob = new Blob([xml], { type: "application/vnd.ms-excel;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "Muziki_Classeur_Complet_2026_2028.xls";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        });
+      }
+    };
+
+    hub.insertAdjacentElement("afterend", box);
+    renderExcelBox();
+  };
+
+  const bootExcel = () => ensureExcelDropdownBox();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => { bootExcel(); setTimeout(bootExcel, 400); });
+  } else {
+    bootExcel(); setTimeout(bootExcel, 400);
+  }
+  const obs = new MutationObserver(() => bootExcel());
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+}
+/* MUZIKI_EXCEL_MULTI_END */
