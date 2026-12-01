@@ -9433,3 +9433,105 @@ if (typeof window !== "undefined" && !window.__MUZIKI_BUREAU_CLEAN_V1__) {
   }
 }
 /* MUZIKI_BUREAU_CLEAN_V1_END */
+
+/* MUZIKI_NAV_ARROWS_MENU_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_NAV_ARROWS_MENU_V1__) {
+  window.__MUZIKI_NAV_ARROWS_MENU_V1__ = true;
+
+  const restoreArrowsAndMenu = () => {
+    const root = document.getElementById("root");
+    if (!root) return;
+
+    // 1. S'assurer qu'aucun bouton/lien contenant une fleche ou "menu" n'est masque
+    const allInteractives = Array.from(document.querySelectorAll("button, a, [role='button']"));
+    allInteractives.forEach((el) => {
+      if (el.id === "muziki-nav-arrows-menu-bar" || el.closest("#muziki-nav-arrows-menu-bar")) return;
+      const txt = (el.textContent || "").trim().toLowerCase();
+      const aria = ((el.getAttribute("aria-label") || "") + " " + (el.getAttribute("title") || "")).toLowerCase();
+      if (
+        txt.includes("menu") ||
+        aria.includes("menu") ||
+        txt.includes("?") ||
+        txt.includes("?") ||
+        txt.includes("retour") ||
+        txt.includes("precedent") ||
+        txt.includes("pr?c?dent") ||
+        txt.includes("suivant")
+      ) {
+        if (el.style.display === "none") {
+          el.style.removeProperty("display");
+        }
+        el.style.setProperty("visibility", "visible", "important");
+        el.style.setProperty("opacity", "1", "important");
+      }
+    });
+
+    // 2. Placer une barre compacte avec fleches (<- / ->) et bouton Menu en haut
+    let navBar = document.getElementById("muziki-nav-arrows-menu-bar");
+    if (!navBar) {
+      navBar = document.createElement("div");
+      navBar.id = "muziki-nav-arrows-menu-bar";
+      navBar.style.cssText =
+        "display:flex;align-items:center;justify-content:space-between;gap:8px;" +
+        "margin:8px auto 6px;max-width:960px;padding:6px 10px;" +
+        "background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;position:relative;z-index:50;";
+
+      navBar.innerHTML =
+        "<div style='display:flex;align-items:center;gap:6px;'>" +
+          "<button type='button' id='mnav-prev' title='Precedent' style='padding:5px 10px;font-size:12px;font-weight:800;border:1px solid #cbd5e1;border-radius:7px;background:#f8fafc;color:#0f172a;cursor:pointer;'>?</button>" +
+          "<button type='button' id='mnav-next' title='Suivant' style='padding:5px 10px;font-size:12px;font-weight:800;border:1px solid #cbd5e1;border-radius:7px;background:#f8fafc;color:#0f172a;cursor:pointer;'>?</button>" +
+          "<button type='button' id='mnav-menu' style='padding:5px 12px;font-size:12px;font-weight:800;border:none;border-radius:7px;background:#0f172a;color:#ffffff;cursor:pointer;'>? Menu</button>" +
+        "</div>" +
+        "<div id='mnav-quick-drawer' style='display:none;align-items:center;gap:6px;flex-wrap:wrap;'>" +
+          "<button type='button' data-role='accueil' style='padding:4px 8px;font-size:11px;font-weight:700;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer;'>Accueil</button>" +
+          "<button type='button' data-role='president' style='padding:4px 8px;font-size:11px;font-weight:700;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer;'>President</button>" +
+          "<button type='button' data-role='tresorier' style='padding:4px 8px;font-size:11px;font-weight:700;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer;'>Tresorier</button>" +
+          "<button type='button' data-role='secretaire' style='padding:4px 8px;font-size:11px;font-weight:700;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;cursor:pointer;'>Secretaire</button>" +
+        "</div>";
+
+      root.insertAdjacentElement("beforebegin", navBar);
+
+      navBar.querySelector("#mnav-prev").addEventListener("click", () => {
+        window.history.back();
+      });
+
+      navBar.querySelector("#mnav-next").addEventListener("click", () => {
+        window.history.forward();
+      });
+
+      navBar.querySelector("#mnav-menu").addEventListener("click", () => {
+        const drawer = navBar.querySelector("#mnav-quick-drawer");
+        if (!drawer) return;
+        drawer.style.display = drawer.style.display === "none" ? "flex" : "none";
+      });
+
+      navBar.querySelectorAll("[data-role]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const targetRole = (b.getAttribute("data-role") || "").toLowerCase();
+          if (targetRole === "accueil") {
+            window.location.hash = "";
+            window.location.reload();
+            return;
+          }
+          const matchBtn = Array.from(document.querySelectorAll("button, a, [role='button']")).find((cand) => {
+            if (cand.closest("#muziki-nav-arrows-menu-bar")) return false;
+            const t = (cand.textContent || "").trim().toLowerCase();
+            return t === targetRole || t.startsWith(targetRole + " ");
+          });
+          if (matchBtn) matchBtn.click();
+        });
+      });
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      restoreArrowsAndMenu();
+      setTimeout(restoreArrowsAndMenu, 350);
+    }, { once: true });
+  } else {
+    restoreArrowsAndMenu();
+    setTimeout(restoreArrowsAndMenu, 350);
+  }
+}
+/* MUZIKI_NAV_ARROWS_MENU_END */
