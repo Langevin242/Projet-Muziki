@@ -1810,7 +1810,6 @@ export default function App() {
 
   /* MUZIKI_PURGE_FICTIFS_START */
   useEffect(() => {
-    const nomsBannis = ["marie kabila", "jean mukendi", "sylvie ngoy"];
     const estBanni = (item) => {
       const n = String(item?.nom || item?.nomComplet || item || "").trim().toLowerCase();
       return nomsBannis.some((b) => n.includes(b));
@@ -1870,6 +1869,77 @@ export default function App() {
     } catch (_) {}
   }, []);
   /* MUZIKI_SYNC_LOCAL_MEMBRES_END */
+
+  /* MUZIKI_PROD_CLEAN_START */
+  useEffect(() => {
+    const clesSimuOuDemo = [
+      "muziki_president_votes_v1",
+      "muziki_pv_jour_votes_v1",
+      "muziki_archives_votes_v1",
+      "muziki_teams_messages_v1",
+      "muziki_tresor_notif_acquittement_v1",
+      "muziki_tresor_recus_archives_v1",
+      "muziki_installations_suivi",
+    ];
+
+    const nomsSimules = ["marie kabila", "jean mukendi", "sylvie ngoy"];
+    const estSimule = (val) => {
+      const txt = JSON.stringify(val || "").toLowerCase();
+      return nomsSimules.some((n) => txt.includes(n)) || txt.includes("validation du calendrier");
+    };
+
+    if (typeof setMembres === "function") {
+      setMembres((prev) => (Array.isArray(prev) ? prev.filter((m) => !estSimule(m)) : []));
+    }
+
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (!key.startsWith("muziki_")) continue;
+
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+
+        if (clesSimuOuDemo.includes(key) && estSimule(raw)) {
+          localStorage.setItem(key, "[]");
+          continue;
+        }
+
+        let modifie = false;
+        let nextRaw = raw;
+
+        if (nomsSimules.some((n) => raw.toLowerCase().includes(n))) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              nextRaw = JSON.stringify(parsed.filter((el) => !estSimule(el)));
+              modifie = true;
+            } else if (parsed && typeof parsed === "object") {
+              if (Array.isArray(parsed.membres)) {
+                parsed.membres = parsed.membres.filter((m) => !estSimule(m));
+              }
+              if (Array.isArray(parsed.prets)) {
+                parsed.prets = parsed.prets.filter((p) => !estSimule(p));
+              }
+              nextRaw = JSON.stringify(parsed);
+              modifie = true;
+            }
+          } catch (_) {}
+        }
+
+        if (/\$\s*EUR/i.test(nextRaw)) {
+          nextRaw = nextRaw.replace(/\$\s*EUR/gi, "EUR");
+          modifie = true;
+        }
+
+        if (modifie) {
+          localStorage.setItem(key, nextRaw);
+        }
+      }
+    } catch (_) {}
+  }, []);
+  /* MUZIKI_PROD_CLEAN_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
