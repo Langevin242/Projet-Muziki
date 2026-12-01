@@ -2069,6 +2069,277 @@ export default function App() {
     return () => obs.disconnect();
   }, []);
   /* MUZIKI_DOM_PURGE_BANNIS_END */
+
+  /* MUZIKI_NOTIFS_ARCHIVES_START */
+  const [notificationsPresident, setNotificationsPresident] = useState(() => {
+    try {
+      const raw = localStorage.getItem("muziki_notifications_president");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  });
+  const [archivesOuvertesSecretaire, setArchivesOuvertesSecretaire] = useState(false);
+  const [sousMenuArchiveActif, setSousMenuArchiveActif] = useState("ex-membres");
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("muziki_notifications_president", JSON.stringify(notificationsPresident));
+    } catch (_) {}
+  }, [notificationsPresident]);
+
+  const ajouterNotificationPresident = (typeAction, membreObj, motifTexte = "") => {
+    const nomClean = (membreObj?.nom || "").trim();
+    let prenomClean = (membreObj?.prenom || "").trim();
+    if (!prenomClean && nomClean) {
+      try {
+        const rawLoc = localStorage.getItem("muziki_membres_locaux");
+        const arrLoc = rawLoc ? JSON.parse(rawLoc) : [];
+        const match = Array.isArray(arrLoc)
+          ? arrLoc.find((x) => (x?.nom || "").trim().toLowerCase() === nomClean.toLowerCase())
+          : null;
+        if (match?.prenom) prenomClean = String(match.prenom).trim();
+      } catch (_) {}
+    }
+    const identite = [nomClean, prenomClean].filter(Boolean).join(" ") || "Membre";
+    const entry = {
+      id: "notif_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+      type: typeAction, // "AJOUT" | "RETRAIT"
+      identite,
+      nom: nomClean,
+      prenom: prenomClean,
+      motif: (motifTexte || "").trim(),
+      date: new Date().toLocaleString("fr-FR"),
+      archivee: true,
+      lue: false,
+    };
+    setNotificationsPresident((prev) => [entry, ...(Array.isArray(prev) ? prev : [])]);
+  };
+
+  useEffect(() => {
+    const cibles = ["marie kabila", "jean mukendi", "sylvie ngoy"];
+    const previousMembresRef = { current: null };
+    const previousRetiresRef = { current: null };
+
+    const enrichirEtSynchroniser = () => {
+      try {
+        let locMap = new Map();
+        try {
+          const rawLoc = localStorage.getItem("muziki_membres_locaux");
+          const arrLoc = rawLoc ? JSON.parse(rawLoc) : [];
+          if (Array.isArray(arrLoc)) {
+            arrLoc.forEach((m) => {
+              const k = (m?.nom || "").trim().toLowerCase();
+              if (k) locMap.set(k, m);
+            });
+          }
+        } catch (_) {}
+
+        // 1. Afficher Nom + Prenom sur chaque carte membre visible
+        const cards = Array.from(document.querySelectorAll("div, li, tr")).filter((el) => {
+          if (el === document.body || el.id === "root") return false;
+          if (el.closest && (el.closest("form") || el.closest("[role='dialog']") || el.closest("#muziki-sup-modal"))) return false;
+          const btns = Array.from(el.querySelectorAll("button")).map((b) => (b.textContent || "").trim().toLowerCase());
+          const hasActions = btns.includes("modifier") && btns.some((t) => t.startsWith("retirer"));
+          if (!hasActions) return false;
+          const hasNested = Array.from(el.children).some((ch) => {
+            const cBtns = Array.from(ch.querySelectorAll("button")).map((b) => (b.textContent || "").trim().toLowerCase());
+            return cBtns.includes("modifier") && cBtns.some((t) => t.startsWith("retirer"));
+          });
+          return !hasNested;
+        });
+
+        cards.forEach((card) => {
+          const leaves = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div")).filter(
+            (n) => n.children.length === 0 && !n.closest("button")
+          );
+          const nameNode = leaves.find((n) => {
+            const t = (n.textContent || "").trim();
+            if (!t || t.length > 80) return false;
+            const low = t.toLowerCase();
+            if (["modifier", "contacter", "a jour", "non a jour", "non à jour"].includes(low)) return false;
+            if (t.includes("@") || /^+?d[ds.-]{5,}$/.test(t) || t.includes("•")) return false;
+            return true;
+          });
+          if (!nameNode) return;
+          const currentTxt = (nameNode.textContent || "").trim();
+          const parts = currentTxt.split(/s+/);
+          const locMatch = locMap.get((parts[0] || currentTxt).toLowerCase());
+          const prenomLoc = (locMatch?.prenom || "").trim();
+          if (prenomLoc && !currentTxt.toLowerCase().includes(prenomLoc.toLowerCase())) {
+            nameNode.textContent = currentTxt + " " + prenomLoc;
+          }
+        });
+
+        // 2. Detecter ajout ou retrait de membre pour notifier et archiver cote President
+        const currentNames = cards
+          .map((card) => {
+            const leaves = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div")).filter(
+              (n) => n.children.length === 0 && !n.closest("button")
+            );
+            const nameNode = leaves.find((n) => {
+              const t = (n.textContent || "").trim();
+              if (!t || t.length > 80) return false;
+              const low = t.toLowerCase();
+              if (["modifier", "contacter", "a jour", "non a jour", "non à jour"].includes(low)) return false;
+              if (t.includes("@") || /^+?d[ds.-]{5,}$/.test(t) || t.includes("•")) return false;
+              return true;
+            });
+            return (nameNode?.textContent || "").trim();
+          })
+          .filter((n) => n && !cibles.some((c) => n.toLowerCase().includes(c)));
+
+        if (previousMembresRef.current !== null) {
+          const prevSet = new Set(previousMembresRef.current.map((x) => x.toLowerCase()));
+          const currSet = new Set(currentNames.map((x) => x.toLowerCase()));
+
+          currentNames.forEach((nomComplet) => {
+            if (!prevSet.has(nomComplet.toLowerCase())) {
+              const [nPart, ...pPart] = nomComplet.split(/s+/);
+              ajouterNotificationPresident("AJOUT", { nom: nPart, prenom: pPart.join(" ") });
+            }
+          });
+
+          previousMembresRef.current.forEach((nomComplet) => {
+            if (!currSet.has(nomComplet.toLowerCase())) {
+              const [nPart, ...pPart] = nomComplet.split(/s+/);
+              ajouterNotificationPresident("RETRAIT", { nom: nPart, prenom: pPart.join(" ") }, "Retrait membre");
+            }
+          });
+        }
+        previousMembresRef.current = currentNames;
+
+        // 3. Masquer le menu/bloc archives visible par defaut et le rendre accessible via un bouton discret dans Secretaire
+        const archiveBlocks = Array.from(document.querySelectorAll("section, aside, div, nav")).filter((el) => {
+          if (el === document.body || el.id === "root") return false;
+          if (el.id === "muziki-secretaire-archives-panel" || el.closest("#muziki-secretaire-archives-panel")) return false;
+          const txt = (el.textContent || "").toLowerCase();
+          const hasArchiveTitle = txt.includes("archives ex-membres") || (txt.includes("archives") && txt.includes("sous-menu"));
+          if (!hasArchiveTitle) return false;
+          return txt.length < 2500;
+        });
+        archiveBlocks.forEach((blk) => {
+          blk.style.display = "none";
+        });
+
+        // Inserer un bouton discret "Archives" dans la zone Secretaire s'il n'existe pas encore
+        const isSecretaireView = (document.body.textContent || "").toLowerCase().includes("ajouter un membre");
+        if (isSecretaireView && !document.getElementById("muziki-secretaire-archive-trigger")) {
+          const addHeading = Array.from(document.querySelectorAll("h1, h2, h3, h4, p, div")).find(
+            (el) => (el.textContent || "").trim().toLowerCase() === "ajouter un membre"
+          );
+          const host = addHeading?.parentElement;
+          if (host) {
+            const bar = document.createElement("div");
+            bar.id = "muziki-secretaire-archive-trigger";
+            bar.style.cssText = "display:flex;justify-content:flex-end;margin-bottom:8px;";
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.textContent = "Archives";
+            btn.style.cssText =
+              "font-size:11px;padding:4px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;cursor:pointer;font-weight:600;";
+            btn.onclick = () => {
+              setArchivesOuvertesSecretaire((v) => !v);
+            };
+            bar.appendChild(btn);
+            host.insertBefore(bar, host.firstChild);
+          }
+        }
+
+        // Afficher ou masquer le panneau archives du Secretaire avec sous-menus
+        let secPanel = document.getElementById("muziki-secretaire-archives-panel");
+        if (archivesOuvertesSecretaire && isSecretaireView) {
+          if (!secPanel) {
+            secPanel = document.createElement("div");
+            secPanel.id = "muziki-secretaire-archives-panel";
+            secPanel.style.cssText =
+              "margin:12px 0;padding:12px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;font-size:12px;";
+            const searchInput = Array.from(document.querySelectorAll("input")).find((inp) =>
+              (inp.placeholder || "").toLowerCase().includes("rechercher un membre")
+            );
+            if (searchInput?.parentElement) {
+              searchInput.parentElement.insertBefore(secPanel, searchInput);
+            } else {
+              document.body.appendChild(secPanel);
+            }
+          }
+          const retiresList = Array.isArray(membresRetires) ? membresRetires : [];
+          secPanel.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <strong style="color:#1e293b;">Archives (Secretaire)</strong>
+              <span style="color:#64748b;font-size:11px;">Sous-menus</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+              <button type="button" data-sub="ex-membres" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:${sousMenuArchiveActif === "ex-membres" ? "#1e293b" : "#fff"};color:${sousMenuArchiveActif === "ex-membres" ? "#fff" : "#334155"};cursor:pointer;font-size:11px;">Ex-membres (${retiresList.length})</button>
+              <button type="button" data-sub="notifications" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:${sousMenuArchiveActif === "notifications" ? "#1e293b" : "#fff"};color:${sousMenuArchiveActif === "notifications" ? "#fff" : "#334155"};cursor:pointer;font-size:11px;">Notifications President (${notificationsPresident.length})</button>
+              <button type="button" data-sub="journal" style="padding:4px 8px;border-radius:8px;border:1px solid #cbd5e1;background:${sousMenuArchiveActif === "journal" ? "#1e293b" : "#fff"};color:${sousMenuArchiveActif === "journal" ? "#fff" : "#334155"};cursor:pointer;font-size:11px;">Journal mouvements</button>
+            </div>
+            <div id="muziki-secretaire-archive-body" style="color:#334155;"></div>
+          `;
+          secPanel.querySelectorAll("button[data-sub]").forEach((b) => {
+            b.onclick = () => setSousMenuArchiveActif(b.getAttribute("data-sub") || "ex-membres");
+          });
+          const bodyEl = secPanel.querySelector("#muziki-secretaire-archive-body");
+          if (bodyEl) {
+            if (sousMenuArchiveActif === "ex-membres") {
+              bodyEl.innerHTML = retiresList.length
+                ? retiresList.map((r) => `<div style="padding:4px 0;border-bottom:1px solid #e2e8f0;">${r.nom || ""} ${r.prenom || ""} — ${r.motif || "Retire"}</div>`).join("")
+                : "<div>Aucun membre archive.</div>";
+            } else if (sousMenuArchiveActif === "notifications") {
+              bodyEl.innerHTML = notificationsPresident.length
+                ? notificationsPresident.map((n) => `<div style="padding:4px 0;border-bottom:1px solid #e2e8f0;">[${n.date}] <strong>${n.type}</strong> : ${n.identite} ${n.motif ? "(" + n.motif + ")" : ""}</div>`).join("")
+                : "<div>Aucune notification archivee.</div>";
+            } else {
+              bodyEl.innerHTML = notificationsPresident.length
+                ? notificationsPresident.map((n) => `<div style="padding:4px 0;border-bottom:1px solid #e2e8f0;">${n.date} — ${n.type} de ${n.identite} (archivee)</div>`).join("")
+                : "<div>Aucun mouvement enregistre.</div>";
+            }
+          }
+        } else if (secPanel) {
+          secPanel.remove();
+        }
+
+        // 4. Afficher les notifications archivees dans l'espace President
+        const isPresidentView = (document.body.textContent || "").toLowerCase().includes("president");
+        let presBox = document.getElementById("muziki-president-notifications-box");
+        if (isPresidentView && !isSecretaireView) {
+          if (!presBox) {
+            presBox = document.createElement("div");
+            presBox.id = "muziki-president-notifications-box";
+            presBox.style.cssText =
+              "margin:12px 0;padding:12px;border-radius:12px;border:1px solid #bfdbfe;background:#eff6ff;font-size:12px;";
+            document.body.insertBefore(presBox, document.body.firstChild);
+          }
+          presBox.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="color:#1e3a8a;">Notifications President (archivees : ${notificationsPresident.length})</strong>
+            </div>
+            ${
+              notificationsPresident.length
+                ? notificationsPresident
+                    .slice(0, 8)
+                    .map(
+                      (n) =>
+                        `<div style="padding:4px 0;border-bottom:1px solid #dbeafe;color:#1e293b;"><strong>${n.type}</strong> — ${n.identite} <span style="color:#64748b;">(${n.date})</span> ${n.motif ? "— Motif : " + n.motif : ""}</div>`
+                    )
+                    .join("")
+                : `<div style="color:#475569;">Aucune notification d'ajout ou de retrait de membre pour le moment.</div>`
+            }
+          `;
+        } else if (presBox) {
+          presBox.remove();
+        }
+      } catch (_) {}
+    };
+
+    enrichirEtSynchroniser();
+    const obs = new MutationObserver(enrichirEtSynchroniser);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, [notificationsPresident, archivesOuvertesSecretaire, sousMenuArchiveActif, membresRetires]);
+  /* MUZIKI_NOTIFS_ARCHIVES_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
