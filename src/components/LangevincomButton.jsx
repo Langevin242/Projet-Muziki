@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 
 const LANGEVINCOM_EMAIL = "langevicom@gmail.com";
 const LANGEVINCOM_PHONE = "0644266200";
@@ -11,19 +11,18 @@ function buildMailtoLink(subject, body) {
   return `mailto:${LANGEVINCOM_EMAIL}?${params.toString().replace(/\+/g, "%20")}`;
 }
 
-export default function LangevincomButton({ size = 38 }) {
+export default function LangevincomButton({ size = 44 }) {
   const [open, setOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("presentation"); // "presentation" | "messagerie" | "devis"
+  const [imgOk, setImgOk] = useState(true);
+  const [activeTab, setActiveTab] = useState("presentation");
   const [autoOpenMail, setAutoOpenMail] = useState(true);
 
-  // Messagerie
   const [msgNom, setMsgNom] = useState("");
   const [msgContact, setMsgContact] = useState("");
   const [msgSujet, setMsgSujet] = useState("");
   const [msgTexte, setMsgTexte] = useState("");
   const [msgEnvoyes, setMsgEnvoyes] = useState([]);
 
-  // Devis personnalisé
   const [devisNom, setDevisNom] = useState("");
   const [devisOrganisation, setDevisOrganisation] = useState("");
   const [devisEmail, setDevisEmail] = useState("");
@@ -56,16 +55,17 @@ export default function LangevincomButton({ size = 38 }) {
     const sujet = msgSujet.trim() || "Prise de contact — Langevincom";
     const contenu = msgTexte.trim();
 
-    const nouveauMessage = {
-      id: Date.now(),
-      date: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-      expediteur,
-      contact,
-      sujet,
-      contenu,
-    };
-
-    setMsgEnvoyes((prev) => [nouveauMessage, ...prev]);
+    setMsgEnvoyes((prev) => [
+      {
+        id: Date.now(),
+        date: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+        expediteur,
+        contact,
+        sujet,
+        contenu,
+      },
+      ...prev,
+    ]);
 
     const corpsMail = [
       "Bonjour l'équipe Langevincom,",
@@ -79,7 +79,6 @@ export default function LangevincomButton({ size = 38 }) {
     ].join("\n");
 
     triggerMailDraft(`[Langevincom] ${sujet}`, corpsMail);
-
     setMsgSujet("");
     setMsgTexte("");
   };
@@ -94,7 +93,7 @@ export default function LangevincomButton({ size = 38 }) {
     const emailClient = devisEmail.trim() || "Non précisé";
     const details = devisDetails.trim();
 
-    const resume = {
+    setDevisValide({
       id: ref,
       nom,
       organisation,
@@ -103,9 +102,7 @@ export default function LangevincomButton({ size = 38 }) {
       budget: devisBudget,
       delai: devisDelai,
       details,
-    };
-
-    setDevisValide(resume);
+    });
 
     const sujetMail = `[Devis ${ref}] ${devisTypeProjet} — ${organisation}`;
     const corpsMail = [
@@ -131,33 +128,41 @@ export default function LangevincomButton({ size = 38 }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Ouvrir la fenêtre Langevincom"
-        title="Langevincom — Éditeur de logiciels (cliquer pour ouvrir)"
+        title="Langevincom — Éditeur de logiciels"
         style={{
+          position: "fixed",
+          bottom: "16px",
+          left: "16px",
+          zIndex: 9999,
           width: `${size}px`,
           height: `${size}px`,
           borderRadius: "50%",
           padding: 0,
           border: "2px solid #0284c7",
           background: "#ffffff",
-          boxShadow: "0 2px 8px rgba(2, 132, 199, 0.2)",
+          boxShadow: "0 8px 24px rgba(15, 23, 42, 0.25)",
           cursor: "pointer",
           overflow: "hidden",
-          display: "inline-flex",
+          display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          flexShrink: 0,
         }}
       >
-        <img
-          src="/langevincom.jpg"
-          alt="Langevincom"
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            display: "block",
-          }}
-        />
+        {imgOk ? (
+          <img
+            src="/langevincom.jpg"
+            alt="Langevincom"
+            onError={() => setImgOk(false)}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              display: "block",
+            }}
+          />
+        ) : (
+          <span style={{ fontWeight: 800, fontSize: "0.75rem", color: "#0284c7" }}>LV</span>
+        )}
       </button>
 
       {open && (
@@ -193,7 +198,6 @@ export default function LangevincomButton({ size = 38 }) {
               border: "1px solid #e2e8f0",
             }}
           >
-            {/* En-tête de la fenêtre */}
             <div
               style={{
                 display: "flex",
@@ -205,17 +209,20 @@ export default function LangevincomButton({ size = 38 }) {
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <img
-                  src="/langevincom.jpg"
-                  alt="Logo Langevincom"
-                  style={{
-                    width: "46px",
-                    height: "46px",
-                    borderRadius: "50%",
-                    objectFit: "cover",
-                    border: "1px solid #cbd5e1",
-                  }}
-                />
+                {imgOk ? (
+                  <img
+                    src="/langevincom.jpg"
+                    alt="Logo Langevincom"
+                    onError={() => setImgOk(false)}
+                    style={{
+                      width: "46px",
+                      height: "46px",
+                      borderRadius: "50%",
+                      objectFit: "cover",
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
+                ) : null}
                 <div>
                   <h2 style={{ margin: 0, fontSize: "1.18rem", fontWeight: 800, color: "#0f172a" }}>
                     LANGEVINCOM
@@ -244,7 +251,6 @@ export default function LangevincomButton({ size = 38 }) {
               </button>
             </div>
 
-            {/* Onglets */}
             <div
               style={{
                 display: "grid",
@@ -306,7 +312,6 @@ export default function LangevincomButton({ size = 38 }) {
               </button>
             </div>
 
-            {/* ONGLET 1 : PRÉSENTATION */}
             {activeTab === "presentation" && (
               <div style={{ display: "grid", gap: "14px" }}>
                 <div
@@ -437,7 +442,6 @@ export default function LangevincomButton({ size = 38 }) {
               </div>
             )}
 
-            {/* ONGLET 2 : MESSAGERIE */}
             {activeTab === "messagerie" && (
               <div style={{ display: "grid", gap: "12px" }}>
                 <p style={{ margin: 0, fontSize: "0.88rem", color: "#475569", lineHeight: 1.5 }}>
@@ -588,7 +592,6 @@ export default function LangevincomButton({ size = 38 }) {
               </div>
             )}
 
-            {/* ONGLET 3 : DEVIS PERSONNALISÉ */}
             {activeTab === "devis" && (
               <div style={{ display: "grid", gap: "12px" }}>
                 <p style={{ margin: 0, fontSize: "0.88rem", color: "#475569", lineHeight: 1.5 }}>
