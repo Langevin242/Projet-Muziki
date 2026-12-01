@@ -2428,6 +2428,23 @@ export default function App() {
             >
               Accueil
             </button>
+          <button
+            type="button"
+            onClick={() => setShowSignupPanel(true)}
+            style={{
+              padding: "5px 11px",
+              borderRadius: "8px",
+              border: "1px solid #cbd5e1",
+              backgroundColor: "#ffffff",
+              color: "#0f172a",
+              fontWeight: "700",
+              fontSize: "12px",
+              cursor: "pointer",
+              whiteSpace: "nowrap"
+            }}
+          >
+            Connexion
+          </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -7196,7 +7213,133 @@ export default function App() {
             "<button type='button' id='muziki-cancel-profil' style='padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:600;cursor:pointer;'>Fermer</button>" +
             "<button type='button' id='muziki-save-profil-all' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
           "</div>" +
-        "</div>";
+        "
+      {showSignupPanel && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 99990,
+            backgroundColor: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "14px",
+            boxSizing: "border-box"
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "520px",
+              maxHeight: "90dvh",
+              overflowY: "auto",
+              backgroundColor: "#ffffff",
+              color: "#0f172a",
+              borderRadius: "14px",
+              padding: "18px",
+              boxShadow: "0 20px 45px rgba(15, 23, 42, 0.28)",
+              boxSizing: "border-box"
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+              <h3 style={{ margin: 0, fontSize: "17px", fontWeight: "800" }}>Inscription / Configuration Association</h3>
+              <button
+                type="button"
+                onClick={() => setShowSignupPanel(false)}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  backgroundColor: "#f8fafc",
+                  color: "#0f172a",
+                  borderRadius: "8px",
+                  padding: "4px 10px",
+                  fontWeight: "700",
+                  cursor: "pointer"
+                }}
+              >
+                Fermer
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fd = new FormData(e.currentTarget);
+                const payload = {
+                  nom: String(fd.get("nom") || "").trim(),
+                  logo: String(fd.get("logo") || "").trim(),
+                  adresseSiege: String(fd.get("adresseSiege") || "").trim(),
+                  telephone: String(fd.get("telephone") || "").trim(),
+                  email: String(fd.get("email") || "").trim(),
+                  presidentNom: String(fd.get("presidentNom") || "").trim(),
+                  pays: String(fd.get("pays") || "").trim(),
+                  cotisation: String(fd.get("cotisation") || "").trim(),
+                  updatedAt: new Date().toISOString()
+                };
+                try {
+                  localStorage.setItem("muziki_config_installation", JSON.stringify(payload));
+                  localStorage.setItem("muziki_inscription_complete", "true");
+                } catch (_) {}
+                if (typeof showToast === "function") {
+                  showToast("Informations d'inscription enregistrées");
+                }
+                setShowSignupPanel(false);
+              }}
+              style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "13px" }}
+            >
+              <label style={{ fontWeight: "700" }}>
+                Nom de l'association
+                <input name="nom" type="text" required placeholder="Ex. : Association Muziki" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontWeight: "700" }}>
+                Logo (URL ou chemin, ex. : /logo.png)
+                <input name="logo" type="text" placeholder="/logo.png" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontWeight: "700" }}>
+                Adresse du siège
+                <input name="adresseSiege" type="text" required placeholder="N°, rue, code postal, ville" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontWeight: "700" }}>
+                Téléphone
+                <input name="telephone" type="tel" required placeholder="+33 6 ... / +242 ..." style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontWeight: "700" }}>
+                Adresse e-mail
+                <input name="email" type="email" required placeholder="president@association.org" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+              </label>
+              <label style={{ fontWeight: "700" }}>
+                Nom du Président
+                <input name="presidentNom" type="text" placeholder="Prénom et nom" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+              </label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <label style={{ fontWeight: "700" }}>
+                  Pays
+                  <input name="pays" type="text" placeholder="France / Congo..." style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+                </label>
+                <label style={{ fontWeight: "700" }}>
+                  Devise &amp; Cotisation
+                  <input name="cotisation" type="text" placeholder="Ex. : 20 EUR ou 2000 XAF" style={{ display: "block", width: "100%", marginTop: "4px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff", color: "#0f172a", boxSizing: "border-box" }} />
+                </label>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowSignupPanel(false)}
+                  style={{ padding: "9px 14px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a", fontWeight: "700", cursor: "pointer" }}
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  style={{ padding: "9px 16px", borderRadius: "8px", border: "none", backgroundColor: "#0f766e", color: "#ffffff", fontWeight: "800", cursor: "pointer" }}
+                >
+                  Enregistrer l'inscription
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+</div>";
 
       modal.querySelector("#muziki-close-profil").addEventListener("click", () => modal.remove());
       modal.querySelector("#muziki-cancel-profil").addEventListener("click", () => modal.remove());
