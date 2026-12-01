@@ -7439,8 +7439,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
 
 
 /* MUZIKI_REUNION_PRESENCE_START */
-if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
-  window.__MUZIKI_REUNION_PRESENCE_V1__ = true;
+if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V2__) {
+  window.__MUZIKI_REUNION_PRESENCE_V2__ = true;
 
   const MOTIFS_PREDEFINIS = [
     "Cotisation mensuelle",
@@ -7455,7 +7455,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
   const removeUnwantedButtons = () => {
     document.getElementById("muziki-btn-connexion")?.remove();
     document.querySelectorAll("button").forEach((btn) => {
-      const label = (btn.textContent || "").trim().toLowerCase().replace(/s+/g, " ");
+      const label = (btn.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
       if (label === "connexion" || label === "parametres installation" || label === "paramètres installation") {
         btn.style.setProperty("display", "none", "important");
         btn.setAttribute("disabled", "true");
@@ -7555,6 +7555,13 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
       localStorage.setItem("muziki_reunion_presence", JSON.stringify({ presents, absents, updatedAt: new Date().toISOString() }));
     } catch (_) {}
 
+    const blockText = [
+      "--- PRESENCE REUNION (Trois jours avant la reunion) ---",
+      "Presents : " + (presents.length ? presents.join(", ") : "Aucun"),
+      "Absents : " + (absents.length ? absents.join(", ") : "Aucun"),
+      "------------------------------------------------------"
+    ].join("\n");
+
     const targets = Array.from(document.querySelectorAll("textarea, [contenteditable='true']"));
     targets.forEach((el) => {
       const ctxText = ((el.getAttribute("placeholder") || "") + " " + (el.parentElement ? el.parentElement.textContent : "")).toLowerCase();
@@ -7562,20 +7569,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
       if (!isCr) return;
 
       const current = el.tagName === "TEXTAREA" ? el.value : (el.textContent || "");
-      const blockText =
-        "--- PRESENCE REUNION (Trois jours avant la reunion) ---
-" +
-        "Presents : " + (presents.length ? presents.join(", ") : "Aucun") + "
-" +
-        "Absents : " + (absents.length ? absents.join(", ") : "Aucun") + "
-" +
-        "------------------------------------------------------";
-
-      const cleaned = current.replace(/--- PRESENCE REUNION[sS]*?------------------------------------------------------
-?/g, "").trimEnd();
-      const nextVal = cleaned ? (cleaned + "
-
-" + blockText) : blockText;
+      const cleaned = current.replace(/--- PRESENCE REUNION[\s\S]*?------------------------------------------------------\n?/g, "").trimEnd();
+      const nextVal = cleaned ? (cleaned + "\n\n" + blockText) : blockText;
 
       if (el.tagName === "TEXTAREA") {
         if (el.value !== nextVal) {
@@ -7607,7 +7602,6 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
       try { return JSON.parse(localStorage.getItem("muziki_reunion_presence") || "{}"); } catch (_) { return {}; }
     })();
     const presentsSet = new Set(Array.isArray(saved.presents) ? saved.presents : []);
-    const members = collectMemberNames();
 
     const panel = document.createElement("div");
     panel.id = "muziki-presence-2col-panel";
@@ -7620,7 +7614,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V1__) {
 
       panel.innerHTML =
         "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;'>" +
-          "<strong style='font-size:13px;'>Appel des membres — Trois jours avant la reunion</strong>" +
+          "<strong style='font-size:13px;'>Appel des membres - Trois jours avant la reunion</strong>" +
           "<span style='font-size:11px;font-weight:700;color:#0f766e;'>Presents : " + presents.length + " | Absents : " + absents.length + "</span>" +
         "</div>" +
         "<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;'>" +
