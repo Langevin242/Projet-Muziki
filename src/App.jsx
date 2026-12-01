@@ -6124,9 +6124,9 @@ export default function App() {
 
         if (isRole && el.children.length <= 2) {
           el.setAttribute("data-m-role", "1");
-          el.style.setProperty("background", th.bg, "important");
-          el.style.setProperty("color", th.fg, "important");
-          el.style.setProperty("text-shadow", th.shadow, "important");
+          el.style.setProperty("background", "#ffffff", "important");
+          el.style.setProperty("color", "#0f172a", "important");
+          el.style.setProperty("text-shadow", "none", "important");
           el.style.setProperty("font-weight", "800", "important");
           el.style.setProperty("font-size", "17px", "important");
           el.style.setProperty("min-height", "58px", "important");
