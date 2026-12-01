@@ -4189,7 +4189,83 @@ export default function App() {
                 style={inputStyle}
               />
             </div>
-            <button type="submit" style={btnPrimary('#1d4ed8')}>
+            
+  /* MUZIKI_EDIT_ALL_FIELDS_START */
+  {(() => {
+    const cur = typeof membreEnEdition !== "undefined" && membreEnEdition && typeof membreEnEdition === "object" ? membreEnEdition : {};
+    const updateField = (field, val) => {
+      const nextObj = { ...cur, [field]: val };
+      if (false) {
+        
+      }
+      if (typeof setMembres === "function" && cur.id) {
+        setMembres((prev) =>
+          Array.isArray(prev)
+            ? prev.map((m) => (String(m?.id) === String(cur.id) ? { ...m, [field]: val } : m))
+            : prev
+        );
+      }
+      try {
+        const rawLoc = localStorage.getItem("muziki_membres_locaux");
+        if (rawLoc) {
+          const arrLoc = JSON.parse(rawLoc);
+          if (Array.isArray(arrLoc)) {
+            const majLoc = arrLoc.map((m) => {
+              const sameId = cur.id && String(m?.id) === String(cur.id);
+              const sameNom = cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase();
+              return sameId || sameNom ? { ...m, [field]: val } : m;
+            });
+            localStorage.setItem("muziki_membres_locaux", JSON.stringify(majLoc));
+          }
+        }
+      } catch (_) {}
+    };
+
+    return (
+      <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
+        <input
+          type="text"
+          placeholder="Prenom du membre"
+          value={cur.prenom || ""}
+          onChange={(e) => updateField("prenom", e.target.value)}
+          style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }}
+        />
+
+        <select
+          value={cur.freresSoeurs || ""}
+          onChange={(e) => updateField("freresSoeurs", e.target.value)}
+          style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }}
+        >
+          <option value="">Freres et soeurs (selectionner)</option>
+          <option value="Aucun">Aucun</option>
+          <option value="1 frere / soeur">1 frere / soeur</option>
+          <option value="2 freres et soeurs">2 freres et soeurs</option>
+          <option value="3 freres et soeurs">3 freres et soeurs</option>
+          <option value="4 freres et soeurs">4 freres et soeurs</option>
+          <option value="5 freres et soeurs ou plus">5 freres et soeurs ou plus</option>
+        </select>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+          <input
+            type="text"
+            placeholder="Prenom du pere"
+            value={cur.prenomPere || ""}
+            onChange={(e) => updateField("prenomPere", e.target.value)}
+            style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }}
+          />
+          <input
+            type="text"
+            placeholder="Prenom de la mere"
+            value={cur.prenomMere || ""}
+            onChange={(e) => updateField("prenomMere", e.target.value)}
+            style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }}
+          />
+        </div>
+      </div>
+    );
+  })()}
+  /* MUZIKI_EDIT_ALL_FIELDS_END */
+<button type="submit" style={btnPrimary('#1d4ed8')}>
               Enregistrer les modifications
             </button>
             <button
