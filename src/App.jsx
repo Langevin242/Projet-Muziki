@@ -9055,3 +9055,47 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REMOVE_ONLY_TWO_BOXES_V2__
   window.addEventListener("popstate", scheduleClean);
 }
 /* MUZIKI_PRESIDENT_MODULE_END */
+
+/* MUZIKI_CLEAN_STABLE_START */
+if (typeof window !== "undefined" && !window.__MUZIKI_CLEAN_STABLE_V1__) {
+  window.__MUZIKI_CLEAN_STABLE_V1__ = true;
+
+  const cleanTargetBoxes = () => {
+    const root = document.getElementById("root");
+    if (root) {
+      root.removeAttribute("data-muziki-hidden");
+      root.style.removeProperty("display");
+    }
+
+    const notif = document.getElementById("muziki-president-notifications-box");
+    if (notif) {
+      notif.style.setProperty("display", "none", "important");
+    }
+
+    const allDivs = document.querySelectorAll("div, section, article");
+    for (let i = 0; i < allDivs.length; i++) {
+      const el = allDivs[i];
+      if (!el || el.id === "root" || el.id === "app" || el.tagName === "BODY" || el.tagName === "HTML") continue;
+      if (root && el.contains(root)) continue;
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (!t || t.length > 260) continue;
+      if (
+        (t.startsWith("notifications president") || t.startsWith("notifications pr?sident") || t.includes("tresorie predictive") || t.includes("tr?sorie pr?dictive")) &&
+        el.querySelectorAll("button, a, input, select").length <= 2
+      ) {
+        el.style.setProperty("display", "none", "important");
+      }
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      cleanTargetBoxes();
+      setTimeout(cleanTargetBoxes, 400);
+    }, { once: true });
+  } else {
+    cleanTargetBoxes();
+    setTimeout(cleanTargetBoxes, 400);
+  }
+}
+/* MUZIKI_CLEAN_STABLE_END */
