@@ -2159,7 +2159,7 @@ export default function App() {
             if (!t || t.length > 80) return false;
             const low = t.toLowerCase();
             if (["modifier", "contacter", "a jour", "non a jour", "non à jour"].includes(low)) return false;
-            if (t.includes("@") || /^+?d[ds.-]{5,}$/.test(t) || t.includes("•")) return false;
+            if (t.includes("@") || /^[+]?\d[\d\s.-]{5,}$/.test(t) || t.includes("•")) return false;
             return true;
           });
           if (!nameNode) return;
@@ -2183,7 +2183,7 @@ export default function App() {
               if (!t || t.length > 80) return false;
               const low = t.toLowerCase();
               if (["modifier", "contacter", "a jour", "non a jour", "non à jour"].includes(low)) return false;
-              if (t.includes("@") || /^+?d[ds.-]{5,}$/.test(t) || t.includes("•")) return false;
+              if (t.includes("@") || /^[+]?\d[\d\s.-]{5,}$/.test(t) || t.includes("•")) return false;
               return true;
             });
             return (nameNode?.textContent || "").trim();
