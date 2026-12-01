@@ -1940,6 +1940,78 @@ export default function App() {
     } catch (_) {}
   }, []);
   /* MUZIKI_PROD_CLEAN_END */
+
+  /* MUZIKI_ORDER_EDIT_MODAL_START */
+  useEffect(() => {
+    const arrange = () => {
+      try {
+        const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, p, div, span"));
+        const titleEl = headings.find((el) => (el.textContent || "").trim() === "Modifier le membre");
+        if (!titleEl) return;
+
+        let modalBox = titleEl.parentElement;
+        while (modalBox && modalBox !== document.body) {
+          const hasSaveBtn = Array.from(modalBox.querySelectorAll("button")).some((b) =>
+            (b.textContent || "").includes("Enregistrer les modifications")
+          );
+          if (hasSaveBtn) break;
+          modalBox = modalBox.parentElement;
+        }
+        if (!modalBox || modalBox === document.body) return;
+
+        const saveBtn = Array.from(modalBox.querySelectorAll("button")).find((b) =>
+          (b.textContent || "").includes("Enregistrer les modifications")
+        );
+        const container = saveBtn ? saveBtn.parentElement : modalBox;
+        if (!container) return;
+
+        container.style.display = "flex";
+        container.style.flexDirection = "column";
+        container.style.gap = "8px";
+
+        Array.from(container.children).forEach((child, index) => {
+          if (child === titleEl || child.contains(titleEl)) {
+            child.style.order = "-100";
+            return;
+          }
+          const txt = (child.textContent || "").toLowerCase();
+          if (txt.includes("enregistrer les modifications")) {
+            child.style.order = "200";
+            return;
+          }
+          if (txt.includes("annuler") && child.tagName === "BUTTON") {
+            child.style.order = "210";
+            return;
+          }
+
+          const inputs = Array.from(child.querySelectorAll("input, select, textarea"));
+          const hasPrenomMembre = inputs.some((inp) => (inp.placeholder || "").toLowerCase().includes("prenom du membre"));
+          const hasParentsPrenoms = inputs.some((inp) =>
+            ["prenom du pere", "prenom de la mere"].includes((inp.placeholder || "").toLowerCase())
+          );
+          const hasFreres = inputs.some((inp) => (inp.placeholder || "").toLowerCase().includes("freres et soeurs"));
+
+          if (hasPrenomMembre) {
+            child.style.order = "5";
+          } else if (hasParentsPrenoms) {
+            child.style.order = "45";
+          } else if (hasFreres) {
+            child.style.order = "60";
+          } else {
+            // Les champs d'origine gardent leur ordre relatif :
+            // Nom (~0), Tel (~10), Email (~15), Adresse (~20), Conjoint (~25), Enfants (~30), Noms parents (~40)
+            child.style.order = String(index * 5);
+          }
+        });
+      } catch (_) {}
+    };
+
+    arrange();
+    const obs = new MutationObserver(arrange);
+    obs.observe(document.body, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, []);
+  /* MUZIKI_ORDER_EDIT_MODAL_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
@@ -4189,7 +4261,8 @@ export default function App() {
                 style={inputStyle}
               />
             </div>
-            
+
+
 {/* MUZIKI_EDIT_ALL_FIELDS_START */}
 {(() => {
   const candidats = [
@@ -4270,35 +4343,50 @@ export default function App() {
 
   return (
     <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
-      <input
-        type="text"
-        placeholder="Prenom du membre"
-        value={cur.prenom || ""}
-        onChange={(e) => updateField("prenom", e.target.value)}
-        style={baseInputStyle}
-      />
-
-      <input
-        type="text"
-        placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)"
-        value={cur.freresSoeurs || ""}
-        onChange={(e) => updateField("freresSoeurs", e.target.value)}
-        style={baseInputStyle}
-      />
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+      <div>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
+          Prenom
+        </label>
         <input
           type="text"
-          placeholder="Prenom du pere"
-          value={cur.prenomPere || ""}
-          onChange={(e) => updateField("prenomPere", e.target.value)}
+          placeholder="Prenom du membre"
+          value={cur.prenom || ""}
+          onChange={(e) => updateField("prenom", e.target.value)}
           style={baseInputStyle}
         />
+      </div>
+
+      <div>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
+          Prenoms des parents (Pere / Mere)
+        </label>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+          <input
+            type="text"
+            placeholder="Prenom du pere"
+            value={cur.prenomPere || ""}
+            onChange={(e) => updateField("prenomPere", e.target.value)}
+            style={baseInputStyle}
+          />
+          <input
+            type="text"
+            placeholder="Prenom de la mere"
+            value={cur.prenomMere || ""}
+            onChange={(e) => updateField("prenomMere", e.target.value)}
+            style={baseInputStyle}
+          />
+        </div>
+      </div>
+
+      <div>
+        <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
+          Freres et soeurs (noms et prenoms)
+        </label>
         <input
           type="text"
-          placeholder="Prenom de la mere"
-          value={cur.prenomMere || ""}
-          onChange={(e) => updateField("prenomMere", e.target.value)}
+          placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)"
+          value={cur.freresSoeurs || ""}
+          onChange={(e) => updateField("freresSoeurs", e.target.value)}
           style={baseInputStyle}
         />
       </div>
