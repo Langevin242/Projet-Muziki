@@ -1801,6 +1801,85 @@ export default function App() {
   };
   /* MUZIKI_COURRIER_WIRE_END */
 
+
+  /* MUZIKI_SEED_MEMBRES_SECRETAIRE_START */
+  useEffect(() => {
+    if (typeof setMembres !== "function") return;
+
+    const membresAInserer = [
+      {
+        nom: "Kembela Bihemi",
+        civilite: "Monsieur",
+        telephone: "0644266200",
+        email: "lakembebe@gmail.com",
+        conjoint: "Hermancia",
+        conjointe: "Hermancia",
+        adresse: "4 , allée Pauline Isabelle Utile",
+        nbEnfants: 4,
+        nomsEnfants: "Laurys, Polesema, Belkina, Belkina",
+        enfants: ["Laurys", "Polesema", "Belkina", "Belkina"],
+        statut: "A JOUR",
+      },
+      { nom: "Alfred Mbandza", statut: "A JOUR" },
+      { nom: "Arnaud Nzoungou", statut: "A JOUR" },
+      { nom: "Anicet Loubassou", statut: "A JOUR" },
+      { nom: "Dalin Basimba", statut: "A JOUR" },
+      { nom: "Hilaire Mbemba", statut: "A JOUR" },
+      { nom: "Jacque Mousikanda", statut: "A JOUR" },
+      { nom: "Karl Koubemba", statut: "A JOUR" },
+      { nom: "Gheotry Malonga", statut: "A JOUR" },
+      { nom: "Tchitche Ngoma", statut: "A JOUR" },
+      { nom: "Brice Matingou", statut: "A JOUR" },
+      { nom: "Brice Mbanza", statut: "A JOUR" },
+    ];
+
+    setMembres((prev) => {
+      const listeActuelle = Array.isArray(prev) ? prev : [];
+      const nomsExistants = new Set(
+        listeActuelle.map((m) => String(m?.nom || m?.nomComplet || "").trim().toLowerCase())
+      );
+
+      let modifie = false;
+      const miseAJour = listeActuelle.map((m) => {
+        const nomNorm = String(m?.nom || m?.nomComplet || "").trim().toLowerCase();
+        if (nomNorm === "kembela bihemi") {
+          modifie = true;
+          return {
+            ...m,
+            nom: "Kembela Bihemi",
+            civilite: m?.civilite || "Monsieur",
+            telephone: m?.telephone || "0644266200",
+            email: m?.email || "lakembebe@gmail.com",
+            conjoint: m?.conjoint || "Hermancia",
+            conjointe: m?.conjointe || "Hermancia",
+            adresse: m?.adresse || "4 , allée Pauline Isabelle Utile",
+            nbEnfants: m?.nbEnfants || 4,
+            nomsEnfants: m?.nomsEnfants || "Laurys, Polesema, Belkina, Belkina",
+            enfants: Array.isArray(m?.enfants) && m.enfants.length > 0
+              ? m.enfants
+              : ["Laurys", "Polesema", "Belkina", "Belkina"],
+          };
+        }
+        return m;
+      });
+
+      const ajouts = [];
+      membresAInserer.forEach((item, index) => {
+        const cle = item.nom.trim().toLowerCase();
+        if (!nomsExistants.has(cle)) {
+          nomsExistants.add(cle);
+          modifie = true;
+          ajouts.push({
+            id: `membre-seed-${Date.now()}-${index}`,
+            ...item,
+          });
+        }
+      });
+
+      return modifie ? [...miseAJour, ...ajouts] : listeActuelle;
+    });
+  }, []);
+  /* MUZIKI_SEED_MEMBRES_SECRETAIRE_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
