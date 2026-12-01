@@ -1807,6 +1807,41 @@ export default function App() {
   const [prenomPere, setPrenomPere] = useState("");
   const [prenomMere, setPrenomMere] = useState("");
   /* MUZIKI_FORM_MEMBRE_CHAMPS_END */
+
+  /* MUZIKI_PURGE_FICTIFS_START */
+  useEffect(() => {
+    const nomsBannis = ["marie kabila", "jean mukendi", "sylvie ngoy"];
+    const estBanni = (item) => {
+      const n = String(item?.nom || item?.nomComplet || item || "").trim().toLowerCase();
+      return nomsBannis.some((b) => n.includes(b));
+    };
+
+    if (typeof setMembres === "function") {
+      setMembres((prev) => (Array.isArray(prev) ? prev.filter((m) => !estBanni(m)) : prev));
+    }
+
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        if (nomsBannis.some((b) => raw.toLowerCase().includes(b))) {
+          try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              const nettoye = parsed.filter((entry) => !estBanni(entry));
+              localStorage.setItem(key, JSON.stringify(nettoye));
+            } else if (parsed && typeof parsed === "object" && Array.isArray(parsed.membres)) {
+              parsed.membres = parsed.membres.filter((m) => !estBanni(m));
+              localStorage.setItem(key, JSON.stringify(parsed));
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }, []);
+  /* MUZIKI_PURGE_FICTIFS_END */
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
