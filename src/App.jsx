@@ -4190,79 +4190,122 @@ export default function App() {
               />
             </div>
             
-/* MUZIKI_EDIT_ALL_FIELDS_START */
-  {(() => {
-    const cur = typeof membreEnEdition !== "undefined" && membreEnEdition && typeof membreEnEdition === "object" ? membreEnEdition : {};
-    const updateField = (field, val) => {
-      const nextObj = { ...cur, [field]: val };
-      if (false) {
-        
+{/* MUZIKI_EDIT_ALL_FIELDS_START */}
+{(() => {
+  const candidats = [
+    typeof membreEnEdition !== "undefined" ? membreEnEdition : null,
+    typeof membreModif !== "undefined" ? membreModif : null,
+    typeof membreEdition !== "undefined" ? membreEdition : null,
+    typeof editMembre !== "undefined" ? editMembre : null,
+    typeof membreSelectionne !== "undefined" ? membreSelectionne : null,
+  ].filter((x) => x && typeof x === "object");
+
+  let cur = candidats[0] || {};
+  try {
+    const rawLoc = localStorage.getItem("muziki_membres_locaux");
+    if (rawLoc) {
+      const arrLoc = JSON.parse(rawLoc);
+      if (Array.isArray(arrLoc) && arrLoc.length > 0) {
+        const matchLoc = arrLoc.find(
+          (m) =>
+            (cur.id && String(m?.id) === String(cur.id)) ||
+            (cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase()) ||
+            (cur.email && String(m?.email || "").trim().toLowerCase() === String(cur.email || "").trim().toLowerCase())
+        ) || arrLoc[0];
+        if (matchLoc && typeof matchLoc === "object") {
+          cur = { ...matchLoc, ...cur };
+        }
       }
-      if (typeof setMembres === "function" && cur.id) {
-        setMembres((prev) =>
-          Array.isArray(prev)
-            ? prev.map((m) => (String(m?.id) === String(cur.id) ? { ...m, [field]: val } : m))
-            : prev
-        );
-      }
+    }
+  } catch (_) {}
+
+  const setters = [
+    typeof setMembreEnEdition === "function" ? setMembreEnEdition : null,
+    typeof setMembreModif === "function" ? setMembreModif : null,
+    typeof setMembreEdition === "function" ? setMembreEdition : null,
+    typeof setEditMembre === "function" ? setEditMembre : null,
+    typeof setMembreSelectionne === "function" ? setMembreSelectionne : null,
+  ].filter(Boolean);
+
+  const updateField = (field, val) => {
+    const nextObj = { ...cur, [field]: val };
+    setters.forEach((fn) => {
       try {
-        const rawLoc = localStorage.getItem("muziki_membres_locaux");
-        if (rawLoc) {
-          const arrLoc = JSON.parse(rawLoc);
-          if (Array.isArray(arrLoc)) {
-            const majLoc = arrLoc.map((m) => {
+        fn((prev) => (prev && typeof prev === "object" ? { ...prev, [field]: val } : nextObj));
+      } catch (_) {}
+    });
+
+    if (typeof setMembres === "function") {
+      setMembres((prev) =>
+        Array.isArray(prev)
+          ? prev.map((m) => {
               const sameId = cur.id && String(m?.id) === String(cur.id);
               const sameNom = cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase();
               return sameId || sameNom ? { ...m, [field]: val } : m;
-            });
-            localStorage.setItem("muziki_membres_locaux", JSON.stringify(majLoc));
-          }
-        }
-      } catch (_) {}
-    };
+            })
+          : prev
+      );
+    }
 
-    const baseInputStyle = typeof inputStyle !== "undefined"
+    try {
+      const rawLoc = localStorage.getItem("muziki_membres_locaux");
+      if (rawLoc) {
+        const arrLoc = JSON.parse(rawLoc);
+        if (Array.isArray(arrLoc)) {
+          const majLoc = arrLoc.map((m) => {
+            const sameId = cur.id && String(m?.id) === String(cur.id);
+            const sameNom = cur.nom && String(m?.nom || "").trim().toLowerCase() === String(cur.nom || "").trim().toLowerCase();
+            return sameId || sameNom ? { ...m, [field]: val } : m;
+          });
+          localStorage.setItem("muziki_membres_locaux", JSON.stringify(majLoc));
+        }
+      }
+    } catch (_) {}
+  };
+
+  const baseInputStyle =
+    typeof inputStyle !== "undefined"
       ? inputStyle
       : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" };
 
-    return (
-      <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
+  return (
+    <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
+      <input
+        type="text"
+        placeholder="Prenom du membre"
+        value={cur.prenom || ""}
+        onChange={(e) => updateField("prenom", e.target.value)}
+        style={baseInputStyle}
+      />
+
+      <input
+        type="text"
+        placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)"
+        value={cur.freresSoeurs || ""}
+        onChange={(e) => updateField("freresSoeurs", e.target.value)}
+        style={baseInputStyle}
+      />
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
         <input
           type="text"
-          placeholder="Prenom du membre"
-          value={cur.prenom || ""}
-          onChange={(e) => updateField("prenom", e.target.value)}
+          placeholder="Prenom du pere"
+          value={cur.prenomPere || ""}
+          onChange={(e) => updateField("prenomPere", e.target.value)}
           style={baseInputStyle}
         />
-
         <input
           type="text"
-          placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)"
-          value={cur.freresSoeurs || ""}
-          onChange={(e) => updateField("freresSoeurs", e.target.value)}
+          placeholder="Prenom de la mere"
+          value={cur.prenomMere || ""}
+          onChange={(e) => updateField("prenomMere", e.target.value)}
           style={baseInputStyle}
         />
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
-          <input
-            type="text"
-            placeholder="Prenom du pere"
-            value={cur.prenomPere || ""}
-            onChange={(e) => updateField("prenomPere", e.target.value)}
-            style={baseInputStyle}
-          />
-          <input
-            type="text"
-            placeholder="Prenom de la mere"
-            value={cur.prenomMere || ""}
-            onChange={(e) => updateField("prenomMere", e.target.value)}
-            style={baseInputStyle}
-          />
-        </div>
       </div>
-    );
-  })()}
-  /* MUZIKI_EDIT_ALL_FIELDS_END */
+    </div>
+  );
+})()}
+{/* MUZIKI_EDIT_ALL_FIELDS_END */}
 
 <button type="submit" style={btnPrimary('#1d4ed8')}>
               Enregistrer les modifications
