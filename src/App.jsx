@@ -1,3 +1,12 @@
+import {
+  ADMIN_BACKUP_CREDENTIALS,
+  LOCAL_ADMIN_SESSION_KEY,
+  ACCESS_STATE_STORAGE_KEY,
+  createAccessState,
+  isFirstTrialMonthActive,
+  authenticateMainLogin,
+} from "./auth/muzikiAuth";
+import { MuzikiSignupForm, ModuleAccessGate } from "./auth/MuzikiAuthComponents";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -337,6 +346,54 @@ export default function App() {
 
 
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
+  const [muzikiAccessState, setMuzikiAccessState] = useState(() => {
+    try {
+      const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [muzikiSession, setMuzikiSession] = useState(() => {
+    try {
+      if (localStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "active") {
+        return { authenticated: true, role: "admin", isAdmin: true, mode: "LOCAL_PRIMARY_ADMIN" };
+      }
+    } catch {}
+    return { authenticated: false, role: null, isAdmin: false, mode: "GUEST" };
+  });
+  const [adminLoginId, setAdminLoginId] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminLoginMsg, setAdminLoginMsg] = useState("");
+  const [presidentNoticeMail, setPresidentNoticeMail] = useState(null);
+  const [showSignupPanel, setShowSignupPanel] = useState(false);
+
+  const sauvegarderMuzikiAccessState = (nextState) => {
+    setMuzikiAccessState(nextState);
+    try {
+      localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(nextState));
+    } catch {}
+  };
+
+  const handleAdminOrBureauLogin = (e) => {
+    e.preventDefault();
+    const res = authenticateMainLogin({
+      state: muzikiAccessState,
+      loginId: adminLoginId,
+      password: adminPassword,
+      storage: localStorage,
+    });
+    if (!res.authenticated) {
+      setAdminLoginMsg("Identifiant ou mot de passe incorrect.");
+      return;
+    }
+    setMuzikiSession(res);
+    setAdminLoginMsg(
+      res.isAdmin
+        ? "Session admin active (connexion automatique sur ce poste ou via identifiants admin)."
+        : "Session bureau ouverte avec les identifiants transmis par le President."
+    );
+  };
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
       const raw = localStorage.getItem('muziki_membres_locaux');
