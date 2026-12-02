@@ -1,4 +1,4 @@
-import {
+﻿import {
   ACCESS_STATE_STORAGE_KEY,
   isFirstTrialMonthActive,
   authenticateMainLogin,
@@ -7875,7 +7875,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     })[character]);
     const overlay = document.createElement("div");
     overlay.id = "muziki-connexion-modal-overlay";
-    const selectStyle = "display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;";
+    const selectStyle = "display:block;width:100%;margin-top:3px;padding:5px 4px;font-size:12px;border-radius:6px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;";
     const optionsPour = (valeurs, courante) => valeurs.map((v) => "<option value='" + escapeAttribute(v) + "'" + (String(v) === String(courante) ? " selected" : "") + ">" + escapeAttribute(v) + "</option>").join("");
     const savedCotisationTexte = String(savedRaw.cotisation || "");
     const paysInitial = PAYS_DEVISES.some((p) => p[0] === savedRaw.pays) ? savedRaw.pays : "France";
@@ -7899,30 +7899,30 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Numéro de téléphone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                    "<label style='font-weight:700;'>Nom et prénom du client<input name='presidentNom' type='text' required value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                    "<label style='font-weight:700;'>Prénom et nom<input name='presidentNom' type='text' required value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
-            "<label style='font-weight:700;'>Identifiant commun<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Identifiant / E-mail de connexion<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<label style='font-weight:700;'>Mot de passe principal (Président)<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<label style='font-weight:700;'>Mot de passe initial — Président<input name='passwordPresident' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les accès Trésorier et Secrétaire seront créés ensuite depuis le module Président.</small>" +
           "</fieldset>" +
-          "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;'>" +
+          "<div style='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;'>" +
             "<label style='font-weight:700;'>Pays<select name='pays' id='mc-pays' style='" + selectStyle + "'>" + optionsPays + "</select></label>" +
             "<label style='font-weight:700;'>Monnaie<select name='devise' id='mc-devise' style='" + selectStyle + "'>" + optionsDevise + "</select></label>" +
-            "<label style='font-weight:700;'>Cotisation mensuelle attendue<select name='cotisationMensuelle' id='mc-cotisation' style='" + selectStyle + "'></select></label>" +
+            "<label style='font-weight:700;'>Cotisation mensuelle<select name='cotisationMensuelle' id='mc-cotisation' style='" + selectStyle + "'></select></label>" +
           "</div>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Paiement par CB</legend>" +
             "<div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px;display:grid;gap:4px;'>" +
               "<strong>Récapitulatif avant validation</strong>" +
               "<span>Abonnement Muziki : <strong>5,99 € / mois</strong> (5.99 EUR)</span>" +
-              "<span>Montant fixé par nos serveurs : il ne peut pas être modifié depuis ton navigateur.</span>" +
+              "<span>Accès à ton espace confirmé immédiatement après le paiement.</span>" +
             "</div>" +
             "<ul style='margin:0;padding-left:18px;display:grid;gap:3px;'>" +
-              "<li>Paiement sécurisé par Stripe, protégé par chiffrement (HTTPS/TLS).</li>" +
-              "<li>Le numéro de ta carte est saisi uniquement sur la page Stripe : il n'est jamais stocké sur nos serveurs.</li>" +
-              "<li>Tu vois le récapitulatif et le montant avant de confirmer.</li>" +
+              "<li>Paiement par carte bancaire 100 % sécurisé via Stripe, avec chiffrement des données.</li>" +
+              "<li>Aucune donnée de carte n'est stockée sur nos serveurs : la saisie se fait uniquement sur la page Stripe.</li>" +
+              "<li>Tu revois le récapitulatif et le montant (5,99 €) avant de confirmer.</li>" +
             "</ul>" +
             "<label style='font-weight:700;display:flex;gap:8px;align-items:flex-start;'><input name='cbAccepte' type='checkbox' required style='margin-top:3px;' /> J'ai lu le récapitulatif et j'accepte le paiement de 5,99 € par carte bancaire via Stripe.</label>" +
           "</fieldset>" +
