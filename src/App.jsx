@@ -18,6 +18,7 @@ const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
 import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
+import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
 
 const API = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
@@ -336,6 +337,11 @@ async function ouvrirOuCreerSessionApi({
       return ouvrirSessionApi({ loginId, password });
     }
   }
+}
+
+function nettoyerDevise(valeur, repli = "EUR") {
+  const propre = String(valeur || "").replace(/\s*\(\s*\)/g, "").trim();
+  return propre || repli;
 }
 
 function autoriserEcritureGlobale() {
@@ -787,6 +793,7 @@ export default function App() {
 
   const [moisParMembre, setMoisParMembre] = useState({});
   const [encaissementModal, setEncaissementModal] = useState(null);
+  const [pageMembres, setPageMembres] = useState(1);
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
     try {
       return localStorage.getItem('muziki_devise_defaut') || 'EUR';
@@ -1647,6 +1654,23 @@ export default function App() {
     }
   };
 
+  const MEMBRES_INITIAUX = [
+    'Kembela Bihemi', 'Alfred Mbanza', 'Anicet Loubassou', 'Blaise Matingou', 'Brice Mbanza',
+    'Ebemba Karl', 'Jacques Moussikanda', 'Mbemba Hilaire', 'Rodrigue Vunzu', 'Jean Trimo Longa',
+    'Ildevert Mavoungou', 'Dalin Bantsimba', 'Arnaud Nzougou',
+  ];
+
+  const chargerListeMembresInitiale = async () => {
+    if (!verifierAccesEcriture()) return;
+    try {
+      const response = await axios.post(`${API}/api/members/bulk`, { members: MEMBRES_INITIAUX });
+      await chargerDonnees();
+      showToast(`Liste chargée : ${response.data.inserted} ajouté(s), ${response.data.skipped} déjà présent(s).`);
+    } catch (err) {
+      notifierErreurApi(err, 'Erreur chargement de la liste des membres', showToast);
+    }
+  };
+
   const ajouterMembre = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
@@ -1914,13 +1938,33 @@ export default function App() {
   const ordresDuJour = docs.filter((d) => d.type_doc === 'ordre_du_jour');
   const comptesRendus = docs.filter((d) => d.type_doc === 'compte_rendu');
 
-  const membresFiltresTresorerie = membres.filter((m) => {
-    const matchNom = (membreSelectionne?.nom || '').toLowerCase().includes(recherche.toLowerCase());
+  const estMembreVisible = (m) => {
+    const nomM = (m?.nom || '').trim().toLowerCase();
+    if (!nomM || ['marie kabila', 'jean mukendi', 'sylvie ngoy'].includes(nomM)) return false;
+    return !(membresRetires || []).some(
+      (r) =>
+        (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
+        ((r?.nom || '').trim().toLowerCase() !== '' && (r?.nom || '').trim().toLowerCase() === nomM)
+    );
+  };
+  const membresVisibles = membres.filter(estMembreVisible);
+
+  const membresFiltresTresorerie = membresVisibles.filter((m) => {
+    const matchNom = (m?.nom || '').toLowerCase().includes(recherche.toLowerCase());
     if (!matchNom) return false;
-    if (filtreStatut === 'paye') return membreSelectionne?.statut === 'paye';
-    if (filtreStatut === 'retard') return membreSelectionne?.statut !== 'paye';
+    if (filtreStatut === 'paye') return m?.statut === 'paye';
+    if (filtreStatut === 'retard') return m?.statut !== 'paye';
     return true;
   });
+  const membresSecretaireFiltres = membresVisibles.filter((m) =>
+    (m.nom || '').toLowerCase().includes(recherche.toLowerCase())
+  );
+  const nbPagesMembres = Math.max(1, Math.ceil(membresSecretaireFiltres.length / TAILLE_PAGE_MEMBRES));
+  const pageMembresCourante = Math.min(pageMembres, nbPagesMembres);
+  const membresSecretairePage = membresSecretaireFiltres.slice(
+    (pageMembresCourante - 1) * TAILLE_PAGE_MEMBRES,
+    pageMembresCourante * TAILLE_PAGE_MEMBRES
+  );
 
   const construireTexteRapportFinancier = () => {
     const lignesMembres = membres.map((m, idx) => {
@@ -3959,7 +4003,7 @@ export default function App() {
                 />
 
               <TresorerieModule
-                membresFiltres={typeof membresFiltres !== "undefined" ? membresFiltres : []}
+                membresFiltres={membresFiltresTresorerie}
                 formaterMontant={formaterMontant}
                 getMoisMembre={typeof getMoisMembre === "function" ? getMoisMembre : undefined}
                 getTotalCotiseMembre={typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : undefined}
@@ -3972,6 +4016,8 @@ export default function App() {
                 depenses={depenses}
                 soldeCompte={soldeCompte}
                 cotisationMensuelle={COTISATION_MENSUELLE}
+                membres={membresVisibles}
+                absences={absences}
               />
               </>
             )}
@@ -4353,6 +4399,13 @@ export default function App() {
             {sousPage === 'membres' &&
               (!membreSelectionne ? (
                 <>
+                  <button
+                    type="button"
+                    onClick={chargerListeMembresInitiale}
+                    style={{ ...btnPrimary(colors.secretaire.primary), marginBottom: '10px' }}
+                  >
+                    Charger la liste des 13 membres
+                  </button>
                   <form onSubmit={ajouterMembre} style={cardStyle}>
                     <p style={{ fontWeight: '700', marginBottom: '12px', color: colors.secretaire.text }}>
                       Ajouter un membre
@@ -4451,23 +4504,11 @@ export default function App() {
                   <input
                     placeholder="Rechercher un membre..."
                     value={recherche}
-                    onChange={(e) => setRecherche(e.target.value)}
+                    onChange={(e) => { setRecherche(e.target.value); setPageMembres(1); }}
                     style={inputStyle}
                   />
 
-                  {membres
-                    .filter((m) => {
-                      const nomM = (m?.nom || '').trim().toLowerCase();
-                      if (!nomM || ['marie kabila', 'jean mukendi', 'sylvie ngoy'].includes(nomM)) return false;
-                      const estRetire = (membresRetires || []).some(
-                        (r) =>
-                          (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
-                          ((r?.nom || '').trim().toLowerCase() !== '' &&
-                            (r?.nom || '').trim().toLowerCase() === nomM)
-                      );
-                      if (estRetire) return false;
-                      return (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
-                    })
+                  {membresSecretairePage
                     .map((m, idx) => {
                       const detteM = getTotalPretsDuMembre(m?.nom);
                       return (
@@ -4552,6 +4593,8 @@ export default function App() {
                         </div>
                       );
                     })}
+
+                  <PaginationMembres page={pageMembresCourante} nbPages={nbPagesMembres} onChange={setPageMembres} />
 
                   {membresRetires.length > 0 && (
                     <div style={{ ...cardStyle, borderLeft: '4px solid #dc2626' }}>
@@ -7774,7 +7817,11 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                    "<label style='font-weight:700;'>Nom du Tresorier<input name='tresorierNom' type='text' value='" + escapeAttribute(savedRaw.tresorierNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                    "<label style='font-weight:700;'>Devise de l\'association<input name='deviseAssociation' type='text' value='" + escapeAttribute(savedRaw.deviseAssociation) + "' placeholder='Facultatif' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                    "<label style='font-weight:700;'>Couleur principale (logo)<input name='couleurPrimaire' type='color' value='" + escapeAttribute(savedRaw.couleurPrimaire || "#0f766e") + "' style='display:block;width:100%;margin-top:4px;height:36px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;' /></label>" +
+                    "<label style='font-weight:700;'>Couleur secondaire (logo)<input name='couleurSecondaire' type='color' value='" + escapeAttribute(savedRaw.couleurSecondaire || "#2563eb") + "' style='display:block;width:100%;margin-top:4px;height:36px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;' /></label>" +
+                    "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
             "<label style='font-weight:700;'>Identifiant commun<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
@@ -7809,6 +7856,10 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         telephone: String(fd.get("telephone") || "").trim(),
         email: String(fd.get("email") || "").trim(),
         presidentNom: String(fd.get("presidentNom") || "").trim(),
+        tresorierNom: String(fd.get("tresorierNom") || "").trim(),
+        deviseAssociation: String(fd.get("deviseAssociation") || "").trim(),
+        couleurPrimaire: String(fd.get("couleurPrimaire") || "").trim(),
+        couleurSecondaire: String(fd.get("couleurSecondaire") || "").trim(),
         pays: String(fd.get("pays") || "").trim(),
         cotisation: String(fd.get("cotisation") || "").trim(),
         updatedAt: new Date().toISOString()
@@ -8172,7 +8223,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
   const buildWhatsappReceiptUrl = (tx) => {
     const cfg = readStore("muziki_config_installation", {});
     const asso = cfg.nom || "Association Muziki";
-    const dev = cfg.devise || "EUR ()";
+    const dev = nettoyerDevise(cfg.devise);
     const text = [
       "🧾 *RECU DE VIREMENT — " + asso + "*",
       "Membre : *" + tx.member + "*",
@@ -8734,11 +8785,14 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
   const getMembersList = () => {
     const map = new Map();
-    const put = (name, phone) => {
+    const put = (name, phone, extra = {}) => {
       const n = String(name || "").trim();
       if (!n || n.length < 2 || n.includes("@")) return;
-      const prev = map.get(n) || { name: n, phone: "" };
+      const prev = map.get(n) || { name: n, phone: "", nom: "", prenom: "", adresse: "" };
       if (phone && !prev.phone) prev.phone = String(phone).trim();
+      ["nom", "prenom", "adresse"].forEach((field) => {
+        if (typeof extra[field] === "string" && extra[field].trim() && !prev[field]) prev[field] = extra[field].trim();
+      });
       map.set(n, prev);
     };
 
@@ -8753,7 +8807,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
             if (typeof item === "object") {
               const nm = item.nomComplet || item.fullName || item.name || item.nom || item.prenom;
               const ph = item.telephone || item.phone || item.tel || item.whatsapp || "";
-              if (typeof nm === "string") put(nm, ph);
+              if (typeof nm === "string") put(nm, ph, { nom: item.nom, prenom: item.prenom, adresse: item.adresse });
               Object.values(item).forEach((v) => {
                 if (typeof v === "object") walk(v);
               });
@@ -8769,6 +8823,40 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
     }
     return Array.from(map.values());
   };
+
+  const ARCHIVES_KEY = "muziki_messages_archives";
+  const REF_COUNTER_KEY = "muziki_message_ref_counter";
+  const formatRef = (n) => "REF " + String(n).padStart(3, "0");
+  const getArchives = () => {
+    const list = getStore(ARCHIVES_KEY, []);
+    return Array.isArray(list) ? list : [];
+  };
+  const nextRefNumber = () => {
+    const counter = Number(getStore(REF_COUNTER_KEY, 0)) || 0;
+    const maxArchived = getArchives().reduce((max, item) => Math.max(max, Number(item.num) || 0), 0);
+    return Math.max(counter, maxArchived) + 1;
+  };
+  const archiveMessage = (member, kind, text) => {
+    const num = nextRefNumber();
+    const label = formatRef(num);
+    const finalText = /REF \d{3,}/.test(text) ? text.replace(/REF \d{3,}/, label) : label + "\n" + text;
+    const now = new Date();
+    setStore(REF_COUNTER_KEY, num);
+    setStore(ARCHIVES_KEY, [
+      ...getArchives(),
+      {
+        num,
+        ref: label,
+        member: member.name,
+        kind,
+        text: finalText,
+        date: now.toLocaleDateString("fr-FR"),
+        ts: now.getTime(),
+      },
+    ]);
+    return { label, text: finalText };
+  };
+  const safeColor = (value, fallback) => (/^#[0-9a-f]{3,8}$/i.test(String(value || "").trim()) ? String(value).trim() : fallback);
 
   const getMemberPayments = (memberName) => {
     const virements = getStore("muziki_virements_recus", []);
@@ -8807,9 +8895,14 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
     document.getElementById("muziki-member-action-modal")?.remove();
     const cfg = getStore("muziki_config_installation", {});
     const cotisCfg = getStore("muziki_cotisation_mensuelle", {});
-    const devise = cotisCfg.devise || cfg.devise || "EUR ()";
+    const devise = nettoyerDevise(cotisCfg.devise || cfg.devise);
     const asso = cfg.nom || "Association Muziki";
     const defaultAmt = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+    const logoSrc = String(cfg.logoUrl || cfg.logo || "").trim() || "/logo.png";
+    const devAsso = String(cfg.deviseAssociation || cfg.slogan || "").trim();
+    const tresorier = String(cfg.tresorierNom || "").trim();
+    const colP = safeColor(cfg.couleurPrimaire, "#0f766e");
+    const colS = safeColor(cfg.couleurSecondaire, "#2563eb");
 
     let currentTab = tabName || "encaisser";
 
@@ -8897,14 +8990,45 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
                 }).join("")
             ) +
           "</div>";
+      } else if (currentTab === "archives") {
+        const all = getArchives().slice().reverse();
+        tabContent =
+          "<div style='display:flex;flex-direction:column;gap:8px;font-size:12px;'>" +
+            "<input id='mma-arch-q' type='search' placeholder='Rechercher : REF 001, date, membre' style='width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;'>" +
+            "<div id='mma-arch-list'>" +
+              (all.length === 0 ? "<div style='color:#64748b;'>Aucun message archive.</div>" : all.map((a) =>
+                "<details class='mma-arch-item' data-s='" + escA((a.ref + " " + a.date + " " + a.member).toLowerCase()) + "' style='border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;margin-bottom:6px;'>" +
+                  "<summary style='cursor:pointer;font-weight:700;'>" + escA(a.ref) + " - " + escA(a.date) + " - " + escA(a.member) + "</summary>" +
+                  "<pre style='white-space:pre-wrap;margin:6px 0 0;font-family:inherit;'>" + escA(a.text) + "</pre>" +
+                "</details>"
+              ).join("")) +
+            "</div>" +
+          "</div>";
       } else {
         const lastPay = history[0];
         const yearNow = String(new Date().getFullYear());
         const yearTotal = (byYear[yearNow] || []).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
 
+        const details = getMembersList().find((m) => m.name === memberObj.name) || {};
+        const nomM = memberObj.nom || details.nom || memberObj.name;
+        const prenomM = memberObj.prenom || details.prenom || "-";
+        const telM = memberObj.phone || details.phone || "-";
+        const adrM = memberObj.adresse || details.adresse || "-";
+        const refPreview = formatRef(nextRefNumber());
+        const entete = (titre) => [
+          asso,
+          devAsso,
+          tresorier ? "Tresorier : " + tresorier : "",
+          refPreview,
+          titre,
+          "Nom : " + nomM,
+          "Prenom : " + prenomM,
+          "Telephone : " + telM,
+          "Adresse : " + adrM
+        ].filter(Boolean).join("\n");
+
         const msgBilan = [
-          "BILAN - " + asso,
-          "Membre : " + memberObj.name,
+          entete("BILAN"),
           "Situation arretee au " + new Date().toLocaleDateString("fr-FR") + " a " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
           "Total verse (" + yearNow + ") : " + yearTotal.toFixed(2) + " " + devise,
           "Cumul general : " + totalAll.toFixed(2) + " " + devise
@@ -8912,20 +9036,18 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
         const msgPaiement = lastPay
           ? [
-              "CONFIRMATION DE PAIEMENT - " + asso,
-              "Membre : " + memberObj.name,
+              entete("CONFIRMATION DE PAIEMENT"),
               "Montant : " + (parseFloat(lastPay.amount) || 0).toFixed(2) + " " + devise + " (" + lastPay.mode + ")",
               "Mois : " + lastPay.month + " " + lastPay.year,
               "Date & heure : " + (lastPay.dateExact || "") + " " + (lastPay.timeExact || "")
             ].join("\n")
           : [
-              "RAPPEL COTISATION - " + asso,
-              "Bonjour " + memberObj.name + ", merci de nous transmettre votre reglement mensuel (" + defaultAmt.toFixed(2) + " " + devise + ")."
+              entete("RAPPEL COTISATION"),
+              "Bonjour " + prenomM + ", merci de nous transmettre ton reglement mensuel (" + defaultAmt.toFixed(2) + " " + devise + ")."
             ].join("\n");
 
         const msgHisto = [
-          "HISTORIQUE ANNUEL (" + yearNow + ") - " + asso,
-          "Membre : " + memberObj.name,
+          entete("HISTORIQUE ANNUEL (" + yearNow + ")"),
           "Total " + yearNow + " : " + yearTotal.toFixed(2) + " " + devise + " (" + (byYear[yearNow] || []).length + " reglement(s))",
           ((byYear[yearNow] || []).map((x) => "- " + x.month + " (" + (x.dateExact || "") + " " + (x.timeExact || "") + ") : " + (parseFloat(x.amount) || 0).toFixed(2) + " " + devise + " [" + x.mode + "]").join("\n") || "Aucun paiement cette annee.")
         ].join("\n");
@@ -8941,7 +9063,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
               "<button type='button' class='mma-tpl' data-tpl='historique' style='padding:6px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Historique annuel</button>" +
             "</div>" +
             "<textarea id='mma-msg-area' rows='6' style='width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-family:inherit;font-size:12px;box-sizing:border-box;'>" + escA(msgBilan) + "</textarea>" +
-            "<div style='display:flex;justify-content:flex-end;'>" +
+            "<div style='display:flex;justify-content:flex-end;gap:8px;'>" +
+              "<button type='button' id='mma-archive-btn' style='padding:8px 14px;border-radius:8px;border:1px solid " + colP + ";background:#fff;color:" + colP + ";font-weight:800;cursor:pointer;'>Archiver</button>" +
               "<a id='mma-wa-send' href='" + mkWa(msgBilan) + "' target='_blank' rel='noopener' style='padding:8px 14px;border-radius:8px;background:#16a34a;color:#fff;font-weight:800;text-decoration:none;'>Envoyer sur WhatsApp</a>" +
             "</div>" +
           "</div>";
@@ -8949,14 +9072,24 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
       modal.innerHTML =
         "<div style='width:100%;max-width:560px;max-height:90dvh;overflow-y:auto;background:#fff;color:#0f172a;border-radius:14px;padding:16px;box-shadow:0 24px 60px rgba(15,23,42,0.35);box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;'>" +
+          "<div style='display:flex;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:10px;border-bottom:3px solid " + colP + ";'>" +
+            "<img src='" + escA(logoSrc) + "' alt='' style='width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid " + colS + ";' onerror=\"this.style.display='none'\">" +
+            "<div style='flex:1;min-width:0;'>" +
+              "<div style='font-size:14px;font-weight:800;color:" + colP + ";'>" + escA(asso) + "</div>" +
+              (devAsso ? "<div style='font-size:11px;font-style:italic;color:#475569;'>" + escA(devAsso) + "</div>" : "") +
+              (tresorier ? "<div style='font-size:11px;color:#475569;'>Tresorier : " + escA(tresorier) + "</div>" : "") +
+            "</div>" +
+            "<div style='font-size:12px;font-weight:800;color:" + colS + ";'>" + escA(formatRef(nextRefNumber())) + "</div>" +
+          "</div>" +
           "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
             "<div style='font-size:16px;font-weight:800;'>" + escA(memberObj.name) + "</div>" +
             "<button type='button' id='mma-close' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
           "</div>" +
           "<div style='display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;'>" +
-            "<button type='button' class='mma-tab' data-t='encaisser' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "encaisser" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
-            "<button type='button' class='mma-tab' data-t='historique' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "historique" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
-            "<button type='button' class='mma-tab' data-t='contacter' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "contacter" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Contacter</button>" +
+            "<button type='button' class='mma-tab' data-t='encaisser' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "encaisser" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
+            "<button type='button' class='mma-tab' data-t='historique' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "historique" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
+            "<button type='button' class='mma-tab' data-t='contacter' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "contacter" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Contacter</button>" +
+            "<button type='button' class='mma-tab' data-t='archives' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "archives" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Archives</button>" +
           "</div>" +
           tabContent +
         "</div>";
@@ -9006,6 +9139,34 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
       };
       if (area) {
         area.addEventListener("input", updateLink);
+      }
+      const archiveCurrent = () => {
+        if (!area) return null;
+        const res = archiveMessage(memberObj, "message", area.value || "");
+        area.value = res.text;
+        updateLink();
+        return res;
+      };
+      const archBtn = modal.querySelector("#mma-archive-btn");
+      if (archBtn) {
+        archBtn.addEventListener("click", () => {
+          const res = archiveCurrent();
+          if (res) archBtn.textContent = res.label + " archive";
+        });
+      }
+      if (sendLink) {
+        sendLink.addEventListener("click", () => {
+          archiveCurrent();
+        });
+      }
+      const archQ = modal.querySelector("#mma-arch-q");
+      if (archQ) {
+        archQ.addEventListener("input", () => {
+          const q = archQ.value.trim().toLowerCase();
+          modal.querySelectorAll(".mma-arch-item").forEach((el) => {
+            el.style.display = !q || (el.getAttribute("data-s") || "").includes(q) ? "" : "none";
+          });
+        });
       }
       modal.querySelectorAll(".mma-tpl").forEach((b) => {
         b.addEventListener("click", () => {
