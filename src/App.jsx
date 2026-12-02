@@ -19,6 +19,7 @@ const membreSelectionne = null;
 import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
+import { PAYS_DEVISES, DEVISES, montantsPourDevise } from "./data/paysDevises";
 
 const API = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
@@ -7804,6 +7805,15 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     })[character]);
     const overlay = document.createElement("div");
     overlay.id = "muziki-connexion-modal-overlay";
+    const selectStyle = "display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;";
+    const optionsPour = (valeurs, courante) => valeurs.map((v) => "<option value='" + escapeAttribute(v) + "'" + (String(v) === String(courante) ? " selected" : "") + ">" + escapeAttribute(v) + "</option>").join("");
+    const savedCotisationTexte = String(savedRaw.cotisation || "");
+    const paysInitial = PAYS_DEVISES.some((p) => p[0] === savedRaw.pays) ? savedRaw.pays : "France";
+    const deviseInitiale = DEVISES.includes(savedRaw.devise)
+      ? savedRaw.devise
+      : (DEVISES.find((d) => savedCotisationTexte.toUpperCase().includes(d)) || PAYS_DEVISES.find((p) => p[0] === paysInitial)[1]);
+    const optionsPays = optionsPour(PAYS_DEVISES.map((p) => p[0]), paysInitial);
+    const optionsDevise = optionsPour(DEVISES, deviseInitiale);
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
     overlay.innerHTML =
       "<div style='width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 20px 45px rgba(15,23,42,0.3);box-sizing:border-box;font-family:inherit;'>" +
@@ -7813,7 +7823,9 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         "</div>" +
         "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
           "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escapeAttribute(savedRaw.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + escapeAttribute(savedRaw.logo) + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + escapeAttribute(String(savedRaw.logo || "").startsWith("data:") ? "" : savedRaw.logo) + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                    "<label style='font-weight:700;'>Ou joindre le logo (image)<input id='mc-logo-file' type='file' accept='image/*' style='display:block;width:100%;margin-top:4px;font-size:12px;' /></label>" +
+                    "<img id='mc-logo-preview' alt='' style='display:" + (String(savedRaw.logo || "").startsWith("data:") ? "block" : "none") + ";max-height:64px;max-width:100%;object-fit:contain;align-self:flex-start;' src='" + (String(savedRaw.logo || "").startsWith("data:") ? escapeAttribute(savedRaw.logo) : "") + "' />" +
           "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
@@ -7831,9 +7843,10 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
             "<label style='font-weight:700;'>Mot de passe initial — Secrétaire<input name='passwordSecretary' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les mots de passe de module seront exigés après le premier mois d’essai.</small>" +
           "</fieldset>" +
-          "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + escapeAttribute(savedRaw.pays) + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + escapeAttribute(savedRaw.cotisation) + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;'>" +
+            "<label style='font-weight:700;'>Pays<select name='pays' id='mc-pays' style='" + selectStyle + "'>" + optionsPays + "</select></label>" +
+            "<label style='font-weight:700;'>Devise<select name='devise' id='mc-devise' style='" + selectStyle + "'>" + optionsDevise + "</select></label>" +
+            "<label style='font-weight:700;'>Cotisation mensuelle attendue<select name='cotisationMensuelle' id='mc-cotisation' style='" + selectStyle + "'></select></label>" +
           "</div>" +
           "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:8px;'>" +
             "<button type='button' id='mc-cancel' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>Annuler</button>" +
@@ -7845,13 +7858,56 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const closeModal = () => overlay.remove();
     overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
+    let logoJoint = String(savedRaw.logo || "").startsWith("data:") ? savedRaw.logo : "";
+    const logoTexte = overlay.querySelector("input[name='logo']");
+    const logoPreview = overlay.querySelector("#mc-logo-preview");
+    logoTexte.addEventListener("input", () => {
+      logoJoint = "";
+      logoPreview.style.display = "none";
+    });
+    overlay.querySelector("#mc-logo-file").addEventListener("change", (e) => {
+      const fichier = e.target.files && e.target.files[0];
+      if (!fichier) return;
+      const lecteur = new FileReader();
+      lecteur.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const ratio = Math.min(1, 256 / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.width * ratio));
+          canvas.height = Math.max(1, Math.round(img.height * ratio));
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          logoJoint = canvas.toDataURL("image/png");
+          logoTexte.value = "";
+          logoPreview.src = logoJoint;
+          logoPreview.style.display = "block";
+        };
+        img.src = String(lecteur.result);
+      };
+      lecteur.readAsDataURL(fichier);
+    });
+    const selPays = overlay.querySelector("#mc-pays");
+    const selDevise = overlay.querySelector("#mc-devise");
+    const selCotisation = overlay.querySelector("#mc-cotisation");
+    const remplirCotisations = (devise, souhaitee) => {
+      const montants = montantsPourDevise(devise);
+      const choix = montants.includes(Number(souhaitee)) ? Number(souhaitee) : montants[1];
+      selCotisation.innerHTML = montants.map((m) => "<option value='" + m + "'" + (m === choix ? " selected" : "") + ">" + m + " " + devise + "</option>").join("");
+    };
+    remplirCotisations(selDevise.value, savedRaw.cotisationMensuelle || parseFloat(savedCotisationTexte));
+    selPays.addEventListener("change", () => {
+      const ligne = PAYS_DEVISES.find((p) => p[0] === selPays.value);
+      if (ligne) selDevise.value = ligne[1];
+      remplirCotisations(selDevise.value);
+    });
+    selDevise.addEventListener("change", () => remplirCotisations(selDevise.value));
     overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       if (!autoriserEcritureGlobale()) return;
       const fd = new FormData(ev.currentTarget);
       const data = {
         nom: String(fd.get("nom") || "").trim(),
-        logo: String(fd.get("logo") || "").trim(),
+        logo: logoJoint || String(fd.get("logo") || "").trim(),
         adresseSiege: String(fd.get("adresseSiege") || "").trim(),
         telephone: String(fd.get("telephone") || "").trim(),
         email: String(fd.get("email") || "").trim(),
@@ -7861,7 +7917,9 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         couleurPrimaire: String(fd.get("couleurPrimaire") || "").trim(),
         couleurSecondaire: String(fd.get("couleurSecondaire") || "").trim(),
         pays: String(fd.get("pays") || "").trim(),
-        cotisation: String(fd.get("cotisation") || "").trim(),
+        devise: String(fd.get("devise") || "").trim(),
+        cotisationMensuelle: Number(fd.get("cotisationMensuelle")) || 0,
+        cotisation: String(fd.get("cotisationMensuelle") || "").trim() + " " + String(fd.get("devise") || "").trim(),
         updatedAt: new Date().toISOString()
       };
       try {
