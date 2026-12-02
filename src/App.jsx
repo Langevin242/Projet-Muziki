@@ -6,7 +6,7 @@ import {
   isFirstTrialMonthActive,
   authenticateMainLogin,
 } from "./auth/muzikiAuth";
-import { MuzikiSignupForm, ModuleAccessGate } from "./auth/MuzikiAuthComponents";
+import { ModuleAccessGate } from "./auth/MuzikiAuthComponents";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -379,7 +379,6 @@ export default function App() {
   const [adminPassword, setAdminPassword] = useState("");
   const [adminLoginMsg, setAdminLoginMsg] = useState("");
   const [presidentNoticeMail, setPresidentNoticeMail] = useState(null);
-  const [showSignupPanel, setShowSignupPanel] = useState(false);
 
   const sauvegarderMuzikiAccessState = (nextState) => {
     setMuzikiAccessState(nextState);
@@ -1457,6 +1456,9 @@ export default function App() {
     backgroundColor: '#f8fafc',
     minHeight: '100vh',
     paddingBottom: '70px',
+    width: '100%',
+    maxWidth: '100%',
+    boxSizing: 'border-box',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
@@ -1469,10 +1471,11 @@ export default function App() {
     top: 0,
     zIndex: 10,
     width: '100%',
+    boxSizing: 'border-box',
   };
   const mainStyle = {
     padding: '16px',
-    maxWidth: '460px',
+    maxWidth: '100%',
     width: '100%',
     boxSizing: 'border-box',
   };
@@ -1506,6 +1509,27 @@ export default function App() {
     fontWeight: '700',
     cursor: 'pointer',
     marginBottom: '8px',
+  });
+  const moduleNavStyle = {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    gap: '8px',
+    marginBottom: '14px',
+    width: '100%',
+    boxSizing: 'border-box',
+  };
+  const moduleTabStyle = (active, activeBackground, inactiveBackground) => ({
+    ...btnPrimary(inactiveBackground),
+    width: '100%',
+    minWidth: 0,
+    boxSizing: 'border-box',
+    marginBottom: 0,
+    padding: '10px 8px',
+    fontSize: '12px',
+    background: active ? activeBackground : inactiveBackground,
+    opacity: active ? 1 : 0.88,
+    boxShadow: active ? '0 6px 16px rgba(15, 23, 42, 0.2)' : 'none',
+    transition: 'background 160ms ease, box-shadow 160ms ease, transform 160ms ease',
   });
 
   const peutAllerArriere =
@@ -2176,6 +2200,47 @@ export default function App() {
         .muziki-ticker-wrap:hover .muziki-ticker-track {
           animation-play-state: paused;
         }
+        .muziki-app-main {
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        .muziki-module-nav button {
+          min-width: 0;
+          box-sizing: border-box;
+          overflow-wrap: anywhere;
+        }
+        #muziki-cotisations-hub {
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        #muziki-cotisations-hub .mcot-layout {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        #muziki-cotisations-hub .mcot-content,
+        #muziki-cotisations-hub .mcot-table-wrap {
+          min-width: 0;
+        }
+        #muziki-cotisations-hub .mcot-table-wrap {
+          overflow-x: auto;
+        }
+        #muziki-cotisations-hub .mcot-virement-form {
+          grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)) !important;
+        }
+        @media (max-width: 600px) {
+          .muziki-module-nav {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
+          #muziki-cotisations-hub .mcot-layout {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+          #muziki-cotisations-hub .mcot-virement-form {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          }
+        }
       `}</style>
 
       {toast.show && (
@@ -2204,12 +2269,15 @@ export default function App() {
       <header style={headerStyle}>
         <div
           style={{
-            maxWidth: '460px',
+            maxWidth: '100%',
+            width: '100%',
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: '6px',
+            boxSizing: 'border-box',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
@@ -2265,20 +2333,20 @@ export default function App() {
             </button>
           <button
             type="button"
-            onClick={() => setShowSignupPanel(true)}
+            onClick={() => window.dispatchEvent(new CustomEvent('muziki:open-signup'))}
             style={{
-              padding: "5px 11px",
+              padding: "6px 11px",
               borderRadius: "8px",
-              border: "1px solid #cbd5e1",
-              backgroundColor: "#ffffff",
-              color: "#0f172a",
-              fontWeight: "700",
+              border: "1px solid #6ee7b7",
+              background: "linear-gradient(135deg, #059669, #0f766e)",
+              color: "#ffffff",
+              fontWeight: "800",
               fontSize: "12px",
               cursor: "pointer",
               whiteSpace: "nowrap"
             }}
           >
-            Connexion
+            Inscription
           </button>
           </div>
 
@@ -2318,7 +2386,7 @@ export default function App() {
       </div>
       </header>
 
-      <main style={mainStyle}>
+      <main className="muziki-app-main" style={mainStyle}>
         {vue === 'hub' && (
           <>
             <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
@@ -2426,33 +2494,20 @@ export default function App() {
         {/* MENU PRESIDENT (uniquement Dashboard et ODJ & PV) */}
         {vue === 'president' && (
           <>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+            <div className="muziki-module-nav" style={{ ...moduleNavStyle, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
               <button
+                type="button"
+                aria-pressed={sousPage === 'dashboard'}
                 onClick={() => naviguer('president', 'dashboard')}
-                style={{
-                  ...btnPrimary(colors.president.primary),
-                  flex: 1,
-                  marginBottom: 0,
-                  opacity: sousPage === 'dashboard' ? 1 : 0.65,
-                  fontSize: '12px',
-                  padding: '10px 8px',
-                }}
+                style={moduleTabStyle(sousPage === 'dashboard', 'linear-gradient(135deg, #d97706, #b45309)', '#f59e0b')}
               >
                 Dashboard
               </button>
               <button
+                type="button"
+                aria-pressed={sousPage === 'odj_pv'}
                 onClick={() => naviguer('president', 'odj_pv')}
-                style={{
-                  ...btnPrimary('#2563eb'),
-                  flex: 1,
-                  marginBottom: 0,
-                  background: sousPage === 'odj_pv' ? 'linear-gradient(135deg, #2563eb, #4f46e5)' : '#3b82f6',
-                  color: '#ffffff',
-                  fontWeight: '800',
-                  boxShadow: sousPage === 'odj_pv' ? '0 6px 16px rgba(37, 99, 235, 0.32)' : 'none',
-                  fontSize: '12px',
-                  padding: '10px 8px',
-                }}
+                style={moduleTabStyle(sousPage === 'odj_pv', 'linear-gradient(135deg, #2563eb, #4f46e5)', '#3b82f6')}
               >
                 ODJ &amp; PV
               </button>
@@ -2746,62 +2801,18 @@ export default function App() {
         {/* MENU TRESORIER DYNAMIQUE, TRANSPARENT & PREDICTIF */}
         {vue === 'tresorier' && (
           <>
-            <div style={{ display: 'flex', gap: '5px', marginBottom: '14px', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
-                style={{
-                  ...btnPrimary('#047857'),
-                  flex: 1,
-                  minWidth: '82px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'dashboard_tresorier' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
+            <div className="muziki-module-nav" style={moduleNavStyle}>
+              <button type="button" aria-pressed={sousPage === 'dashboard_tresorier'} onClick={() => naviguer('tresorier', 'dashboard_tresorier')} style={moduleTabStyle(sousPage === 'dashboard_tresorier', 'linear-gradient(135deg, #059669, #047857)', '#10b981')}>
                 Dashboard
               </button>
-              <button
-                onClick={() => naviguer('tresorier', 'cotisations')}
-                style={{
-                  ...btnPrimary(colors.tresorier.primary),
-                  flex: 1,
-                  minWidth: '85px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'cotisations' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
+              <button type="button" aria-pressed={sousPage === 'cotisations'} onClick={() => naviguer('tresorier', 'cotisations')} style={moduleTabStyle(sousPage === 'cotisations', 'linear-gradient(135deg, #0284c7, #1d4ed8)', '#0ea5e9')}>
                 Cotisations
               </button>
-              <button
-                onClick={() => naviguer('tresorier', 'prets')}
-                style={{
-                  ...btnPrimary('#1e293b'),
-                  flex: 1,
-                  minWidth: '92px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'prets' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Prets &amp; Dep.
+              <button type="button" aria-pressed={sousPage === 'prets'} onClick={() => naviguer('tresorier', 'prets')} style={moduleTabStyle(sousPage === 'prets', 'linear-gradient(135deg, #ea580c, #c2410c)', '#f97316')}>
+                Pr?ts &amp; D?penses
               </button>
-              <button
-                onClick={() => naviguer('tresorier', 'banque_rapport')}
-                style={{
-                  ...btnPrimary('#0369a1'),
-                  flex: 1,
-                  minWidth: '95px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'banque_rapport' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Banque &amp; Rap.
+              <button type="button" aria-pressed={sousPage === 'banque_rapport'} onClick={() => naviguer('tresorier', 'banque_rapport')} style={moduleTabStyle(sousPage === 'banque_rapport', 'linear-gradient(135deg, #7c3aed, #4f46e5)', '#8b5cf6')}>
+                Banque &amp; Rapport
               </button>
             </div>
 
@@ -3053,31 +3064,7 @@ export default function App() {
               </>
             )}
 
-            {sousPage === 'cotisations' && (
-              <>
-                <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-                  <button type="button" onClick={() => setFiltreStatut('tous')} style={{ flex: 1, padding: '7px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: filtreStatut === 'tous' ? '#1e293b' : '#ffffff', color: filtreStatut === 'tous' ? '#ffffff' : '#334155', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
-                    Tous ({membres.length})
-                  </button>
-                  <button type="button" onClick={() => setFiltreStatut('paye')} style={{ flex: 1, padding: '7px', borderRadius: '8px', border: '1px solid #a7f3d0', backgroundColor: filtreStatut === 'paye' ? '#059669' : '#ecfdf5', color: filtreStatut === 'paye' ? '#ffffff' : '#047857', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
-                    A jour ({membresAJour.length})
-                  </button>
-                  <button type="button" onClick={() => setFiltreStatut('retard')} style={{ flex: 1, padding: '7px', borderRadius: '8px', border: '1px solid #fed7aa', backgroundColor: filtreStatut === 'retard' ? '#ea580c' : '#fff7ed', color: filtreStatut === 'retard' ? '#ffffff' : '#c2410c', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
-                    Non a jour ({membresNonAJour.length})
-                  </button>
-                </div>
-                <input placeholder="Filtrer dynamiquement par membre..." value={recherche} onChange={(e) => setRecherche(e.target.value)} style={inputStyle} />
-                <TresorerieModule
-                  membresFiltres={typeof membresFiltres !== "undefined" ? membresFiltres : []}
-                  getMoisMembre={typeof getMoisMembre === "function" ? getMoisMembre : undefined}
-                  getTotalCotiseMembre={typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : undefined}
-                  getNomMembreSafe={typeof getNomMembreSafe === "function" ? getNomMembreSafe : undefined}
-                  membreSelectionne={typeof membreSelectionne !== "undefined" ? membreSelectionne : null}
-                  overridesMembres={typeof overridesMembres !== "undefined" ? overridesMembres : null}
-                  deviseDefaut={typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR"}
-                />
-              </>
-            )}
+            {sousPage === 'cotisations' && <TresorerieModule />}
 
             {sousPage === 'prets' && (
               <>
@@ -3326,47 +3313,14 @@ export default function App() {
         {/* MENU SECRETAIRE */}
         {vue === 'secretaire' && (
           <>
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => naviguer('secretaire', 'odj_pv')}
-                style={{
-                  ...btnPrimary(colors.secretaire.primary),
-                  flex: 1,
-                  minWidth: '95px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'odj_pv' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
+            <div className="muziki-module-nav" style={{ ...moduleNavStyle, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+              <button type="button" aria-pressed={sousPage === 'odj_pv'} onClick={() => naviguer('secretaire', 'odj_pv')} style={moduleTabStyle(sousPage === 'odj_pv', 'linear-gradient(135deg, #4f46e5, #4338ca)', '#6366f1')}>
                 ODJ &amp; PV Ant.
               </button>
-              <button
-                onClick={() => naviguer('secretaire', 'membres')}
-                style={{
-                  ...btnPrimary('#334155'),
-                  flex: 1,
-                  minWidth: '85px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'membres' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
+              <button type="button" aria-pressed={sousPage === 'membres'} onClick={() => naviguer('secretaire', 'membres')} style={moduleTabStyle(sousPage === 'membres', 'linear-gradient(135deg, #7c3aed, #6d28d9)', '#8b5cf6')}>
                 Membres
               </button>
-              <button
-                onClick={() => naviguer('secretaire', 'docs')}
-                style={{
-                  ...btnPrimary('#0f766e'),
-                  flex: 1,
-                  minWidth: '85px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'docs' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
+              <button type="button" aria-pressed={sousPage === 'docs'} onClick={() => naviguer('secretaire', 'docs')} style={moduleTabStyle(sousPage === 'docs', 'linear-gradient(135deg, #0f766e, #047857)', '#14b8a6')}>
                 Publier Doc
               </button>
             </div>
@@ -5475,7 +5429,7 @@ export default function App() {
           if (el.style.display !== "none") el.style.setProperty("display", "none", "important");
           continue;
         }
-        if (/^dashboard(\s*\(\d+\))?$/i.test(norm) && el.children.length <= 2) {
+        if (/^dashboard(\s*\(\d+\))?$/i.test(norm) && el.children.length <= 2 && !el.closest(".muziki-module-nav")) {
           if (el.style.display !== "none") el.style.setProperty("display", "none", "important");
           continue;
         }
@@ -7238,41 +7192,28 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
 
   const ensureCotisationsHub = () => {
     if (document.getElementById("muziki-cotisations-hub")) return;
-    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, span, label"));
-    const cotisAnchor = allEls.find((el) => {
-      const t = (el.textContent || "").trim().toLowerCase();
-      return t === "tableau dynamique des cotisations" || t === "cotisations" || t.startsWith("cotisations ");
-    });
-    if (!cotisAnchor || !cotisAnchor.parentElement) return;
+    const hubHost = document.getElementById("muziki-cotisations-hub-host");
+    if (!hubHost) return;
 
     const cfg = readStore("muziki_config_installation", {});
     const cotisCfg = readStore("muziki_cotisation_mensuelle", {});
     const monthlyTarget = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
-    let selectedMember = "__ALL__";
+    let selectedMember = window.__MUZIKI_SELECTED_COTISATIONS_MEMBER__ || "__ALL__";
     let selectedTable = TABLE_CHOICES[0];
     let selectedChart = CHART_CHOICES[0];
     let activePanel = "table";
 
     const hub = document.createElement("div");
     hub.id = "muziki-cotisations-hub";
-    hub.style.cssText = "margin:12px 0;padding:14px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 16px rgba(15,23,42,0.06);";
+    hub.style.cssText = "margin:0;padding:12px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 16px rgba(15,23,42,0.06);width:100%;max-width:100%;min-width:0;box-sizing:border-box;";
 
     const redraw = () => {
       const members = getMembersWithMeta();
       const virements = readStore("muziki_virements_recus", []);
 
       hub.innerHTML =
-        "<div style='display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:start;'>" +
-          "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;'>" +
-            "<div style='font-size:12px;font-weight:800;margin-bottom:8px;'>Membres</div>" +
-            "<div style='display:flex;flex-direction:column;gap:5px;max-height:220px;overflow-y:auto;'>" +
-              "<button type='button' class='mcot-mbtn' data-m='__ALL__' style='text-align:left;padding:6px 8px;border-radius:7px;border:1px solid #cbd5e1;background:" + (selectedMember === "__ALL__" ? "#0f766e;color:#fff" : "#fff;color:#0f172a") + ";font-size:12px;font-weight:700;cursor:pointer;'>Tous les membres (" + members.length + ")</button>" +
-              members.map((m) =>
-                "<button type='button' class='mcot-mbtn' data-m='" + esc(m.name) + "' style='text-align:left;padding:6px 8px;border-radius:7px;border:1px solid #cbd5e1;background:" + (selectedMember === m.name ? "#0f766e;color:#fff" : "#fff;color:#0f172a") + ";font-size:12px;font-weight:600;cursor:pointer;'>" + esc(m.name) + "</button>"
-              ).join("") +
-            "</div>" +
-          "</div>" +
-          "<div style='display:flex;flex-direction:column;gap:10px;'>" +
+        "<div class='mcot-layout' style='display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;'>" +
+          "<div class='mcot-content' style='display:flex;flex-direction:column;gap:10px;min-width:0;'>" +
             "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;'>" +
               "<label style='font-size:12px;font-weight:700;'>Tableaux : <select id='mcot-sel-table' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;'>" +
                 TABLE_CHOICES.map((t) => "<option value='" + esc(t) + "'" + (t === selectedTable ? " selected" : "") + ">" + esc(t) + "</option>").join("") +
@@ -7281,13 +7222,16 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
                 CHART_CHOICES.map((c) => "<option value='" + esc(c) + "'" + (c === selectedChart ? " selected" : "") + ">" + esc(c) + "</option>").join("") +
               "</select></label>" +
             "</div>" +
-            "<div style='padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;'>" +
+            "<div class='mcot-table-wrap' style='padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;overflow-x:auto;min-width:0;'>" +
               (activePanel === "table"
                 ? renderTableView(selectedTable, members, selectedMember, virements, monthlyTarget)
                 : renderChartView(selectedChart, members, virements, monthlyTarget)) +
             "</div>" +
-            "<form id='mcot-virement-form' style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#f0fdfa;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;'>" +
-                members.map((m) => "<option value='" + esc(m.name) + "'" + (selectedMember === m.name ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") +
+            "<form id='mcot-virement-form' class='mcot-virement-form' style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#f0fdfa;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:end;'>" +
+              "<select name='vMember' required style='min-width:0;padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
+                (members.length > 0
+                  ? members.map((m) => "<option value='" + esc(m.name) + "'" + (selectedMember === m.name ? " selected" : "") + ">" + esc(m.name) + "</option>").join("")
+                  : "<option value='' disabled selected>Aucun membre disponible</option>") +
               "</select>" +
               "<select name='vMonth' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
                 MONTHS.map((mo) => "<option value='" + mo + "'>" + mo + "</option>").join("") +
@@ -7363,7 +7307,13 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
       }
     };
 
-    cotisAnchor.insertAdjacentElement("afterend", hub);
+    window.__MUZIKI_FILTER_COTISATIONS_MEMBER__ = (member) => {
+      selectedMember = member || "__ALL__";
+      window.__MUZIKI_SELECTED_COTISATIONS_MEMBER__ = selectedMember;
+      redraw();
+    };
+
+    hubHost.appendChild(hub);
     redraw();
   };
 
@@ -7702,28 +7652,24 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
   const ensureMembersErgonomicColumn = () => {
     if (document.getElementById("muziki-members-ergonomic-col")) return;
-    const allEls = Array.from(document.querySelectorAll("h1, h2, h3, h4, button, div, span, label"));
-    const anchor = allEls.find((el) => {
-      const t = (el.textContent || "").trim().toLowerCase();
-      return t === "tableau dynamique des cotisations" || t === "cotisations" || t.startsWith("cotisations ");
-    });
-    if (!anchor || !anchor.parentElement) return;
+    const hubHost = document.getElementById("muziki-cotisations-hub-host");
+    if (!hubHost) return;
 
     const col = document.createElement("div");
     col.id = "muziki-members-ergonomic-col";
-    col.style.cssText = "margin:12px 0;padding:12px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,0.05);";
+    col.style.cssText = "margin:0 0 12px;padding:12px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 14px rgba(15,23,42,0.05);width:100%;max-width:100%;min-width:0;box-sizing:border-box;";
 
     const renderList = () => {
       const members = getMembersList();
       col.innerHTML =
         "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
           "<strong style='font-size:14px;'>Membres (" + members.length + ")</strong>" +
-          "<span style='font-size:11px;color:#64748b;font-weight:600;'>Actions rapides par membre</span>" +
+          "<button type='button' class='mma-filter-all-btn' style='padding:5px 10px;border:1px solid #99f6e4;border-radius:8px;background:#f0fdfa;color:#0f766e;font-size:11px;font-weight:800;cursor:pointer;'>Tous</button>" +
         "</div>" +
         "<div style='display:flex;flex-direction:column;gap:8px;'>" +
           members.map((m) =>
             "<div style='display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;flex-wrap:wrap;'>" +
-              "<span style='font-weight:800;font-size:13px;color:#0f172a;'>" + escA(m.name) + "</span>" +
+              "<button type='button' class='mma-filter-member-btn' data-m='" + escA(m.name) + "' title='Afficher les cotisations de ce membre' style='padding:0;border:0;background:transparent;color:#0f172a;font-weight:800;font-size:13px;text-align:left;cursor:pointer;'>" + escA(m.name) + "</button>" +
               "<div style='display:flex;gap:6px;flex-wrap:wrap;'>" +
                 "<button type='button' class='mma-act-btn' data-m='" + escA(m.name) + "' data-a='encaisser' style='padding:5px 10px;border-radius:7px;border:none;background:#0f766e;color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
                 "<button type='button' class='mma-act-btn' data-m='" + escA(m.name) + "' data-a='historique' style='padding:5px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
@@ -7732,6 +7678,21 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
             "</div>"
           ).join("") +
         "</div>";
+
+      const filterAllButton = col.querySelector(".mma-filter-all-btn");
+      if (filterAllButton) {
+        filterAllButton.addEventListener("click", () => {
+          window.__MUZIKI_SELECTED_COTISATIONS_MEMBER__ = "__ALL__";
+          window.__MUZIKI_FILTER_COTISATIONS_MEMBER__?.("__ALL__");
+        });
+      }
+      col.querySelectorAll(".mma-filter-member-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const member = btn.getAttribute("data-m") || "";
+          window.__MUZIKI_SELECTED_COTISATIONS_MEMBER__ = member;
+          window.__MUZIKI_FILTER_COTISATIONS_MEMBER__?.(member);
+        });
+      });
 
       col.querySelectorAll(".mma-act-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -7743,7 +7704,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
       });
     };
 
-    anchor.insertAdjacentElement("beforebegin", col);
+    hubHost.insertBefore(col, document.getElementById("muziki-cotisations-hub"));
     renderList();
   };
 
