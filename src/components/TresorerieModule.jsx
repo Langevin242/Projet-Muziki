@@ -2,6 +2,7 @@
 
 export default function TresorerieModule({
   membresFiltres = [],
+  formaterMontant,
   getMoisMembre = () => [],
   getTotalCotiseMembre = () => 0,
   getNomMembreSafe = (m, idx) => m?.nom || m?.name || `Membre ${idx + 1}`,
@@ -67,7 +68,9 @@ export default function TresorerieModule({
                           color: estAJour ? "#047857" : "#c2410c",
                         }}
                       >
-                        {Number(totalMembre || 0).toLocaleString()} {deviseDefaut}
+                        {typeof formaterMontant === "function"
+                          ? formaterMontant(totalMembre, deviseDefaut)
+                          : `${Number(totalMembre || 0).toLocaleString()} ${deviseDefaut}`}
                       </td>
                     </tr>
                   );

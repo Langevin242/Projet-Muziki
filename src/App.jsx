@@ -30,6 +30,21 @@ const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
+const formaterMontant = (montant, devise) => {
+  const valeur = Number(montant);
+  const codeDevise = String(devise || 'EUR').toUpperCase();
+  const montantSecurise = Number.isFinite(valeur) ? valeur : 0;
+  try {
+    return new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: codeDevise,
+      maximumFractionDigits: 2,
+    }).format(montantSecurise);
+  } catch {
+    return `${montantSecurise.toLocaleString('fr-FR')} ${codeDevise}`;
+  }
+};
+
 const DUREE_ESSAI_JOURS = 30;
 const DUREE_ESSAI_MS = DUREE_ESSAI_JOURS * 24 * 60 * 60 * 1000;
 const STORAGE_ESSAI_KEY = 'muziki_essai_debut';
@@ -44,18 +59,18 @@ const MOIS_LISTE = [
 ];
 
 const MOTIFS_RETRAIT = [
-  { value: 'demission', label: 'Demission' },
+  { value: 'demission', label: 'Démission' },
   { value: 'radiation', label: 'Radiation' },
   { value: 'suspension', label: 'Suspension' },
-  { value: 'deces', label: 'Deces' },
+  { value: 'deces', label: 'Décès' },
 ];
 
 const STATUTS_RETIRES = ['demission', 'radiation', 'suspension', 'deces'];
 
 const FAQ_ITEMS = [
   {
-    q: '1. Comment modifier le profil d un membre ou le contacter ?',
-    r: 'Sur chaque carte membre, utilisez "Modifier" pour mettre a jour ses coordonnees et sa famille, ou "Contacter" pour appeler, envoyer un e-mail, ouvrir WhatsApp ou generer un message intelligent.',
+    q: '1. Comment modifier le profil d’un membre ou le contacter ?',
+    r: 'Sur chaque carte membre, utilisez « Modifier » pour mettre à jour ses coordonnées et sa famille, ou « Contacter » pour appeler, envoyer un e-mail, ouvrir WhatsApp ou générer un message intelligent.',
   },
   {
     q: '2. Quelles sont les nouveautes dans le menu President ?',
@@ -67,7 +82,7 @@ const FAQ_ITEMS = [
   },
   {
     q: '4. Combien de temps les profils des ex-membres sont-ils archives ?',
-    r: 'Les profils retires sont archives pendant 2 ans et exclus de la liste des membres actifs.',
+    r: 'Les profils retirés sont archivés pendant 2 ans et exclus de la liste des membres actifs.',
   },
   {
     q: '5. Que se passe-t-il si un membre a un pret ou une dette en cours lors du retrait ?',
@@ -75,7 +90,7 @@ const FAQ_ITEMS = [
   },
   {
     q: '6. Comment utiliser le Radar Predictif et le Simulateur What-If ?',
-    r: 'Le Radar estime le solde a 30 jours et le simulateur permet de tester un taux de recouvrement ou un ecart de caisse en direct.',
+    r: 'La Trésorerie Prédictive estime le solde à 30 jours et le simulateur permet de tester un taux de recouvrement ou un écart de caisse en direct.',
   },
   {
     q: '7. Comment preparer le deploiement / production avec une URL API distante ?',
@@ -83,11 +98,11 @@ const FAQ_ITEMS = [
   },
   {
     q: '8. Comment relier l application a la banque et recevoir des notifications ?',
-    r: 'Dans Tresorier > Banque & Rap., activez la liaison bancaire optionnelle pour suivre les mouvements en temps reel.',
+    r: 'Dans Trésorier > Banque & Rap., activez la liaison bancaire optionnelle pour suivre les mouvements en temps réel.',
   },
   {
     q: '9. Comment preparer le rapport financier avant une reunion ?',
-    r: 'Dans Tresorier > Banque & Rap., renseignez le titre/date de reunion puis cliquez sur Imprimer ou WhatsApp.',
+    r: 'Dans Trésorier > Banque & Rap., renseignez le titre/date de réunion puis cliquez sur Imprimer ou WhatsApp.',
   },
   {
     q: '10. Comment naviguer rapidement entre les ecrans ?',
@@ -958,8 +973,8 @@ export default function App() {
       setMembreSelectionne({ ...membreSelectionne, ...payload });
     }
 
-    tracerAudit('MODIFICATION MEMBRE', `Profil mis a jour : ${payload.nom}`);
-    showToast(`Profil de ${payload.nom} mis a jour`);
+    tracerAudit('MODIFICATION MEMBRE', `Profil mis à jour : ${payload.nom}`);
+    showToast(`Profil de ${payload.nom} mis à jour`);
     setMembreAEditer(null);
   };
 
@@ -1025,7 +1040,7 @@ export default function App() {
   const envoyerNotificationsPaiement = (nomMembre, montantNum, anneeNum, modePaiement) => {
     const labelMode = String(modePaiement || 'especes').toUpperCase();
     const mtTexte = Number(montantNum || COTISATION_MENSUELLE).toLocaleString() + ' ' + deviseDefaut;
-    const msgTresorier = 'Tresorier : paiement ' + labelMode + ' de ' + mtTexte + ' (' + anneeNum + ') recu pour ' + nomMembre + '.';
+    const msgTresorier = 'Trésorier : paiement ' + labelMode + ' de ' + mtTexte + ' (' + anneeNum + ') reçu pour ' + nomMembre + '.';
     const msgMembre = 'Bonjour ' + nomMembre + ', votre cotisation de ' + mtTexte + ' (' + anneeNum + ') via ' + labelMode + ' est confirmee par la tresorerie Muziki.';
     if (typeof ajouterNotificationBanque === 'function') {
       ajouterNotificationBanque(msgTresorier);
@@ -1082,7 +1097,7 @@ export default function App() {
       showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Mouvement +${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut} (${modePaiement}) : ${nomMembre}`
+          `Mouvement +${formaterMontant(COTISATION_MENSUELLE, deviseDefaut)} (${modePaiement}) : ${nomMembre}`
         );
       }
       chargerDonnees();
@@ -1109,7 +1124,7 @@ export default function App() {
 
     if (totalDetteMembre > 0 && !alerteDetteConfirmee) {
       showToast(
-        `Alerte : ${actionMotif.nom} a ${totalDetteMembre.toLocaleString()} ${deviseDefaut} de pret/dette. Confirmez la case d alerte.`
+        `Alerte : ${actionMotif.nom} a ${formaterMontant(totalDetteMembre, deviseDefaut)} de prêt/dette. Confirmez la case d’alerte.`
       );
       return;
     }
@@ -1117,7 +1132,7 @@ export default function App() {
     const motifObj = MOTIFS_RETRAIT.find((m) => m.value === motifRetraitChoisi) || MOTIFS_RETRAIT[0];
     const mentionDette =
       totalDetteMembre > 0
-        ? ` [ALERTE DETTE: ${totalDetteMembre.toLocaleString()} ${deviseDefaut} sur ${pretsMembre.length} pret(s)]`
+        ? ` [ALERTE DETTE : ${formaterMontant(totalDetteMembre, deviseDefaut)} sur ${pretsMembre.length} prêt(s)]`
         : '';
     const justificationTexte = detailRetrait.trim()
       ? `${motifObj.label} — ${detailRetrait.trim()}${mentionDette}`
@@ -1187,11 +1202,11 @@ export default function App() {
         motif: depMotif,
         montant: mt,
       });
-      tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${depMotif}"`);
+      tracerAudit('DÉPENSE', `-${formaterMontant(mt, deviseDefaut)} pour "${depMotif}"`);
       showToast('Depense enregistree');
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Debit / Depense -${Number(mt).toLocaleString()} ${deviseDefaut} (${depMotif})`
+          `Débit / Dépense -${formaterMontant(mt, deviseDefaut)} (${depMotif})`
         );
       }
       setDepMotif('');
@@ -1212,11 +1227,11 @@ export default function App() {
         montant: mt,
         motif: pretMotif,
       });
-      tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} ${deviseDefaut} (${pretMotif})`);
+      tracerAudit('PRÊT / DETTE', `${pretNom} : ${formaterMontant(mt, deviseDefaut)} (${pretMotif})`);
       showToast('Pret / dette enregistre');
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Pret / dette enregistre : ${pretNom} (${Number(mt).toLocaleString()} ${deviseDefaut})`
+          `Prêt / dette enregistré : ${pretNom} (${formaterMontant(mt, deviseDefaut)})`
         );
       }
       setPretNom('');
@@ -1494,10 +1509,12 @@ export default function App() {
       (Number(simAjustementCaisse) || 0) -
       (Number(totalPretsEnCours) || 0) * 0.25
   ) || 0;
-  const scoreSanteFinanciere = Math.min(
-    100,
-    Math.max(15, Math.round(tauxRecouvrementPct * 0.75 + (soldeCompte >= totalPretsEnCours ? 25 : 5)))
-  );
+  const scoreSanteFinanciere = membres.length === 0
+    ? 0
+    : Math.min(
+      100,
+      Math.max(15, Math.round(tauxRecouvrementPct * 0.75 + (soldeCompte >= totalPretsEnCours ? 25 : 5)))
+    );
 
   const totalVotes = votesPour + votesContre + votesAbstention;
   const pctPour = totalVotes > 0 ? Math.round((votesPour / totalVotes) * 100) : 0;
@@ -1560,9 +1577,9 @@ export default function App() {
     vue === 'president'
       ? 'President'
       : vue === 'tresorier'
-      ? 'Tresorier'
+      ? 'Trésorier'
       : vue === 'secretaire'
-      ? 'Secretaire'
+      ? 'Secrétaire'
       : '';
 
   const colors = {
@@ -1642,8 +1659,8 @@ export default function App() {
 
   const texteNonAJour =
     typeof membresNonAJour !== "undefined" && Array.isArray(membresNonAJour) && membresNonAJour.length > 0
-      ? `Membres non a jour : ${membresNonAJour.map((m, i) => (typeof getNomMembreSafe === "function" ? getNomMembreSafe(m, i) : (m?.nom || m?.name || `Membre ${i + 1}`))).join(', ')}`
-      : 'Tous les membres sont a jour';
+      ? `Membres non à jour : ${membresNonAJour.map((m, i) => (typeof getNomMembreSafe === "function" ? getNomMembreSafe(m, i) : (m?.nom || m?.name || `Membre ${i + 1}`))).join(', ')}`
+      : 'Tous les membres sont à jour';
 
   const texteAbsencesDeux =
     absencesRepetees.length > 0
@@ -2189,7 +2206,7 @@ export default function App() {
           const retiresList = Array.isArray(membresRetires) ? membresRetires : [];
           secPanel.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-              <strong style="color:#1e293b;">Archives (Secretaire)</strong>
+              <strong style="color:#1e293b;">Archives (Secrétaire)</strong>
               <span style="color:#64748b;font-size:11px;">Sous-menus</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
@@ -2731,14 +2748,14 @@ export default function App() {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#38bdf8' }}>
-                  TRESORIE PREDICTIVE
+                  TRÉSORERIE PRÉDICTIVE
                 </span>
                 <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
-                  SANTE {scoreSanteFinanciere}/100
+                  SANTÉ {scoreSanteFinanciere}/100
                 </span>
               </div>
               <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
-                Projection 30j : <strong>{projection30j.toLocaleString()} ${deviseDefaut}</strong> • API :{' '}
+                Projection 30j : <strong>{formaterMontant(projection30j, deviseDefaut)}</strong> • API :{' '}
                 <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
               </p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -2756,7 +2773,7 @@ export default function App() {
                     cursor: 'pointer',
                   }}
                 >
-                  + Gerer membres
+                  + Gérer les membres
                 </button>
                 <button
                   type="button"
@@ -2787,7 +2804,7 @@ export default function App() {
               }}
               onClick={() => naviguer('president', 'dashboard')}
             >
-              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>President</h2>
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Président</h2>
             </div>
             
             <div
@@ -2799,7 +2816,7 @@ export default function App() {
               }}
               onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
             >
-              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Tresorier</h2>
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Trésorier</h2>
             </div>
             
             <div
@@ -2811,7 +2828,7 @@ export default function App() {
               }}
               onClick={() => naviguer('secretaire', 'odj_pv')}
             >
-              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secretaire</h2>
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secrétaire</h2>
             </div>
             </div>
           </>
@@ -2896,7 +2913,7 @@ export default function App() {
                       Solde du compte
                     </p>
                     <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
-                      {soldeCompte.toLocaleString()} ${deviseDefaut}
+                      {formaterMontant(soldeCompte, deviseDefaut)}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0 }}>
@@ -2904,7 +2921,9 @@ export default function App() {
                       Membres inscrits
                     </p>
                     <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
-                      {membres.length} ({membresAJour.length} a jour)
+                      {membres.length === 0
+                        ? 'Aucun membre enregistré'
+                        : `${membres.length} (${membresAJour.length} à jour)`}
                     </p>
                   </div>
                 </div>
@@ -2918,10 +2937,10 @@ export default function App() {
                     style={{ ...cardStyle, marginBottom: 0, padding: '12px', cursor: 'pointer', border: '1.5px solid #fb923c', background: 'linear-gradient(180deg, #ffffff 0%, #fff7ed 100%)', boxShadow: '0 4px 12px rgba(234, 88, 12, 0.12)' }}
                   >
                     <p style={{ fontSize: '11px', color: '#c2410c', margin: 0, fontWeight: '700' }}>
-                      Membres non a jour
+                      Membres non à jour
                     </p>
                     <p style={{ fontSize: '16px', fontWeight: '800', margin: '3px 0 0 0', color: '#ea580c' }}>
-                      {membresNonAJour.length}
+                      {membres.length === 0 ? '—' : membresNonAJour.length}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
@@ -2929,18 +2948,18 @@ export default function App() {
                       Projection 30j
                     </p>
                     <p style={{ fontSize: '15px', fontWeight: '800', margin: '3px 0 0 0', color: '#047857' }}>
-                      {projection30j.toLocaleString()} ${deviseDefaut}
+                      {formaterMontant(projection30j, deviseDefaut)}
                     </p>
                   </div>
                 </div>
 
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Synthese Presidentielle
+                    Synthèse présidentielle
                   </p>
                   <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
-                    Taux de recouvrement actuel : <strong>{tauxRecouvrementPct}%</strong> • Prets en cours :{' '}
-                    <strong>{totalPretsEnCours.toLocaleString()} ${deviseDefaut}</strong> • Documents publies :{' '}
+                    Taux de recouvrement actuel : <strong>{membres.length > 0 ? `${tauxRecouvrementPct}%` : 'Aucun membre'}</strong> • Prêts en cours :{' '}
+                    <strong>{formaterMontant(totalPretsEnCours, deviseDefaut)}</strong> • Documents publiés :{' '}
                     <strong>{docs.length}</strong>.
                   </p>
                   <button
@@ -3181,7 +3200,7 @@ export default function App() {
                   padding: '9px 6px',
                 }}
               >
-                Prets &amp; Dep.
+                Prêts &amp; dép.
               </button>
               <button
                 onClick={() => naviguer('tresorier', 'banque_rapport')}
@@ -3213,17 +3232,19 @@ export default function App() {
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                     <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#6ee7b7' }}>
-                      RADAR PREDICTIF 30J • IA FINANCIERE
+                      TRÉSORERIE PRÉDICTIVE 30 J • IA FINANCIÈRE
                     </span>
                     <span style={{ fontSize: '11px', fontWeight: '800', color: '#fde68a' }}>
                       SCORE {scoreSanteFinanciere}/100
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: '13px', fontWeight: '700' }}>
-                    Solde estime a 30 jours : {projection30j.toLocaleString()} ${deviseDefaut}
+                    Solde estimé à 30 jours : {formaterMontant(projection30j, deviseDefaut)}
                   </p>
                   <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
-                    Base sur {membres.length} membres ({COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}/mois) et {tauxRecouvrementPct}% de recouvrement.
+                    {membres.length > 0
+                      ? `Basé sur ${membres.length} membres (${formaterMontant(COTISATION_MENSUELLE, deviseDefaut)}/mois) et ${tauxRecouvrementPct}% de recouvrement.`
+                      : 'Ajoutez des membres pour afficher une projection fiable.'}
                   </p>
                 </div>
 
@@ -3243,7 +3264,9 @@ export default function App() {
                       RECOUVREMENT TEMPS REEL
                     </span>
                     <span style={{ fontSize: '13px', fontWeight: '800', color: '#047857' }}>
-                      {tauxRecouvrementPct}% ({membresAJour.length}/{membres.length})
+                      {membres.length > 0
+                        ? `${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})`
+                        : 'Aucun membre inscrit'}
                     </span>
                   </div>
                   <div style={{ width: '100%', height: '8px', backgroundColor: '#d1fae5', borderRadius: '999px', overflow: 'hidden' }}>
@@ -3264,15 +3287,15 @@ export default function App() {
                       SOLDE DU COMPTE
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {soldeCompte.toLocaleString()} ${deviseDefaut}
+                      {formaterMontant(soldeCompte, deviseDefaut)}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
                     <p style={{ margin: 0, fontSize: '11px', color: '#1d4ed8', fontWeight: '700' }}>
-                      RESTE NET HORS PRETS
+                      RESTE NET HORS PRÊTS
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {resteNetEstime.toLocaleString()} ${deviseDefaut}
+                      {formaterMontant(resteNetEstime, deviseDefaut)}
                     </p>
                   </div>
                 </div>
@@ -3280,18 +3303,18 @@ export default function App() {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
                   <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
                     <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
-                      PRETS / DETTES ACTIFS
+                      PRÊTS / DETTES ACTIFS
                     </p>
                     <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#b45309' }}>
-                      {totalPretsEnCours.toLocaleString()} ${deviseDefaut} ({prets.length})
+                      {formaterMontant(totalPretsEnCours, deviseDefaut)} ({prets.length})
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
                     <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
-                      DEPENSES TOTALES
+                      DÉPENSES TOTALES
                     </p>
                     <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#dc2626' }}>
-                      {totalDepensesEnCours.toLocaleString()} ${deviseDefaut} ({depenses.length})
+                      {formaterMontant(totalDepensesEnCours, deviseDefaut)} ({depenses.length})
                     </p>
                   </div>
                 </div>
@@ -3360,7 +3383,9 @@ export default function App() {
                   <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m, idx) => (<option key={m.id} value={m.id}>{m.nom}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun membre en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif membre :</strong> {notificationsMembres[0].message}</div>)}</div>
                   {membresNonAJour.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '12px', color: '#059669', fontWeight: '600' }}>
-                      Aucun membre en retard : caisse a jour.
+                      {membres.length === 0
+                        ? 'Ajoutez des membres pour suivre la caisse.'
+                        : 'Aucun membre en retard : caisse à jour.'}
                     </p>
                   ) : (
                     membresNonAJour.map((m, idx) => (
@@ -3451,7 +3476,7 @@ export default function App() {
                       SOLDE TEMPS REEL
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {soldeCompte.toLocaleString()} ${deviseDefaut}
+                      {formaterMontant(soldeCompte, deviseDefaut)}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
@@ -3459,7 +3484,7 @@ export default function App() {
                       TOTAL COTISATIONS
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}
+                      {formaterMontant(totalCotisationsGlobales, deviseDefaut)}
                     </p>
                   </div>
                 </div>
@@ -3495,7 +3520,7 @@ export default function App() {
                       cursor: 'pointer',
                     }}
                   >
-                    A jour ({membresAJour.length})
+                    À jour ({membresAJour.length})
                   </button>
                   <button
                     onClick={() => setFiltreStatut('retard')}
@@ -3511,7 +3536,7 @@ export default function App() {
                       cursor: 'pointer',
                     }}
                   >
-                    Non a jour ({membresNonAJour.length})
+                    Non à jour ({membresNonAJour.length})
                   </button>
                 </div>
 
@@ -3524,6 +3549,7 @@ export default function App() {
 
               <TresorerieModule
                 membresFiltres={typeof membresFiltres !== "undefined" ? membresFiltres : []}
+                formaterMontant={formaterMontant}
                 getMoisMembre={typeof getMoisMembre === "function" ? getMoisMembre : undefined}
                 getTotalCotiseMembre={typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : undefined}
                 getNomMembreSafe={typeof getNomMembreSafe === "function" ? getNomMembreSafe : undefined}
@@ -3537,7 +3563,7 @@ export default function App() {
             {sousPage === 'prets' && (
               <>
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
-                  Prets et dettes en cours ({prets.length}) — Total : {Number(totalPretsEnCours).toLocaleString()} ${deviseDefaut}
+                  Prêts et dettes en cours ({prets.length}) — Total : {formaterMontant(totalPretsEnCours, deviseDefaut)}
                 </h3>
                 {prets.length === 0 ? (
                   <div style={cardStyle}>
@@ -3549,7 +3575,7 @@ export default function App() {
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <strong>{p.nom_membre}</strong>
                         <span style={{ fontWeight: '700', color: '#b45309' }}>
-                          {Number(p.montant).toLocaleString()} ${deviseDefaut}
+                          {formaterMontant(p.montant, deviseDefaut)}
                         </span>
                       </div>
                       <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
@@ -3571,7 +3597,7 @@ export default function App() {
                     required
                   />
                   <input
-                    placeholder="Montant (${deviseDefaut})"
+                    placeholder={`Montant (${deviseDefaut})`}
                     type="number"
                     value={pretMontant}
                     onChange={(e) => setPretMontant(e.target.value)}
@@ -3592,7 +3618,7 @@ export default function App() {
 
                 <form onSubmit={ajouterDepense} style={cardStyle}>
                   <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
-                    Enregistrer une depense ({Number(totalDepensesEnCours).toLocaleString()} ${deviseDefaut})
+                    Enregistrer une dépense ({formaterMontant(totalDepensesEnCours, deviseDefaut)})
                   </p>
                   <input
                     placeholder="Motif"
@@ -3602,7 +3628,7 @@ export default function App() {
                     required
                   />
                   <input
-                    placeholder="Montant (${deviseDefaut})"
+                    placeholder={`Montant (${deviseDefaut})`}
                     type="number"
                     value={depMontant}
                     onChange={(e) => setDepMontant(e.target.value)}
@@ -3619,7 +3645,7 @@ export default function App() {
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '13px', fontWeight: '600' }}>{d.motif}</span>
                       <span style={{ fontSize: '13px', fontWeight: '700', color: '#dc2626' }}>
-                        -{Number(d.montant).toLocaleString()} ${deviseDefaut}
+                        -{formaterMontant(d.montant, deviseDefaut)}
                       </span>
                     </div>
                   </div>
@@ -4741,7 +4767,7 @@ export default function App() {
               borderRadius: '14px',
               padding: '20px',
               width: '100%',
-              maxWidth: '420px',
+              maxWidth: '900px',
               maxHeight: '85vh',
               overflowY: 'auto',
             }}
@@ -4883,7 +4909,7 @@ export default function App() {
               borderRadius: '18px',
               padding: '18px',
               width: '100%',
-              maxWidth: '420px',
+              maxWidth: '900px',
               maxHeight: '86vh',
               display: 'flex',
               flexDirection: 'column',
@@ -5207,11 +5233,11 @@ export default function App() {
             <h2 style={{ margin: '0 0 6px 0', fontSize: '18px' }}>Muziki — Etat financier</h2>
             <p style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '700' }}>{etatFinancierMembre.nom}</p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
-              Statut : <strong>{etatFinancierMembre.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}</strong>
+              Statut : <strong>              {etatFinancierMembre.statut === 'paye' ? 'À JOUR' : 'NON À JOUR'}</strong>
             </p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
-              Cotisations totales versees :{' '}
-              <strong>{(etatFinancierMembre._totalCotise || 0).toLocaleString()} ${deviseDefaut}</strong>
+              Cotisations totales versées :{' '}
+              <strong>{formaterMontant(etatFinancierMembre._totalCotise || 0, deviseDefaut)}</strong>
             </p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
               Mois cotises :{' '}
@@ -5222,8 +5248,8 @@ export default function App() {
               </strong>
             </p>
             <p style={{ margin: '4px 0 14px 0', fontSize: '13px' }}>
-              Prets / dettes en cours :{' '}
-              <strong>{getTotalPretsDuMembre(etatFinancierMembre.nom).toLocaleString()} ${deviseDefaut}</strong>
+              Prêts / dettes en cours :{' '}
+              <strong>{formaterMontant(getTotalPretsDuMembre(etatFinancierMembre.nom), deviseDefaut)}</strong>
             </p>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
@@ -5338,14 +5364,14 @@ export default function App() {
                 }}
               >
                 <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: '800', color: '#991b1b' }}>
-                  ALERTE : PRET / DETTE EN COURS ({totalDetteMembreRetrait.toLocaleString()} ${deviseDefaut})
+                  ALERTE : PRÊT / DETTE EN COURS ({formaterMontant(totalDetteMembreRetrait, deviseDefaut)})
                 </p>
                 <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#7f1d1d', lineHeight: 1.4 }}>
                   Ce membre a {pretsMembreRetrait.length} engagement(s) financier(s) non soldé(s) :
                 </p>
                 {pretsMembreRetrait.map((p, idxP) => (
                   <p key={p.id || idxP} style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#991b1b' }}>
-                    • {Number(p.montant || 0).toLocaleString()} ${deviseDefaut} — {p.motif || 'Pret / dette'}
+                    • {formaterMontant(p.montant || 0, deviseDefaut)} — {p.motif || 'Prêt / dette'}
                   </p>
                 ))}
                 <label
@@ -5597,10 +5623,21 @@ export default function App() {
 (function () {
   if (typeof window === "undefined") return;
 
-  const FAQ_LIST = [{"q":"1. Comment configurer mon association ?","a":"Renseignez les informations de votre association, la cotisation, la devise et le pays lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Comment fonctionne l'essai gratuit ?","a":"L'application propose un essai complet de 30 jours avec compteur des jours restants."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon la configuration."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie."}];
+  const FAQ_LIST = [
+    { q: "1. Comment configurer mon association ?", a: "Renseignez les informations de votre association, la cotisation, la devise et le pays lors de l’installation." },
+    { q: "2. À quoi sert le rôle Président ?", a: "Il donne une vue d’ensemble de l’association, des décisions et de la Trésorerie Prédictive." },
+    { q: "3. À quoi sert le rôle Trésorier ?", a: "Il gère les cotisations, dépenses, prêts, soldes et la Trésorerie Prédictive." },
+    { q: "4. À quoi sert le rôle Secrétaire ?", a: "Il centralise les comptes rendus, convocations, documents et le suivi administratif." },
+    { q: "5. Où s’affiche la Trésorerie Prédictive ?", a: "Uniquement dans les espaces Président et Trésorerie, jamais sur l’accueil ni dans Secrétaire." },
+    { q: "6. Pourquoi les boutons changent-ils de couleur ?", a: "Ils prennent automatiquement les couleurs du drapeau du pays d’installation." },
+    { q: "7. Comment fonctionne l’essai gratuit ?", a: "L’application propose un essai complet de 30 jours avec compteur des jours restants." },
+    { q: "8. Les données sont-elles conservées ?", a: "Les paramètres et données sont conservés localement et synchronisés selon la configuration." },
+    { q: "9. L’interface est-elle adaptée au mobile ?", a: "Oui : boutons larges, textes centrés et tiroir d’aide adapté au téléphone." },
+    { q: "10. Comment contacter le support ?", a: "Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie." },
+  ];
   const QUICK_PROMPTS = [
     "Comment gerer les cotisations ?",
-    "A quoi sert la Tresorerie Predictive ?",
+    "À quoi sert la Trésorerie Prédictive ?",
     "Quels sont les roles disponibles ?",
     "Comment changer les couleurs du pays ?"
   ];
@@ -5652,24 +5689,24 @@ export default function App() {
   function smartChatReply(text) {
     const q = String(text || "").toLowerCase();
     if (q.includes("tresor") || q.includes("trésor") || q.includes("predict") || q.includes("radar")) {
-      return "La Tresorerie Predictive projette l'evolution financiere sur 30 jours. Elle est reservee aux espaces President et Tresorerie.";
+      return "La Trésorerie Prédictive projette l’évolution financière sur 30 jours. Elle est réservée aux espaces Président et Trésorerie.";
     }
     if (q.includes("cotis") || q.includes("montant") || q.includes("retard") || q.includes("paiement")) {
       return "Les cotisations et suivis financiers se gerent dans l'espace Tresorerie selon la devise et les regles de votre association.";
     }
     if (q.includes("role") || q.includes("president") || q.includes("président") || q.includes("secretaire") || q.includes("secrétaire")) {
-      return "Trois espaces sont disponibles : President (vue globale et decisions), Tresorerie/Tresorier (finances et previsionnel) et Secretaire (documents et suivi administratif).";
+      return "Trois espaces sont disponibles : Président (vue globale et décisions), Trésorerie/Trésorier (finances et prévisionnel) et Secrétaire (documents et suivi administratif).";
     }
     if (q.includes("pays") || q.includes("couleur") || q.includes("drapeau") || q.includes("theme")) {
       return "Les boutons de role adaptent automatiquement leurs couleurs au pays choisi lors de l'installation.";
     }
     if (q.includes("reunion") || q.includes("compte rendu") || q.includes("convocation")) {
-      return "Les reunions, comptes rendus et notes d'organisation relavent de l'espace Secretaire et de la coordination du bureau.";
+      return "Les réunions, comptes rendus et notes d’organisation relèvent de l’espace Secrétaire et de la coordination du bureau.";
     }
     if (q.includes("install") || q.includes("vierge") || q.includes("reset") || q.includes("acheteur")) {
       return "Chaque installation peut etre configuree avec les propres informations de l'association sans donnees personnelles pre-remplies.";
     }
-    return "Assistant Muziki : je peux vous renseigner sur les cotisations, la Tresorerie Predictive, les roles (President, Tresorerie, Secretaire), les couleurs pays ou l'organisation des reunions.";
+    return "Assistant Muziki : je peux vous renseigner sur les cotisations, la Trésorerie Prédictive, les rôles (Président, Trésorerie, Secrétaire), les couleurs des pays ou l’organisation des réunions.";
   }
 
   function stopSpeech() {
@@ -5708,10 +5745,10 @@ export default function App() {
 
     const modal = document.createElement("div");
     modal.id = "muziki-sup-modal";
-    modal.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:flex-end;justify-content:center;background:rgba(15,23,42,0.55);padding:12px;";
+    modal.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(15,23,42,0.55);padding:12px;box-sizing:border-box;";
 
     const card = document.createElement("div");
-    card.style.cssText = "width:100%;max-width:520px;max-height:86vh;background:#ffffff;color:#0f172a;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;";
+    card.style.cssText = "width:100%;max-width:900px;max-height:86vh;background:#ffffff;color:#0f172a;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;";
 
     const topBar = document.createElement("div");
     topBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#0f172a;color:#ffffff;";
@@ -5791,7 +5828,7 @@ export default function App() {
       const list = document.createElement("div");
       list.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:190px;overflow-y:auto;";
       const hi = document.createElement("div");
-      hi.textContent = "Bonjour ! Choisissez une question rapide, ecrivez ou utilisez le micro vocal.";
+      hi.textContent = "Bonjour ! Choisissez une question rapide, écrivez ou utilisez le micro vocal.";
       hi.style.cssText = "background:#f1f5f9;padding:10px 12px;border-radius:12px;font-size:13px;";
       list.appendChild(hi);
 
@@ -6077,7 +6114,7 @@ export default function App() {
         const box = boxes[j];
         if (box.closest && box.closest("#muziki-sup-modal")) continue;
         const txt = box.textContent || "";
-        if (txt.length > 0 && txt.length < 450 && !txt.includes("Suivi global des installations") && (txt.includes("TRESORIE PREDICTIVE") || txt.includes("Projection 30j")) && txt.includes("Radar & Simulateur")) {
+        if (txt.length > 0 && txt.length < 450 && !txt.includes("Suivi global des installations") && (txt.includes("TRÉSORERIE PRÉDICTIVE") || txt.includes("TRESORIE PREDICTIVE") || txt.includes("Projection 30j")) && txt.includes("Radar & Simulateur")) {
           const targetDisp = showPred ? "" : "none";
           if (box.style.display !== targetDisp) box.style.setProperty("display", targetDisp, "important");
         }
@@ -7057,7 +7094,7 @@ export default function App() {
                 "</label>" +
                 "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Statut" +
                   "<select id='muziki-edit-statut' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;'>" +
-                    "<option value='A JOUR' " + (/^a jour$/i.test(currentProfile.statut) ? "selected" : "") + ">A JOUR</option>" +
+                    "<option value='A JOUR' " + (/^a jour$/i.test(currentProfile.statut) ? "selected" : "") + ">À JOUR</option>" +
                     "<option value='NON A JOUR' " + (/non.*jour/i.test(currentProfile.statut) ? "selected" : "") + ">NON A JOUR</option>" +
                   "</select>" +
                 "</label>" +
@@ -7271,7 +7308,10 @@ export default function App() {
 if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
   window.__MUZIKI_CONNEXION_BOUND__ = true;
   window.addEventListener("muziki:open-signup", () => {
-    if (document.getElementById("muziki-connexion-modal-overlay")) return;
+    if (
+      document.getElementById("muziki-connexion-modal-overlay") ||
+      document.getElementById("muziki-installation-modal-overlay")
+    ) return;
     const savedRaw = (() => { try { return JSON.parse(localStorage.getItem("muziki_config_installation") || "{}"); } catch (_) { return {}; } })();
     const overlay = document.createElement("div");
     overlay.id = "muziki-connexion-modal-overlay";
@@ -7696,7 +7736,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
           filtered.map((m) => {
             const monthsPaid = new Set(virements.filter((v) => v.member === m.name).map((v) => v.month));
             const rest = 12 - monthsPaid.size;
-            const st = rest === 0 ? "A jour ✅" : ("En attente (" + rest + " mois) ⏳");
+            const st = rest === 0 ? "À jour ✅" : ("En attente (" + rest + " mois) ⏳");
             return "<tr><td style='padding:7px;font-weight:700;border-bottom:1px solid #e2e8f0;'>" + esc(m.name) + "</td><td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + monthsPaid.size + " / 12</td><td style='padding:7px;text-align:center;border-bottom:1px solid #e2e8f0;'>" + rest + "</td><td style='padding:7px;border-bottom:1px solid #e2e8f0;font-weight:700;'>" + st + "</td></tr>";
           }).join("") +
         "</tbody></table>"
