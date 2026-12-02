@@ -6,7 +6,6 @@ import {
   requestModuleAccess,
   resetModulePassword,
   resetMainPassword,
-  activatePaidVersionWithNotice,
 } from "./muzikiAuth";
 
 export function PasswordRulesChecklist({ password = "" }) {
@@ -48,7 +47,7 @@ export function MuzikiSignupForm({ onCreated }) {
     tresCheck.isValid &&
     secCheck.isValid;
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (!allValid) {
       setError(
@@ -57,20 +56,23 @@ export function MuzikiSignupForm({ onCreated }) {
       return;
     }
 
-    const { state, signupMail } = createAccessState({
-      loginId,
-      mainPassword,
-      presidentEmail,
-      treasurerEmail,
-      secretaryEmail,
-      modulePasswords,
-      isPaidVersion: false,
-    });
-
-    setError("");
-    setSentNotice(signupMail);
-    if (typeof onCreated === "function") {
-      onCreated({ state, signupMail });
+    try {
+      const { state, signupMail } = await createAccessState({
+        loginId,
+        mainPassword,
+        presidentEmail,
+        treasurerEmail,
+        secretaryEmail,
+        modulePasswords,
+        isPaidVersion: false,
+      });
+      setError("");
+      setSentNotice(signupMail);
+      if (typeof onCreated === "function") {
+        onCreated({ state, signupMail });
+      }
+    } catch (err) {
+      setError(err.message || "Impossible de protéger les mots de passe dans ce navigateur.");
     }
   }
 
@@ -201,83 +203,81 @@ export function ModuleAccessGate({
   const [newMainPasswordInput, setNewMainPasswordInput] = useState("");
   const [showResetModal, setShowResetModal] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [moduleAuthenticated, setModuleAuthenticated] = useState(false);
 
   const trialActive = isFirstTrialMonthActive(accessState);
-  const canResetMain = activeRole === "president" || isAdmin === true;
+  const canResetMain = activeRole === "president";
 
-  function handleEnterModule() {
-    const res = requestModuleAccess({
-      state: accessState,
-      moduleKey,
-      loginId: loginIdInput || accessState?.loginId || "",
-      modulePassword: modulePasswordInput,
-      isAdmin,
-    });
+  async function handleEnterModule() {
+    try {
+      const res = await requestModuleAccess({
+        state: accessState,
+        moduleKey,
+        loginId: loginIdInput,
+        modulePassword: modulePasswordInput,
+        isAdmin,
+      });
 
-    if (!res.allowed) {
-      setFeedback(res.error);
-      return;
-    }
+      if (!res.allowed) {
+        setModuleAuthenticated(false);
+        setFeedback(res.error);
+        return;
+      }
 
-    setFeedback("");
-    if (!trialActive && res.mustResetFirstLogin) {
-      setShowResetModal(true);
-      setFeedback(
-        "Premiere connexion sur ce module en version payante : reinitialisez le mot de passe avant de continuer."
-      );
-      return;
-    }
+      setFeedback("");
+      setModuleAuthenticated(true);
+      if (!trialActive && res.mustResetFirstLogin) {
+        setShowResetModal(true);
+        setFeedback(
+          "Première connexion sur ce module après l’essai : réinitialisez son mot de passe avant de continuer."
+        );
+        return;
+      }
 
-    if (typeof onOpenModule === "function") {
-      onOpenModule(moduleKey);
+    } catch (err) {
+      setFeedback(err.message || "Impossible de vérifier le mot de passe.");
     }
   }
 
-  function handleSaveModulePassword(e) {
+  async function handleSaveModulePassword(e) {
     e.preventDefault();
-    const res = resetModulePassword({
-      state: accessState,
-      moduleKey,
-      newPassword: newPasswordInput,
-    });
-    if (!res.ok) {
-      setFeedback(res.error);
-      return;
-    }
-    setAccessState(res.state);
-    setNewPasswordInput("");
-    setShowResetModal(false);
-    setFeedback("Mot de passe du module mis a jour.");
-    if (typeof onOpenModule === "function") {
-      onOpenModule(moduleKey);
+    try {
+      const res = await resetModulePassword({
+        state: accessState,
+        moduleKey,
+        newPassword: newPasswordInput,
+      });
+      if (!res.ok) {
+        setFeedback(res.error);
+        return;
+      }
+      setAccessState(res.state);
+      setNewPasswordInput("");
+      setShowResetModal(false);
+      setModuleAuthenticated(true);
+      setFeedback("Mot de passe du module mis à jour.");
+    } catch (err) {
+      setFeedback(err.message || "Impossible de protéger le nouveau mot de passe.");
     }
   }
 
-  function handleSaveMainPassword(e) {
+  async function handleSaveMainPassword(e) {
     e.preventDefault();
-    const res = resetMainPassword({
-      state: accessState,
-      activeRole,
-      isAdmin,
-      newPassword: newMainPasswordInput,
-    });
-    if (!res.ok) {
-      setFeedback(res.error);
-      return;
-    }
-    setAccessState(res.state);
-    setNewMainPasswordInput("");
-    setFeedback("Mot de passe de la connexion principale mis a jour.");
-  }
-
-  function handleSwitchToPaid() {
-    const { state: updated, paidMail } = activatePaidVersionWithNotice(accessState);
-    setAccessState(updated);
-    setFeedback(
-      "Version payante activee : les mots de passe des 3 modules sont maintenant actifs et la notice a ete preparee pour le President."
-    );
-    if (typeof onPresidentNotice === "function") {
-      onPresidentNotice(paidMail);
+    try {
+      const res = await resetMainPassword({
+        state: accessState,
+        activeRole,
+        newPassword: newMainPasswordInput,
+      });
+      if (!res.ok) {
+        setFeedback(res.error);
+        return;
+      }
+      setAccessState(res.state);
+      setNewMainPasswordInput("");
+      setFeedback("Mot de passe de la connexion principale mis à jour.");
+    } catch (err) {
+      setFeedback(err.message || "Impossible de protéger le nouveau mot de passe.");
     }
   }
 
@@ -313,14 +313,11 @@ export function ModuleAccessGate({
 
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
         <button type="button" onClick={handleEnterModule}>
-          Acceder au module {moduleLabel}
+          Vérifier l’accès au module {moduleLabel}
         </button>
-        <button type="button" onClick={() => setShowResetModal((v) => !v)}>
-          Reinitialiser le mot de passe du module
-        </button>
-        {!accessState?.isPaidVersion && (isAdmin || activeRole === "president") && (
-          <button type="button" onClick={handleSwitchToPaid}>
-            Passer a la version payante (activer mots de passe modules)
+        {!trialActive && moduleAuthenticated && (
+          <button type="button" onClick={() => setShowResetModal((v) => !v)}>
+            Modifier le mot de passe du module
           </button>
         )}
       </div>
@@ -341,10 +338,10 @@ export function ModuleAccessGate({
         </form>
       )}
 
-      {canResetMain && (
+      {canResetMain && !trialActive && moduleAuthenticated && (
         <form onSubmit={handleSaveMainPassword} style={{ marginTop: "12px" }}>
           <label>
-            Nouveau mot de passe de connexion principale (reserve au President / Admin)
+            Nouveau mot de passe de connexion principale (réservé au Président)
             <input
               type="password"
               value={newMainPasswordInput}
@@ -355,6 +352,16 @@ export function ModuleAccessGate({
           <PasswordRulesChecklist password={newMainPasswordInput} />
           <button type="submit">Reinitialiser le mot de passe principal</button>
         </form>
+      )}
+
+      {moduleAuthenticated && (
+        <button
+          type="button"
+          onClick={() => typeof onOpenModule === "function" && onOpenModule(moduleKey)}
+          style={{ marginTop: "10px" }}
+        >
+          Continuer vers le module {moduleLabel}
+        </button>
       )}
 
       {feedback && <p style={{ marginTop: "8px" }}>{feedback}</p>}

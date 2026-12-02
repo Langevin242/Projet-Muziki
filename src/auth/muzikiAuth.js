@@ -1,10 +1,106 @@
-export const ADMIN_BACKUP_CREDENTIALS = {
-  username: "projetmuziki",
-  password: "Muzikioye26!",
-};
-
-export const LOCAL_ADMIN_SESSION_KEY = "muziki_local_admin_session_v1";
 export const ACCESS_STATE_STORAGE_KEY = "muziki_access_state_v1";
+const PASSWORD_HASH_ITERATIONS = 310000;
+
+function bytesToBase64(bytes) {
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+}
+
+function base64ToBytes(value) {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+async function hashPassword(password, salt = null) {
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi?.subtle || !cryptoApi?.getRandomValues) {
+    throw new Error("Le navigateur doit fournir Web Crypto pour protéger les mots de passe.");
+  }
+  const saltBytes = salt
+    ? salt instanceof Uint8Array ? salt : base64ToBytes(salt)
+    : cryptoApi.getRandomValues(new Uint8Array(16));
+  const key = await cryptoApi.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(password)),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await cryptoApi.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: saltBytes, iterations: PASSWORD_HASH_ITERATIONS },
+    key,
+    256,
+  );
+  return {
+    algorithm: "PBKDF2-SHA256",
+    iterations: PASSWORD_HASH_ITERATIONS,
+    salt: bytesToBase64(saltBytes),
+    hash: bytesToBase64(new Uint8Array(bits)),
+  };
+}
+
+async function verifyPassword(password, record) {
+  if (
+    record?.algorithm !== "PBKDF2-SHA256" ||
+    !Number.isInteger(record.iterations) ||
+    record.iterations < 100000 ||
+    record.iterations > 600000 ||
+    typeof record.salt !== "string" ||
+    typeof record.hash !== "string"
+  ) {
+    return false;
+  }
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi?.subtle) {
+    throw new Error("Le navigateur doit fournir Web Crypto pour vérifier les mots de passe.");
+  }
+  const key = await cryptoApi.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(password)),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await cryptoApi.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt: base64ToBytes(record.salt),
+      iterations: record.iterations,
+    },
+    key,
+    256,
+  );
+  const actual = bytesToBase64(new Uint8Array(bits));
+  return actual === record.hash;
+}
+
+export async function protectAccessState(state) {
+  if (!state || typeof state !== "object") return { state, changed: false };
+  const nextState = { ...state, modules: { ...(state.modules || {}) } };
+  let changed = false;
+
+  if (typeof nextState.mainPassword === "string") {
+    if (!nextState.mainPasswordHash && nextState.mainPassword.length > 0) {
+      nextState.mainPasswordHash = await hashPassword(nextState.mainPassword);
+    }
+    delete nextState.mainPassword;
+    changed = true;
+  }
+
+  for (const [moduleKey, moduleState] of Object.entries(nextState.modules)) {
+    if (!moduleState || typeof moduleState !== "object") continue;
+    const nextModule = { ...moduleState };
+    if (typeof nextModule.password === "string") {
+      if (!nextModule.passwordHash && nextModule.password.length > 0) {
+        nextModule.passwordHash = await hashPassword(nextModule.password);
+      }
+      delete nextModule.password;
+      nextState.modules[moduleKey] = nextModule;
+      changed = true;
+    }
+  }
+
+  return { state: nextState, changed };
+}
 
 export function evaluatePasswordRules(password = "") {
   const value = String(password);
@@ -57,7 +153,7 @@ export function buildPaidTransitionPresidentNotice(state) {
   ].join("\n");
 }
 
-export function createAccessState({
+export async function createAccessState({
   loginId,
   mainPassword,
   presidentEmail,
@@ -67,9 +163,21 @@ export function createAccessState({
   trialStartDate = new Date().toISOString(),
   isPaidVersion = false,
 }) {
+  const passwordValues = [mainPassword, ...Object.values(modulePasswords || {})];
+  const invalidPassword = passwordValues.find((password) => !evaluatePasswordRules(password).isValid);
+  if (invalidPassword !== undefined) {
+    throw new Error(evaluatePasswordRules(invalidPassword).summary);
+  }
+  const [mainPasswordHash, presidentPasswordHash, treasurerPasswordHash, secretaryPasswordHash] =
+    await Promise.all([
+      hashPassword(mainPassword),
+      hashPassword(modulePasswords?.president || ""),
+      hashPassword(modulePasswords?.treasurer || ""),
+      hashPassword(modulePasswords?.secretaire || ""),
+    ]);
   const state = {
     loginId: String(loginId || "").trim(),
-    mainPassword: String(mainPassword || ""),
+    mainPasswordHash,
     presidentEmail: String(presidentEmail || "").trim(),
     treasurerEmail: String(treasurerEmail || "").trim(),
     secretaryEmail: String(secretaryEmail || "").trim(),
@@ -78,17 +186,17 @@ export function createAccessState({
     paidActivatedAt: isPaidVersion ? new Date().toISOString() : null,
     modules: {
       president: {
-        password: String(modulePasswords?.president || ""),
+        passwordHash: presidentPasswordHash,
         mustResetOnFirstLogin: true,
         updatedAt: null,
       },
       treasurer: {
-        password: String(modulePasswords?.treasurer || ""),
+        passwordHash: treasurerPasswordHash,
         mustResetOnFirstLogin: true,
         updatedAt: null,
       },
       secretaire: {
-        password: String(modulePasswords?.secretaire || ""),
+        passwordHash: secretaryPasswordHash,
         mustResetOnFirstLogin: true,
         updatedAt: null,
       },
@@ -113,33 +221,11 @@ export function isFirstTrialMonthActive(state, now = new Date()) {
   return now.getTime() - startMs <= thirtyDaysMs;
 }
 
-export function authenticateMainLogin({ state, loginId, password, storage = globalThis.localStorage }) {
-  if (storage?.getItem(LOCAL_ADMIN_SESSION_KEY) === "active") {
-    return {
-      authenticated: true,
-      role: "admin",
-      isAdmin: true,
-      mode: "LOCAL_PRIMARY_ADMIN",
-    };
-  }
-
-  if (
-    String(loginId || "").trim() === ADMIN_BACKUP_CREDENTIALS.username &&
-    String(password || "") === ADMIN_BACKUP_CREDENTIALS.password
-  ) {
-    storage?.setItem(LOCAL_ADMIN_SESSION_KEY, "active");
-    return {
-      authenticated: true,
-      role: "admin",
-      isAdmin: true,
-      mode: "REMOTE_ADMIN_CREDENTIALS",
-    };
-  }
-
+export async function authenticateMainLogin({ state, loginId, password }) {
   if (
     state &&
     String(loginId || "").trim() === state.loginId &&
-    String(password || "") === state.mainPassword
+    await verifyPassword(password, state.mainPasswordHash)
   ) {
     return {
       authenticated: true,
@@ -157,12 +243,12 @@ export function authenticateMainLogin({ state, loginId, password, storage = glob
   };
 }
 
-export function canResetMainPassword({ activeRole, isAdmin }) {
-  return activeRole === "president" || isAdmin === true;
+export function canResetMainPassword({ activeRole }) {
+  return activeRole === "president";
 }
 
-export function resetMainPassword({ state, activeRole, isAdmin, newPassword }) {
-  if (!canResetMainPassword({ activeRole, isAdmin })) {
+export async function resetMainPassword({ state, activeRole, isAdmin, newPassword }) {
+  if (!state || !canResetMainPassword({ activeRole })) {
     return {
       ok: false,
       error: "Seul le President peut reinitialiser le mot de passe de la connexion principale.",
@@ -173,17 +259,18 @@ export function resetMainPassword({ state, activeRole, isAdmin, newPassword }) {
   if (!check.isValid) {
     return { ok: false, error: check.summary, state };
   }
+  const { mainPassword: _legacyPassword, ...safeState } = state;
   return {
     ok: true,
     state: {
-      ...state,
-      mainPassword: newPassword,
+      ...safeState,
+      mainPasswordHash: await hashPassword(newPassword),
       mainPasswordUpdatedAt: new Date().toISOString(),
     },
   };
 }
 
-export function requestModuleAccess({
+export async function requestModuleAccess({
   state,
   moduleKey,
   loginId,
@@ -208,7 +295,7 @@ export function requestModuleAccess({
     if (String(loginId || "").trim() !== state.loginId) {
       return { allowed: false, error: "Identifiant commun invalide." };
     }
-    if (String(modulePassword || "") !== mod.password) {
+    if (!(await verifyPassword(modulePassword, mod.passwordHash))) {
       return {
         allowed: false,
         error: "Mot de passe incorrect pour ce module.",
@@ -223,7 +310,7 @@ export function requestModuleAccess({
   };
 }
 
-export function resetModulePassword({ state, moduleKey, newPassword }) {
+export async function resetModulePassword({ state, moduleKey, newPassword }) {
   const mod = state?.modules?.[moduleKey];
   if (!mod) {
     return { ok: false, error: "Module inconnu.", state };
@@ -233,6 +320,7 @@ export function resetModulePassword({ state, moduleKey, newPassword }) {
     return { ok: false, error: check.summary, state };
   }
 
+  const { password: _legacyPassword, ...safeModule } = mod;
   return {
     ok: true,
     state: {
@@ -240,8 +328,8 @@ export function resetModulePassword({ state, moduleKey, newPassword }) {
       modules: {
         ...state.modules,
         [moduleKey]: {
-          ...mod,
-          password: newPassword,
+          ...safeModule,
+          passwordHash: await hashPassword(newPassword),
           mustResetOnFirstLogin: false,
           updatedAt: new Date().toISOString(),
         },

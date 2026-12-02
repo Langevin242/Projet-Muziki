@@ -1,64 +1,85 @@
 ﻿import React from "react";
 
-const ORDRE_DEFAUT = ["cotisations", "stats", "suivi", "virement"];
-
 export default function TresorerieModule({
-  estAdmin = false,
   membresFiltres = [],
+  formaterMontant,
   getMoisMembre = () => [],
   getTotalCotiseMembre = () => 0,
   getNomMembreSafe = (m, idx) => m?.nom || m?.name || `Membre ${idx + 1}`,
   membreSelectionne = null,
   overridesMembres = null,
   deviseDefaut = "EUR",
-  children = null,
+  historiqueCotisations = [],
+  prets = [],
+  depenses = [],
+  soldeCompte = 0,
+  cotisationMensuelle = 0,
 }) {
   const [ongletActif, setOngletActif] = React.useState("cotisations");
-  const [dragAdminActif, setDragAdminActif] = React.useState(false);
-  const [dragSourceKey, setDragSourceKey] = React.useState(null);
-  const [dragOverKey, setDragOverKey] = React.useState(null);
-  const [ordreBlocs, setOrdreBlocs] = React.useState(ORDRE_DEFAUT);
 
-  const handleDragStart = (e, key) => {
-    if (!estAdmin || !dragAdminActif) return;
-    setDragSourceKey(key);
-    if (e?.dataTransfer) {
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", key);
-    }
-  };
-
-  const handleDragOver = (e, key) => {
-    if (!estAdmin || !dragAdminActif) return;
-    e.preventDefault();
-    if (e?.dataTransfer) e.dataTransfer.dropEffect = "move";
-    if (dragOverKey !== key) setDragOverKey(key);
-  };
-
-  const handleDrop = (e, targetKey) => {
-    if (!estAdmin || !dragAdminActif) return;
-    e.preventDefault();
-    const sourceKey = dragSourceKey || (e?.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
-    if (!sourceKey || sourceKey === targetKey) {
-      setDragSourceKey(null);
-      setDragOverKey(null);
-      return;
-    }
-    setOrdreBlocs((prev) => {
-      const base = prev.length === 4 ? [...prev] : [...ORDRE_DEFAUT];
-      const next = base.filter((k) => k !== sourceKey);
-      const pos = next.indexOf(targetKey);
-      next.splice(pos === -1 ? next.length : pos, 0, sourceKey);
-      return next;
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const members = membresFiltres.map((member, index) => ({
+      id: member?.id ?? String(index),
+      name: getNomMembreSafe(member, index, overridesMembres),
+      phone: member?.telephone || member?.phone || "",
+      status: member?.statut || "retard",
+      totalContributions: Number(getTotalCotiseMembre(member, index)) || 0,
+      paidMonths: getMoisMembre(member, index),
+    }));
+    const recordedContributions = historiqueCotisations.map((item) => ({
+      member: item.membreNom || item.member || "",
+      amount: Number(item.montant ?? item.amount) || 0,
+      year: item.annee || item.year || "",
+      month: item.mois || item.month || "",
+      mode: item.mode || item.payment_method || "",
+      date: item.date || item.paid_at || "",
+    }));
+    const membersWithoutDatedPayments = members.filter((member) =>
+      !recordedContributions.some((item) => item.member === member.name)
+    );
+    const generatedContributions = membersWithoutDatedPayments.flatMap((member) => {
+      const months = member.paidMonths.length
+        ? member.paidMonths
+        : member.totalContributions > 0
+          ? ["Cotisation"]
+          : [];
+      const amountPerMonth = months.length
+        ? member.totalContributions / months.length
+        : 0;
+      return months.map((month) => ({
+        member: member.name,
+        amount: amountPerMonth,
+        year: new Date().getFullYear(),
+        month,
+        mode: "Non renseigné",
+        date: "",
+      }));
     });
-    setDragSourceKey(null);
-    setDragOverKey(null);
-  };
-
-  const handleDragEnd = () => {
-    setDragSourceKey(null);
-    setDragOverKey(null);
-  };
+    const financeData = {
+      members,
+      contributions: [...recordedContributions, ...generatedContributions],
+      loans: prets,
+      expenses: depenses,
+      balance: Number(soldeCompte) || 0,
+      currency: deviseDefaut,
+      monthlyTarget: Number(cotisationMensuelle) || 0,
+    };
+    window.MUZIKI_FINANCIAL_DATA = financeData;
+    window.dispatchEvent(new Event("muziki:finance-data-updated"));
+  }, [
+    membresFiltres,
+    getNomMembreSafe,
+    overridesMembres,
+    getTotalCotiseMembre,
+    getMoisMembre,
+    historiqueCotisations,
+    prets,
+    depenses,
+    soldeCompte,
+    deviseDefaut,
+    cotisationMensuelle,
+  ]);
 
   const cardStyleLocal = {
     backgroundColor: "#ffffff",
@@ -69,16 +90,9 @@ export default function TresorerieModule({
   };
 
   const tabs = [
-    { id: "cotisations", label: "1. Cotisations", grad: "linear-gradient(135deg, #059669, #0d9488)" },
-    { id: "stats", label: "2. Synthese & stats", grad: "linear-gradient(135deg, #ea580c, #db2777)" },
-    { id: "suivi", label: "3. Suivi membres", grad: "linear-gradient(135deg, #7c3aed, #2563eb)" },
-    { id: "virement", label: "4. Virement & Recu WA", grad: "linear-gradient(135deg, #0f766e, #2563eb)" },
+    { id: "cotisations", label: "Cotisations", grad: "linear-gradient(135deg, #059669, #0d9488)" },
+    { id: "virement", label: "Virement & Reçu WA", grad: "linear-gradient(135deg, #0f766e, #2563eb)" },
   ];
-
-  const totalGeneral = membresFiltres.reduce(
-    (acc, m, idx) => acc + Number(getTotalCotiseMembre(m, idx) || 0),
-    0
-  );
 
   const renderBloc = (blocId) => {
     if (blocId === "cotisations") {
@@ -123,7 +137,9 @@ export default function TresorerieModule({
                           color: estAJour ? "#047857" : "#c2410c",
                         }}
                       >
-                        {Number(totalMembre || 0).toLocaleString()} {deviseDefaut}
+                        {typeof formaterMontant === "function"
+                          ? formaterMontant(totalMembre, deviseDefaut)
+                          : `${Number(totalMembre || 0).toLocaleString()} ${deviseDefaut}`}
                       </td>
                     </tr>
                   );
@@ -139,52 +155,22 @@ export default function TresorerieModule({
       return (
         <div>
           <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#0f766e" }}>
-            4e Onglet — Enregistrer un virement & generer recu WhatsApp
+            Enregistrer un virement & générer un reçu WhatsApp
           </p>
-          {children || (
-            <p style={{ margin: 0, fontSize: "12px", color: "#475569" }}>
-              Bloc virement deplace dans le 4e onglet dedie.
-            </p>
-          )}
+          <div id="muziki-virement-wa-anchor" />
         </div>
       );
     }
 
-    if (blocId === "stats") {
-      return (
-        <div>
-          <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
-            Synthese & statistiques globales
-          </p>
-          <p style={{ margin: 0, fontSize: "12px", color: "#334155" }}>
-            Membres suivis : <strong>{membresFiltres.length}</strong> — Total : <strong>{totalGeneral.toLocaleString()} {deviseDefaut}</strong>
-          </p>
-        </div>
-      );
-    }
-
-    return (
-      <div>
-        <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
-          Suivi des membres
-        </p>
-        <p style={{ margin: 0, fontSize: "12px", color: "#475569" }}>
-          {membresFiltres.length} membre(s) dans la vue courante.
-        </p>
-      </div>
-    );
+    return null;
   };
-
-  const blocsAffiches = dragAdminActif
-    ? ordreBlocs
-    : [ongletActif, ...ordreBlocs.filter((id) => id !== ongletActif)];
 
   return (
     <div style={{ marginTop: "10px", marginBottom: "14px" }}>
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
           gap: "8px",
           marginBottom: "10px",
         }}
@@ -210,96 +196,18 @@ export default function TresorerieModule({
         ))}
       </div>
 
-      {estAdmin && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "8px",
-            marginBottom: "10px",
-            padding: "8px 10px",
-            borderRadius: "10px",
-            backgroundColor: "#f8fafc",
-            border: "1px dashed #6366f1",
-            flexWrap: "wrap",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setDragAdminActif((v) => !v);
-              setDragSourceKey(null);
-              setDragOverKey(null);
-            }}
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+        {tabs.map((tab) => (
+          <div
+            key={tab.id}
             style={{
-              padding: "6px 10px",
-              borderRadius: "8px",
-              border: "none",
-              cursor: "pointer",
-              fontSize: "11px",
-              fontWeight: "800",
-              color: "#ffffff",
-              background: dragAdminActif
-                ? "linear-gradient(135deg, #ea580c, #db2777)"
-                : "linear-gradient(135deg, #2563eb, #4f46e5)",
+              ...cardStyleLocal,
+              display: tab.id === ongletActif ? "block" : "none",
             }}
           >
-            {dragAdminActif ? "Drag Admin ACTIF (4 blocs)" : "Deplacer blocs a la souris (Admin)"}
-          </button>
-
-          {dragAdminActif && (
-            <button
-              type="button"
-              onClick={() => setOrdreBlocs([...ORDRE_DEFAUT])}
-              style={{
-                padding: "6px 10px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                backgroundColor: "#ffffff",
-                color: "#1e293b",
-                fontSize: "11px",
-                fontWeight: "700",
-                cursor: "pointer",
-              }}
-            >
-              Reinitialiser ordre ({ordreBlocs.join(" > ")})
-            </button>
-          )}
-        </div>
-      )}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-        {blocsAffiches.map((blocId) => {
-          if (!dragAdminActif && blocId !== ongletActif) return null;
-          const isTarget = estAdmin && dragAdminActif && dragOverKey === blocId && dragSourceKey !== blocId;
-          const isDragging = estAdmin && dragAdminActif && dragSourceKey === blocId;
-          return (
-            <div
-              key={blocId}
-              draggable={Boolean(estAdmin && dragAdminActif)}
-              onDragStart={(e) => handleDragStart(e, blocId)}
-              onDragOver={(e) => handleDragOver(e, blocId)}
-              onDrop={(e) => handleDrop(e, blocId)}
-              onDragEnd={handleDragEnd}
-              style={{
-                ...cardStyleLocal,
-                opacity: isDragging ? 0.65 : 1,
-                outline: estAdmin && dragAdminActif ? "2px dashed #6366f1" : "none",
-                borderColor: isTarget ? "#ea580c" : "#e2e8f0",
-                backgroundColor: isTarget ? "#fff7ed" : "#ffffff",
-                cursor: estAdmin && dragAdminActif ? "grab" : "default",
-              }}
-            >
-              {estAdmin && dragAdminActif && (
-                <div style={{ fontSize: "11px", fontWeight: "700", color: "#4f46e5", marginBottom: "6px" }}>
-                  Bloc [{blocId}] — Glisser pour reordonner
-                </div>
-              )}
-              {renderBloc(blocId)}
-            </div>
-          );
-        })}
+            {renderBloc(tab.id)}
+          </div>
+        ))}
       </div>
     </div>
   );
