@@ -2324,16 +2324,8 @@ export default function App() {
       </div>
       </header>
       </div>
-      </div>
-      </div>
-      </div>
-      </div>
-      </div>
-      </div>
-      </div>
-      </div>
-      </div>
-      </div>
+
+      
       </div>
       </div>
       </div>

@@ -4,4 +4,4 @@
 - Onglet 2 : Synthese & stats
 - Onglet 3 : Suivi membres
 - Onglet 4 : Virement & Recu WA (bloc virement deplace dans le 4e onglet)
-- Drag & drop : reserve a l'administrateur sur les 4 blocs.
+- Glisser-deposer : reserve a l'administrateur sur les 4 blocs.
