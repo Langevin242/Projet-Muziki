@@ -864,15 +864,9 @@ export default function App() {
     const cotisMt = typeof COTISATION_MENSUELLE !== "undefined" ? COTISATION_MENSUELLE : 2000;
     const dev = String(typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR").replace(/\$\s*EUR/gi, "EUR") || "EUR";
     const corpsMsg = detteM > 0
-      ? `Nous faisons le point sur votre situation financière au sein de l'association : votre suivi prêt/dette affiche actuellement ${Number(detteM).toLocaleString()} ${dev}. Nous restons à votre disposition pour convenir des modalités de règlement.`
-      : `Nous vous adressons un rappel amical concernant la cotisation mensuelle (${Number(cotisMt).toLocaleString()} ${dev}). Nous vous remercions par avance pour votre régularité.`;
-    const courrier = genererCourrierNotification({
-      membre: m,
-      expediteurRole: typeof vue !== "undefined" ? vue : "Trésorier",
-      objet: detteM > 0 ? "Point de situation prêt / dette" : "Rappel de cotisation mensuelle",
-      corps: corpsMsg,
-    });
-    return courrier.texte;
+      ? `Nous faisons le point sur votre situation financi?re au sein de l'association : votre suivi pr?t/dette affiche actuellement ${Number(detteM).toLocaleString()} ${dev}. Nous restons ? votre disposition pour convenir des modalit?s de r?glement.`
+      : `Nous vous adressons un rappel amical concernant la cotisation mensuelle (${Number(cotisMt).toLocaleString()} ${dev}). Nous vous remercions par avance pour votre suivi.`;
+    return corpsMsg;
   };;
 
   const nettoyerTelephonePourLien = (tel) => (tel || '').replace(/[^\d+]/g, '');
