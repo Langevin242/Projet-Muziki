@@ -695,19 +695,38 @@ app.post("/api/members", async (req, res) => {
     return res.status(500).json({ error: "Could not create member." });
   }
 });
+// Source de vérité du tarif : jamais lu depuis le client.
+const SUBSCRIPTION_AMOUNT_CENTS = 599;
+const SUBSCRIPTION_CURRENCY = "eur";
+
+app.get("/api/stripe/pricing", (_req, res) => {
+  res.json({ amountCents: SUBSCRIPTION_AMOUNT_CENTS, currency: SUBSCRIPTION_CURRENCY, interval: "month" });
+});
+
 app.post("/api/stripe/checkout-session", async (req, res) => {
-  const priceId = process.env.STRIPE_PRICE_ID;
   const publicAppUrl = String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "");
-  if (!stripe || !priceId || !publicAppUrl) {
+  if (!stripe || !publicAppUrl) {
     return res.status(503).json({ error: "Stripe checkout is not configured." });
+  }
+  const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: "Invalid email address." });
   }
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: SUBSCRIPTION_CURRENCY,
+          unit_amount: SUBSCRIPTION_AMOUNT_CENTS,
+          recurring: { interval: "month" },
+          product_data: { name: "Abonnement Muziki" },
+        },
+      }],
       success_url: `${publicAppUrl}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${publicAppUrl}/?billing=cancelled`,
-      customer_email: typeof req.body.email === "string" ? req.body.email : undefined,
+      customer_email: email || undefined,
       client_reference_id: req.associationId,
       metadata: { association_id: req.associationId },
       subscription_data: {
@@ -724,15 +743,15 @@ app.post("/api/stripe/checkout-session", async (req, res) => {
     if (latest.rowCount) {
       await pool.query(
         `UPDATE subscriptions
-         SET checkout_session_id = $1, updated_at = NOW()
+         SET checkout_session_id = $1, amount_cents = $3, currency = $4, updated_at = NOW()
          WHERE id = $2`,
-        [session.id, latest.rows[0].id],
+        [session.id, latest.rows[0].id, SUBSCRIPTION_AMOUNT_CENTS, SUBSCRIPTION_CURRENCY],
       );
     } else {
       await pool.query(
-        `INSERT INTO subscriptions (association_id, checkout_session_id, status)
-         VALUES ($1, $2, 'trialing')`,
-        [req.associationId, session.id],
+        `INSERT INTO subscriptions (association_id, checkout_session_id, status, amount_cents, currency)
+         VALUES ($1, $2, 'trialing', $3, $4)`,
+        [req.associationId, session.id, SUBSCRIPTION_AMOUNT_CENTS, SUBSCRIPTION_CURRENCY],
       );
     }
     return res.json({ sessionId: session.id, url: session.url });

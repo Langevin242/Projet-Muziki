@@ -7895,11 +7895,11 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escapeAttribute(savedRaw.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Logo<input id='mc-logo-file' type='file' accept='image/*' style='display:block;width:100%;margin-top:4px;font-size:12px;' /></label>" +
                     "<img id='mc-logo-preview' alt='' style='display:" + (String(savedRaw.logo || "").startsWith("data:") ? "block" : "none") + ";max-height:64px;max-width:100%;object-fit:contain;align-self:flex-start;' src='" + (String(savedRaw.logo || "").startsWith("data:") ? escapeAttribute(savedRaw.logo) : "") + "' />" +
+          "<label style='font-weight:700;'>Devise de l'association (mot d'ordre)<input name='deviseAssociation' type='text' maxlength='120' value='" + escapeAttribute(savedRaw.deviseAssociation) + "' placeholder='ex. : Unité – Travail – Progrès' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Numéro de téléphone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                    "<label style='font-weight:700;'>Nom du Tresorier<input name='tresorierNom' type='text' value='" + escapeAttribute(savedRaw.tresorierNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                    "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+                    "<label style='font-weight:700;'>Nom et prénom du client<input name='presidentNom' type='text' required value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
             "<label style='font-weight:700;'>Identifiant commun<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
@@ -7914,12 +7914,17 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "</div>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Paiement par CB</legend>" +
-            "<label style='font-weight:700;display:flex;gap:8px;align-items:center;'><input name='cbActif' id='mc-cb-actif' type='checkbox'" + (savedRaw.paiementCb && savedRaw.paiementCb.actif ? " checked" : "") + " /> Activer le paiement des cotisations par carte bancaire</label>" +
-            "<div id='mc-cb-champs' style='display:grid;gap:8px;'>" +
-              "<label style='font-weight:700;'>Clé publique Stripe (pk_...)<input name='cbClePublique' type='text' autocomplete='off' value='" + escapeAttribute(savedRaw.paiementCb && savedRaw.paiementCb.clePublique) + "' placeholder='pk_live_...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-              "<label style='font-weight:700;'>Lien de paiement (facultatif)<input name='cbLien' type='url' value='" + escapeAttribute(savedRaw.paiementCb && savedRaw.paiementCb.lien) + "' placeholder='https://buy.stripe.com/...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-              "<small>Ne saisis jamais de clé secrète (sk_...) ici : elle reste côté serveur.</small>" +
+            "<div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px;display:grid;gap:4px;'>" +
+              "<strong>Récapitulatif avant validation</strong>" +
+              "<span>Abonnement Muziki : <strong>5,99 € / mois</strong> (5.99 EUR)</span>" +
+              "<span>Montant fixé par nos serveurs : il ne peut pas être modifié depuis ton navigateur.</span>" +
             "</div>" +
+            "<ul style='margin:0;padding-left:18px;display:grid;gap:3px;'>" +
+              "<li>Paiement sécurisé par Stripe, protégé par chiffrement (HTTPS/TLS).</li>" +
+              "<li>Le numéro de ta carte est saisi uniquement sur la page Stripe : il n'est jamais stocké sur nos serveurs.</li>" +
+              "<li>Tu vois le récapitulatif et le montant avant de confirmer.</li>" +
+            "</ul>" +
+            "<label style='font-weight:700;display:flex;gap:8px;align-items:flex-start;'><input name='cbAccepte' type='checkbox' required style='margin-top:3px;' /> J'ai lu le récapitulatif et j'accepte le paiement de 5,99 € par carte bancaire via Stripe.</label>" +
           "</fieldset>" +
           "<style>#mc-actions button{flex:1 1 0;min-width:0;white-space:nowrap;padding:6px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s,transform .05s}#mc-actions button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}#mc-actions button:active{transform:translateY(1px)}#mc-actions button:disabled{opacity:.5;cursor:not-allowed}#mc-cancel{background:#64748b}#mc-cancel:hover{background:#475569}#mc-reset{background:#d97706}#mc-reset:hover{background:#b45309}#mc-submit{background:#0f766e}#mc-submit:hover{background:#115e59}</style>" +
           "<div id='mc-actions' style='display:flex;flex-wrap:nowrap;gap:6px;margin-top:8px;'>" +
@@ -7935,11 +7940,6 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
     let logoJoint = String(savedRaw.logo || "").startsWith("data:") ? savedRaw.logo : "";
     const logoPreview = overlay.querySelector("#mc-logo-preview");
-    const cbActif = overlay.querySelector("#mc-cb-actif");
-    const cbChamps = overlay.querySelector("#mc-cb-champs");
-    const majCb = () => { cbChamps.style.display = cbActif.checked ? "grid" : "none"; };
-    cbActif.addEventListener("change", majCb);
-    majCb();
     overlay.querySelector("#mc-logo-file").addEventListener("change", (e) => {
       const fichier = e.target.files && e.target.files[0];
       if (!fichier) return;
@@ -7986,15 +7986,10 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         telephone: String(fd.get("telephone") || "").trim(),
         email: String(fd.get("email") || "").trim(),
         presidentNom: String(fd.get("presidentNom") || "").trim(),
-        tresorierNom: String(fd.get("tresorierNom") || "").trim(),
-        deviseAssociation: String(savedRaw.deviseAssociation || ""),
+        deviseAssociation: String(fd.get("deviseAssociation") || "").trim(),
         pays: String(fd.get("pays") || "").trim(),
         devise: String(fd.get("devise") || "").trim(),
-        paiementCb: {
-          actif: fd.get("cbActif") === "on",
-          clePublique: String(fd.get("cbClePublique") || "").trim(),
-          lien: String(fd.get("cbLien") || "").trim(),
-        },
+        paiementCb: { accepte: fd.get("cbAccepte") === "on" },
         cotisationMensuelle: Number(fd.get("cotisationMensuelle")) || 0,
         cotisation: String(fd.get("cotisationMensuelle") || "").trim() + " " + String(fd.get("devise") || "").trim(),
         updatedAt: new Date().toISOString()
@@ -8010,8 +8005,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
             president: fd.get("passwordPresident"),
           },
         });
-        if (data.paiementCb.clePublique && !/^pk_/.test(data.paiementCb.clePublique)) {
-          throw new Error("La clé publique Stripe doit commencer par pk_.");
+        if (!data.paiementCb.accepte) {
+          throw new Error("Tu dois accepter le récapitulatif de paiement (5,99 €) pour continuer.");
         }
         if (API) {
           const apiSession = await creerCompteApi({
