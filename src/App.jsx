@@ -341,8 +341,7 @@ async function ouvrirOuCreerSessionApi({
 function autoriserEcritureGlobale() {
   const apiReadOnly =
     Boolean(API) &&
-    typeof window !== 'undefined' &&
-    window.MUZIKI_SUBSCRIPTION_READ_ONLY === true;
+    (typeof window === 'undefined' || window.MUZIKI_SUBSCRIPTION_READ_ONLY !== false);
   if (API ? !apiReadOnly : !getEtatEssai().expire) return true;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('muziki:ecriture-bloquee'));
@@ -593,7 +592,7 @@ export default function App() {
 
 
   const [etatEssai, setEtatEssai] = useState(() => API
-    ? { abonne: false, expire: false, enGrace: false, joursRestants: null, joursGraceRestants: 0 }
+    ? { abonne: false, expire: true, enGrace: false, joursRestants: 0, joursGraceRestants: 0 }
     : getEtatEssai());
   const [subscriptionApiError, setSubscriptionApiError] = useState(() =>
     API ? "Connexion au serveur d’abonnement en cours." : ""
@@ -883,7 +882,7 @@ export default function App() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       window.MUZIKI_SUBSCRIPTION_READ_ONLY = Boolean(
-        API && ['read_only', 'canceled'].includes(subscriptionApiStatus)
+        API && !["trialing", "active", "grace_period"].includes(subscriptionApiStatus)
       );
     }
   }, [subscriptionApiStatus]);
@@ -895,9 +894,9 @@ export default function App() {
       setSubscriptionApiStatus(null);
       setEtatEssai({
         abonne: false,
-        expire: false,
+        expire: true,
         enGrace: false,
-        joursRestants: null,
+        joursRestants: 0,
         joursGraceRestants: 0,
       });
     };
@@ -1005,7 +1004,7 @@ export default function App() {
 
   const verifierAccesEcriture = () => {
     if (API) {
-      if (typeof window === 'undefined' || window.MUZIKI_SUBSCRIPTION_READ_ONLY !== true) return true;
+      if (typeof window !== 'undefined' && window.MUZIKI_SUBSCRIPTION_READ_ONLY === false) return true;
       showToast('Abonnement en lecture seule : les modifications sont bloquées.');
       return false;
     }

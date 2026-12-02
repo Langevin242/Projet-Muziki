@@ -125,7 +125,7 @@ export function evaluatePasswordRules(password = "") {
 
 export function buildSignupPresidentNotice(state) {
   return [
-    "Objet : Bienvenue sur Muziki — Notice d'organisation des acces, de l'essai (1er mois) et de la securite",
+    "Objet : Bienvenue sur Muziki â€” Notice d'organisation des acces, de l'essai (1er mois) et de la securite",
     "",
     "Bonjour Monsieur/Madame le President,",
     "",
@@ -141,7 +141,7 @@ export function buildSignupPresidentNotice(state) {
 
 export function buildPaidTransitionPresidentNotice(state) {
   return [
-    "Objet : Muziki — Version payante activee : mots de passe des modules actifs",
+    "Objet : Muziki â€” Version payante activee : mots de passe des modules actifs",
     "",
     "Bonjour Monsieur/Madame le President,",
     "",
@@ -205,7 +205,7 @@ export async function createAccessState({
 
   const signupMail = {
     to: state.presidentEmail,
-    subject: "Muziki — Notice d'inscription et d'organisation des acces",
+    subject: "Muziki â€” Notice d'inscription et d'organisation des acces",
     body: buildSignupPresidentNotice(state),
     sentAt: new Date().toISOString(),
   };
@@ -347,7 +347,7 @@ export function activatePaidVersionWithNotice(state) {
 
   const paidMail = {
     to: updatedState.presidentEmail,
-    subject: "Muziki — Passage a la version payante : activation des mots de passe",
+    subject: "Muziki â€” Passage a la version payante : activation des mots de passe",
     body: buildPaidTransitionPresidentNotice(updatedState),
     sentAt: new Date().toISOString(),
   };

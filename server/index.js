@@ -155,7 +155,6 @@ function validSignupPassword(password) {
     /[^A-Za-z0-9]/.test(password)
   );
 }
-
 async function requireAssociation(req, res, next) {
   const authorization = req.get("authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -649,7 +648,6 @@ app.post("/api/members", async (req, res) => {
     return res.status(500).json({ error: "Could not create member." });
   }
 });
-
 app.post("/api/stripe/checkout-session", async (req, res) => {
   const priceId = process.env.STRIPE_PRICE_ID;
   const publicAppUrl = String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "");
