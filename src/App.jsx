@@ -2322,7 +2322,7 @@ export default function App() {
         
       </div>
       </div>
-      </div>
+      </header>
       </div>
       </div>
       </div>
@@ -7600,8 +7600,6 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
                 : renderChartView(selectedChart, members, virements, monthlyTarget)) +
             "</div>" +
             "<form id='mcot-virement-form' style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#f0fdfa;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;'>" +
-              "<div style='grid-column:1/-1;font-size:12px;font-weight:800;color:#0f766e;'>Enregistrer un virement &amp; generer recu WhatsApp</div>" +
-              "<select name='vMember' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
                 members.map((m) => "<option value='" + esc(m.name) + "'" + (selectedMember === m.name ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") +
               "</select>" +
               "<select name='vMonth' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +

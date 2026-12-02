@@ -1,6 +1,6 @@
 ﻿import React from "react";
 
-const ORDRE_DEFAUT = ["cotisations", "virement", "stats", "suivi"];
+const ORDRE_DEFAUT = ["cotisations", "stats", "suivi", "virement"];
 
 export default function TresorerieModule({
   estAdmin = false,
@@ -31,19 +31,14 @@ export default function TresorerieModule({
   const handleDragOver = (e, key) => {
     if (!estAdmin || !dragAdminActif) return;
     e.preventDefault();
-    if (e?.dataTransfer) {
-      e.dataTransfer.dropEffect = "move";
-    }
-    if (dragOverKey !== key) {
-      setDragOverKey(key);
-    }
+    if (e?.dataTransfer) e.dataTransfer.dropEffect = "move";
+    if (dragOverKey !== key) setDragOverKey(key);
   };
 
   const handleDrop = (e, targetKey) => {
     if (!estAdmin || !dragAdminActif) return;
     e.preventDefault();
-    const sourceKey =
-      dragSourceKey || (e?.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
+    const sourceKey = dragSourceKey || (e?.dataTransfer ? e.dataTransfer.getData("text/plain") : null);
     if (!sourceKey || sourceKey === targetKey) {
       setDragSourceKey(null);
       setDragOverKey(null);
@@ -74,10 +69,10 @@ export default function TresorerieModule({
   };
 
   const tabs = [
-    { id: "cotisations", label: "1. Tableau cotisations (Principal)", grad: "linear-gradient(135deg, #059669, #0d9488)" },
-    { id: "virement", label: "2. Virement rapide", grad: "linear-gradient(135deg, #2563eb, #4f46e5)" },
-    { id: "stats", label: "3. Synthèse & stats", grad: "linear-gradient(135deg, #ea580c, #db2777)" },
-    { id: "suivi", label: "4. Suivi membres", grad: "linear-gradient(135deg, #7c3aed, #2563eb)" },
+    { id: "cotisations", label: "1. Cotisations", grad: "linear-gradient(135deg, #059669, #0d9488)" },
+    { id: "stats", label: "2. Synthese & stats", grad: "linear-gradient(135deg, #ea580c, #db2777)" },
+    { id: "suivi", label: "3. Suivi membres", grad: "linear-gradient(135deg, #7c3aed, #2563eb)" },
+    { id: "virement", label: "4. Virement & Recu WA", grad: "linear-gradient(135deg, #0f766e, #2563eb)" },
   ];
 
   const totalGeneral = membresFiltres.reduce(
@@ -85,7 +80,7 @@ export default function TresorerieModule({
     0
   );
 
-  const renderBlocContenu = (blocId) => {
+  const renderBloc = (blocId) => {
     if (blocId === "cotisations") {
       return (
         <>
@@ -98,9 +93,7 @@ export default function TresorerieModule({
                 <tr style={{ backgroundColor: "#f1f5f9", color: "#334155", textAlign: "left" }}>
                   <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1" }}>Membre</th>
                   <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1" }}>Mois cotises</th>
-                  <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1", textAlign: "right" }}>
-                    Total
-                  </th>
+                  <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1", textAlign: "right" }}>Total</th>
                 </tr>
               </thead>
               <tbody>
@@ -120,9 +113,7 @@ export default function TresorerieModule({
                         {getNomMembreSafe(m, idx, overridesMembres)}
                       </td>
                       <td style={{ padding: "7px 8px", color: "#334155" }}>
-                        {moisMembre.length > 0
-                          ? `${moisMembre.length} (${moisMembre.join(", ")})`
-                          : "0 mois"}
+                        {moisMembre.length > 0 ? `${moisMembre.length} (${moisMembre.join(", ")})` : "0 mois"}
                       </td>
                       <td
                         style={{
@@ -147,12 +138,12 @@ export default function TresorerieModule({
     if (blocId === "virement") {
       return (
         <div>
-          <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
-            Virement rapide & encaissement
+          <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#0f766e" }}>
+            4e Onglet — Enregistrer un virement & generer recu WhatsApp
           </p>
           {children || (
             <p style={{ margin: 0, fontSize: "12px", color: "#475569" }}>
-              Sélectionnez un membre et un montant en {deviseDefaut} pour enregistrer un virement.
+              Bloc virement deplace dans le 4e onglet dedie.
             </p>
           )}
         </div>
@@ -163,13 +154,10 @@ export default function TresorerieModule({
       return (
         <div>
           <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
-            Synthèse & statistiques globales
+            Synthese & statistiques globales
           </p>
           <p style={{ margin: 0, fontSize: "12px", color: "#334155" }}>
-            Membres suivis : <strong>{membresFiltres.length}</strong> — Total encaissé :{" "}
-            <strong>
-              {totalGeneral.toLocaleString()} {deviseDefaut}
-            </strong>
+            Membres suivis : <strong>{membresFiltres.length}</strong> — Total : <strong>{totalGeneral.toLocaleString()} {deviseDefaut}</strong>
           </p>
         </div>
       );
@@ -178,17 +166,15 @@ export default function TresorerieModule({
     return (
       <div>
         <p style={{ margin: "0 0 6px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
-          Suivi des membres & régularité
+          Suivi des membres
         </p>
         <p style={{ margin: 0, fontSize: "12px", color: "#475569" }}>
-          {membresFiltres.length} profil(s) dans le périmètre filtré.
+          {membresFiltres.length} membre(s) dans la vue courante.
         </p>
       </div>
     );
   };
 
-  // En mode drag admin actif, les 4 blocs sont visibles et déplaçables à la souris ;
-  // en mode consultation normale, l'onglet actif est mis en avant en tête.
   const blocsAffiches = dragAdminActif
     ? ordreBlocs
     : [ongletActif, ...ordreBlocs.filter((id) => id !== ongletActif)];
@@ -198,7 +184,7 @@ export default function TresorerieModule({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
           gap: "8px",
           marginBottom: "10px",
         }}
@@ -209,7 +195,7 @@ export default function TresorerieModule({
             type="button"
             onClick={() => setOngletActif(t.id)}
             style={{
-              padding: "9px 10px",
+              padding: "9px 8px",
               borderRadius: "10px",
               border: "none",
               cursor: "pointer",
@@ -259,9 +245,7 @@ export default function TresorerieModule({
                 : "linear-gradient(135deg, #2563eb, #4f46e5)",
             }}
           >
-            {dragAdminActif
-              ? "Déplacement souris ACTIF (Admin — 4 blocs)"
-              : "Déplacer blocs à la souris (Admin)"}
+            {dragAdminActif ? "Drag Admin ACTIF (4 blocs)" : "Deplacer blocs a la souris (Admin)"}
           </button>
 
           {dragAdminActif && (
@@ -279,7 +263,7 @@ export default function TresorerieModule({
                 cursor: "pointer",
               }}
             >
-              Réinitialiser ordre ({ordreBlocs.join(" > ")})
+              Reinitialiser ordre ({ordreBlocs.join(" > ")})
             </button>
           )}
         </div>
@@ -290,7 +274,6 @@ export default function TresorerieModule({
           if (!dragAdminActif && blocId !== ongletActif) return null;
           const isTarget = estAdmin && dragAdminActif && dragOverKey === blocId && dragSourceKey !== blocId;
           const isDragging = estAdmin && dragAdminActif && dragSourceKey === blocId;
-
           return (
             <div
               key={blocId}
@@ -309,19 +292,11 @@ export default function TresorerieModule({
               }}
             >
               {estAdmin && dragAdminActif && (
-                <div
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: "700",
-                    color: "#4f46e5",
-                    marginBottom: "6px",
-                    userSelect: "none",
-                  }}
-                >
-                  Bloc [{blocId}] — Glisser pour réordonner
+                <div style={{ fontSize: "11px", fontWeight: "700", color: "#4f46e5", marginBottom: "6px" }}>
+                  Bloc [{blocId}] — Glisser pour reordonner
                 </div>
               )}
-              {renderBlocContenu(blocId)}
+              {renderBloc(blocId)}
             </div>
           );
         })}

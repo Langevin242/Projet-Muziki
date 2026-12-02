@@ -1,5 +1,6 @@
-﻿# Livrables — Module Trésorerie
+﻿# Livrables — Module Tresorerie (4 onglets)
 
-- [x] `src/components/TresorerieModule.jsx` (4 onglets + drag & drop admin sur les 4 blocs)
-- [x] `src/App.jsx` équilibré et validé par `npm run build`
-- [x] `NOTICE_TRESORERIE.md`, `LIVRABLES.md` et `GUIDE_ADMIN_TRESORERIE.md` générés
+- [x] Creation du 4e onglet dedie (`4. Virement & Recu WA`)
+- [x] Deplacement du bloc virement dans le 4e onglet
+- [x] Drag & drop admin sur les 4 blocs dans `src/components/TresorerieModule.jsx`
+- [x] Build Vite valide (`npm run build`) et notices/livrables mis a jour

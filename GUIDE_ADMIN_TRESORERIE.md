@@ -1,5 +1,5 @@
-﻿# Guide Admin — Réorganisation des 4 blocs Trésorerie
+﻿# Guide Admin — Tresorerie 4 Onglets
 
-1. Connectez-vous avec un compte administrateur (`muzikiSession.isAdmin` ou `role === "admin"`).
-2. Activez le bouton **Déplacer blocs à la souris (Admin)**.
-3. Glissez-déposez n'importe lequel des 4 blocs (`cotisations`, `virement`, `stats`, `suivi`) vers sa nouvelle position, ou cliquez sur **Réinitialiser ordre**.
+1. Ouvrir l'onglet 4 (`4. Virement & Recu WA`) pour acceder au bloc virement.
+2. Activer le mode drag & drop administrateur pour reordonner les 4 blocs a la souris.
+3. Cliquer sur Reinitialiser ordre pour revenir a l'ordre par defaut.
