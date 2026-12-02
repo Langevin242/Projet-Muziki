@@ -1,12 +1,12 @@
 import {
-  ADMIN_BACKUP_CREDENTIALS,
-  LOCAL_ADMIN_SESSION_KEY,
   ACCESS_STATE_STORAGE_KEY,
-  createAccessState,
   isFirstTrialMonthActive,
   authenticateMainLogin,
+  protectAccessState,
+  createAccessState,
+  activatePaidVersionWithNotice,
 } from "./auth/muzikiAuth";
-import { MuzikiSignupForm, ModuleAccessGate } from "./auth/MuzikiAuthComponents";
+import { ModuleAccessGate } from "./auth/MuzikiAuthComponents";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -19,11 +19,16 @@ const membreSelectionne = null;
 import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
 
-const API =
-  (typeof import.meta !== 'undefined' &&
-    import.meta.env &&
-    import.meta.env.VITE_API_URL) ||
-  '';
+const API = String(
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
+).replace(/\/+$/, '');
+const getApiAuthHeaders = () => {
+  const context = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;
+  return {
+    ...(context?.accessToken ? { Authorization: `Bearer ${context.accessToken}` } : {}),
+    ...(context?.associationId ? { "X-Association-ID": context.associationId } : {}),
+  };
+};
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 2000;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
@@ -110,6 +115,83 @@ const FAQ_ITEMS = [
   },
 ];
 
+function ConfidentialiteModal({ onClose, contact }) {
+  const contactLabel = contact || "contact du Président / de l’association";
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="muziki-confidentialite-title"
+      onClick={onClose}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 130,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "16px",
+        background: "rgba(15, 23, 42, 0.62)",
+      }}
+    >
+      <section
+        onClick={(event) => event.stopPropagation()}
+        style={{
+          width: "100%",
+          maxWidth: "760px",
+          maxHeight: "88vh",
+          overflowY: "auto",
+          padding: "22px",
+          borderRadius: "16px",
+          background: "#ffffff",
+          color: "#0f172a",
+          boxShadow: "0 20px 50px rgba(15, 23, 42, 0.3)",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "12px", alignItems: "center" }}>
+          <h2 id="muziki-confidentialite-title" style={{ margin: 0 }}>Confidentialité et données personnelles</h2>
+          <button type="button" onClick={onClose} className="muziki-home-button">Fermer</button>
+        </div>
+        <p>
+          L’association, représentée par son Président, est responsable du traitement des données
+          saisies dans Muziki. Elles servent uniquement à gérer la vie associative, les membres,
+          les cotisations, la comptabilité et les documents.
+        </p>
+        <h3>Données concernées et conservation</h3>
+        <p>
+          Les données peuvent inclure les coordonnées et informations de membres, les cotisations,
+          prêts, dépenses, absences, réunions, procès-verbaux et documents. Les ex-membres sont
+          archivés pendant deux ans, puis supprimés selon les règles de l’association et ses
+          obligations légales. Les données ne sont pas vendues.
+        </p>
+        <h3>Vos droits</h3>
+        <p>
+          Pour demander l’accès, la rectification, la suppression, la limitation ou la portabilité
+          de vos données, contactez {contactLabel}. Vous pouvez également saisir l’autorité de
+          protection des données compétente.
+        </p>
+        <h3>Sous-traitants techniques</h3>
+        <p>
+          L’hébergement de l’application et de la base de données dépend du fournisseur configuré
+          par l’association et doit être précisé avant la mise en production. Stripe traite les
+          données de paiement uniquement lorsque le paiement en ligne est utilisé; les données de
+          carte sont saisies directement sur Stripe Checkout et ne sont pas conservées par Muziki.
+        </p>
+        <p style={{ padding: "12px", borderRadius: "10px", background: "#fff7ed", color: "#9a3412" }}>
+          Sur un poste partagé, déconnectez-vous de votre compte de navigateur ou de l’appareil et
+          fermez l’onglet Muziki après utilisation. Ne mémorisez pas de mot de passe sur cet appareil.
+        </p>
+        <a
+          href={`mailto:${contact || SUPPORT_EMAIL}?subject=${encodeURIComponent("Demande relative aux données personnelles")}`}
+          className="muziki-home-button"
+        >
+          Contacter le responsable des données
+        </a>
+      </section>
+    </div>
+  );
+}
+
 function getEtatEssai() {
   try {
     const maintenant = Date.now();
@@ -187,7 +269,10 @@ function lireProfilAssociation() {
 }
 
 function autoriserEcritureGlobale() {
-  if (!getEtatEssai().expire) return true;
+  const apiReadOnly =
+    Boolean(API) &&
+    (typeof window === 'undefined' || window.MUZIKI_SUBSCRIPTION_READ_ONLY !== false);
+  if (API ? !apiReadOnly : !getEtatEssai().expire) return true;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('muziki:ecriture-bloquee'));
   }
@@ -436,42 +521,91 @@ export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
 
-  const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
-  const [muzikiAccessState, setMuzikiAccessState] = useState(() => {
-    try {
-      const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  });
-  const [muzikiSession, setMuzikiSession] = useState(() => {
-    try {
-      if (localStorage.getItem(LOCAL_ADMIN_SESSION_KEY) === "active") {
-        return { authenticated: true, role: "admin", isAdmin: true, mode: "LOCAL_PRIMARY_ADMIN" };
-      }
-    } catch {}
-    return { authenticated: false, role: null, isAdmin: false, mode: "GUEST" };
+  const [etatEssai, setEtatEssai] = useState(() => API
+    ? { abonne: false, expire: true, enGrace: false, joursRestants: 0, joursGraceRestants: 0 }
+    : getEtatEssai());
+  const [subscriptionApiError, setSubscriptionApiError] = useState(() =>
+    API ? "Connexion au serveur d’abonnement en cours." : ""
+  );
+  const [muzikiAccessState, setMuzikiAccessState] = useState(null);
+  const [moduleAuthDemande, setModuleAuthDemande] = useState(null);
+  const [muzikiSession, setMuzikiSession] = useState({
+    authenticated: false, role: null, isAdmin: false, mode: "GUEST",
   });
   const [adminLoginId, setAdminLoginId] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminLoginMsg, setAdminLoginMsg] = useState("");
-  const [presidentNoticeMail, setPresidentNoticeMail] = useState(null);
 
-  const sauvegarderMuzikiAccessState = (nextState) => {
-    setMuzikiAccessState(nextState);
+  useEffect(() => {
+    let active = true;
+    const migrerEtatAcces = async () => {
+      try {
+        const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const protectedState = await protectAccessState(parsed);
+        if (!active) return;
+        setMuzikiAccessState(protectedState.state);
+        if (protectedState.changed) {
+          localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(protectedState.state));
+        }
+      } catch {
+        localStorage.removeItem(ACCESS_STATE_STORAGE_KEY);
+        if (active) setMuzikiAccessState(null);
+      }
+    };
+    migrerEtatAcces();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const handleAccessStateUpdate = (event) => {
+      const state = event.detail;
+      if (!state || typeof state !== "object") return;
+      setMuzikiAccessState(state);
+      try {
+        localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        window.alert("L’inscription a été créée, mais l’état d’accès n’a pas pu être enregistré sur cet appareil.");
+      }
+    };
+    const handleBillingVerified = () => {
+      setEtatEssai(getEtatEssai());
+      try {
+        const stored = JSON.parse(localStorage.getItem(ACCESS_STATE_STORAGE_KEY) || "null");
+        if (!stored || stored.isPaidVersion) return;
+        const { state } = activatePaidVersionWithNotice(stored);
+        localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(state));
+        setMuzikiAccessState(state);
+        showToast("Paiement confirmé. Les mots de passe des modules sont désormais requis.");
+      } catch {
+        showToast("Paiement confirmé, mais la configuration d’accès n’a pas pu être actualisée.");
+      }
+    };
+    window.addEventListener("muziki:access-state-updated", handleAccessStateUpdate);
+    window.addEventListener("muziki:billing-verified", handleBillingVerified);
+    return () => {
+      window.removeEventListener("muziki:access-state-updated", handleAccessStateUpdate);
+      window.removeEventListener("muziki:billing-verified", handleBillingVerified);
+    };
+  }, []);
+
+  const sauvegarderMuzikiAccessState = async (nextState) => {
+    const protectedState = await protectAccessState(nextState);
+    setMuzikiAccessState(protectedState.state);
     try {
-      localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(nextState));
-    } catch {}
+      localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(protectedState.state));
+    } catch {
+      showToast("L’accès a été mis à jour en mémoire, mais n’a pas pu être enregistré sur cet appareil.");
+    }
   };
 
-  const handleAdminOrBureauLogin = (e) => {
+  const handleAdminOrBureauLogin = async (e) => {
     e.preventDefault();
-    const res = authenticateMainLogin({
+    const res = await authenticateMainLogin({
       state: muzikiAccessState,
       loginId: adminLoginId,
       password: adminPassword,
-      storage: localStorage,
     });
     if (!res.authenticated) {
       setAdminLoginMsg("Identifiant ou mot de passe incorrect.");
@@ -624,6 +758,7 @@ export default function App() {
   const [docApercuImpression, setDocApercuImpression] = useState(null);
 
   const [supportOuvert, setSupportOuvert] = useState(false);
+  const [confidentialiteOuverte, setConfidentialiteOuverte] = useState(false);
   const [ongletSupport, setOngletSupport] = useState('ia');
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
@@ -642,6 +777,99 @@ export default function App() {
     setToast({ show: true, message });
     setTimeout(() => setToast({ show: false, message: '' }), 3200);
   };
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.MUZIKI_SUBSCRIPTION_READ_ONLY = Boolean(API && etatEssai.expire);
+    }
+  }, [etatEssai]);
+
+  useEffect(() => {
+    if (!API) return undefined;
+    let active = true;
+    const failClosed = () => setEtatEssai({
+      abonne: false,
+      expire: true,
+      enGrace: false,
+      joursRestants: 0,
+      joursGraceRestants: 0,
+    });
+    const interceptorId = axios.interceptors.request.use((config) => {
+      if (config.url && config.url.startsWith(API)) {
+        Object.assign(config.headers, getApiAuthHeaders());
+      }
+      return config;
+    });
+    const refreshSubscription = async () => {
+      const context = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;
+      if (!context?.accessToken || !context?.associationId) {
+        setSubscriptionApiError("API configurée; authentification de l’association non disponible.");
+        failClosed();
+        return;
+      }
+      try {
+        const response = await fetch(`${API}/api/subscription/status`, {
+          headers: getApiAuthHeaders(),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "État d’abonnement indisponible.");
+        if (!active) return;
+        const status = result.status;
+        const endAt = result.currentPeriodEnd ? new Date(result.currentPeriodEnd).getTime() : null;
+        const daysUntilEnd = endAt ? Math.max(0, Math.ceil((endAt - Date.now()) / JOUR_MS)) : null;
+        if (status === "active") {
+          setEtatEssai({
+            abonne: true,
+            expire: false,
+            enGrace: false,
+            joursRestants: daysUntilEnd,
+            joursGraceRestants: 0,
+          });
+        } else if (status === "grace_period") {
+          const graceEnd = result.graceEndsAt ? new Date(result.graceEndsAt).getTime() : Date.now();
+          setEtatEssai({
+            abonne: false,
+            expire: false,
+            enGrace: true,
+            joursRestants: 0,
+            joursGraceRestants: Math.max(0, Math.ceil((graceEnd - Date.now()) / JOUR_MS)),
+          });
+        } else if (status === "trialing") {
+          setEtatEssai({
+            abonne: false,
+            expire: false,
+            enGrace: false,
+            joursRestants: null,
+            joursGraceRestants: 0,
+          });
+        } else if (status === "read_only" || status === "canceled") {
+          setEtatEssai({
+            abonne: false,
+            expire: true,
+            enGrace: false,
+            joursRestants: 0,
+            joursGraceRestants: 0,
+          });
+        }
+        setSubscriptionApiError("");
+      } catch (error) {
+        if (active) {
+          setSubscriptionApiError(error.message || "Impossible de joindre l’API d’abonnement.");
+          failClosed();
+        }
+      }
+    };
+    const handleAuthChanged = () => refreshSubscription();
+    window.addEventListener("muziki:api-auth-changed", handleAuthChanged);
+    refreshSubscription();
+    const intervalId = window.setInterval(refreshSubscription, 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("muziki:api-auth-changed", handleAuthChanged);
+      axios.interceptors.request.eject(interceptorId);
+    };
+  }, []);
 
   const sujetMailRenouvellement = `Renouvellement de l'abonnement Muziki${profilAssociation.nom ? ` - ${profilAssociation.nom}` : ''}`;
   const corpsMailRenouvellement =
@@ -668,7 +896,7 @@ export default function App() {
   };
 
   const verifierAccesEcriture = () => {
-    const actuel = getEtatEssai();
+    const actuel = API ? etatEssai : getEtatEssai();
     setEtatEssai(actuel);
     if (actuel.expire) {
       showToast('Abonnement expire depuis plus de 7 jours : mode consultation, modifications bloquees.');
@@ -700,7 +928,7 @@ export default function App() {
     ]);
   };
 
-  const naviguer = (nouvelleVue, nouvelleSousPage) => {
+  const naviguerDirect = (nouvelleVue, nouvelleSousPage) => {
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
     if (courant.vue === cible.vue && courant.sousPage === cible.sousPage) return;
     const suite = historique.slice(0, indexHist + 1);
@@ -709,6 +937,36 @@ export default function App() {
     setIndexHist(suite.length - 1);
     setMembreSelectionne(null);
     setRecherche('');
+  };
+
+  const demanderAccesModule = (cible) => {
+    const moduleKeys = {
+      president: "president",
+      tresorier: "treasurer",
+      secretaire: "secretaire",
+    };
+    const moduleKey = moduleKeys[cible.vue];
+    if (
+      moduleKey &&
+      cible.vue !== vue &&
+      muzikiAccessState?.modules?.[moduleKey] &&
+      !isFirstTrialMonthActive(muzikiAccessState)
+    ) {
+      setModuleAuthDemande({
+        moduleKey,
+        moduleLabel: cible.vue === "president" ? "Président" : cible.vue === "tresorier" ? "Trésorier" : "Secrétaire",
+        vue: cible.vue,
+        sousPage: cible.sousPage,
+      });
+      return true;
+    }
+    return false;
+  };
+
+  const naviguer = (nouvelleVue, nouvelleSousPage) => {
+    const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
+    if (demanderAccesModule(cible)) return;
+    naviguerDirect(nouvelleVue, nouvelleSousPage);
   };
 
   const allerAccueil = () => {
@@ -759,6 +1017,8 @@ export default function App() {
       return;
     }
     if (indexHist > 0) {
+      const cible = historique[indexHist - 1];
+      if (cible && demanderAccesModule(cible)) return;
       setIndexHist(indexHist - 1);
     } else if (vue !== 'hub') {
       naviguer('hub', 'dashboard');
@@ -767,6 +1027,8 @@ export default function App() {
 
   const allerAvant = () => {
     if (indexHist < historique.length - 1) {
+      const cible = historique[indexHist + 1];
+      if (cible && demanderAccesModule(cible)) return;
       setIndexHist(indexHist + 1);
       setMembreSelectionne(null);
       setEtatFinancierMembre(null);
@@ -776,12 +1038,14 @@ export default function App() {
   };
 
   useEffect(() => {
-    setEtatEssai(getEtatEssai());
+    if (!API) setEtatEssai(getEtatEssai());
     chargerDonnees();
   }, [vue, sousPage]);
 
   useEffect(() => {
-    const timer = setInterval(() => setEtatEssai(getEtatEssai()), 60 * 1000);
+    const timer = setInterval(() => {
+      if (!API) setEtatEssai(getEtatEssai());
+    }, 60 * 1000);
     return () => clearInterval(timer);
   }, []);
 
@@ -1326,7 +1590,6 @@ export default function App() {
   const exporterSnapshotJson = () => {
     const payload = {
       exporteLe: new Date().toISOString(),
-      apiCible: API,
       membres,
       archivesExMembres: membresRetires,
       overridesMembres,
@@ -2585,16 +2848,23 @@ export default function App() {
             <span>
               {etatEssai.enGrace
                 ? `Periode de grace : ${etatEssai.joursGraceRestants} jour(s) restant(s). Toutes les fonctions restent disponibles.`
-                : 'Abonnement expire depuis plus de 7 jours : consultation seule, creation et modifications bloquees.'}
+                : subscriptionApiError
+                  ? 'Etat du serveur indisponible : consultation seule jusqu’au rétablissement de la connexion sécurisée.'
+                  : 'Abonnement expiré : consultation seule, création et modifications bloquées.'}
             </span>
             <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
               <button type="button" className="muziki-home-button" onClick={() => setApercuMailRenouvellement(true)}>
                 Renouvellement
               </button>
-              {etatEssai.expire && (
-                <button type="button" className="muziki-home-button" onClick={exporterSnapshotJson}>
-                  Exporter les donnees
-                </button>
+              {(etatEssai.expire || etatEssai.enGrace) && (
+                <>
+                  <button type="button" className="muziki-home-button" onClick={exporterSnapshotJson}>
+                    Export JSON
+                  </button>
+                  <button type="button" className="muziki-home-button" onClick={exporterCsvTransparence}>
+                    Export CSV
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -2648,6 +2918,11 @@ export default function App() {
                         : `${etatEssai.joursRestants} jour(s) avant expiration`
                       : `${etatEssai.joursRestants} jour(s) d'essai restant(s)`}
                   </span>
+                  {subscriptionApiError && (
+                    <small role="status" style={{ display: "block", marginTop: "5px", color: "#b45309" }}>
+                      {subscriptionApiError}
+                    </small>
+                  )}
                 </div>
                 <div className="muziki-home-status-actions">
                   <button type="button" className="muziki-home-button" onClick={ouvrirInscription}>
@@ -2655,6 +2930,12 @@ export default function App() {
                   </button>
                   <button type="button" className="muziki-home-button" onClick={exporterSnapshotJson}>
                     Exporter les donnees
+                  </button>
+                  <button type="button" className="muziki-home-button" onClick={exporterCsvTransparence}>
+                    Export CSV
+                  </button>
+                  <button type="button" className="muziki-home-button" onClick={() => setConfidentialiteOuverte(true)}>
+                    Confidentialité
                   </button>
                   {(etatEssai.enGrace || etatEssai.expire) && (
                     <button
@@ -2668,6 +2949,9 @@ export default function App() {
                   )}
                 </div>
               </section>
+              <p style={{ margin: "8px 0 0", color: "#475569", fontSize: "12px" }}>
+                Poste partagé : déconnectez-vous du navigateur ou de l’appareil et fermez l’onglet Muziki après usage.
+              </p>
 
               <div className="muziki-home-modules">
                 <button
@@ -3556,6 +3840,11 @@ export default function App() {
                 membreSelectionne={typeof membreSelectionne !== "undefined" ? membreSelectionne : null}
                 overridesMembres={typeof overridesMembres !== "undefined" ? overridesMembres : null}
                 deviseDefaut={typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR"}
+                historiqueCotisations={historiqueCotisations}
+                prets={prets}
+                depenses={depenses}
+                soldeCompte={soldeCompte}
+                cotisationMensuelle={COTISATION_MENSUELLE}
               />
               </>
             )}
@@ -4816,6 +5105,52 @@ export default function App() {
         </div>
       )}
 
+      {moduleAuthDemande && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Accès au module ${moduleAuthDemande.moduleLabel}`}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 120,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            background: "rgba(15, 23, 42, 0.62)",
+          }}
+        >
+          <section style={{ width: "100%", maxWidth: "560px", maxHeight: "88vh", overflowY: "auto", padding: "20px", borderRadius: "16px", background: "#ffffff" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px" }}>
+              <h2 style={{ margin: 0 }}>Accès sécurisé</h2>
+              <button type="button" className="muziki-home-button" onClick={() => setModuleAuthDemande(null)}>
+                Fermer
+              </button>
+            </div>
+            <ModuleAccessGate
+              accessState={muzikiAccessState}
+              setAccessState={sauvegarderMuzikiAccessState}
+              moduleKey={moduleAuthDemande.moduleKey}
+              moduleLabel={moduleAuthDemande.moduleLabel}
+              activeRole={moduleAuthDemande.moduleKey}
+              onOpenModule={() => {
+                const cible = moduleAuthDemande;
+                setModuleAuthDemande(null);
+                naviguerDirect(cible.vue, cible.sousPage);
+              }}
+            />
+          </section>
+        </div>
+      )}
+
+      {confidentialiteOuverte && (
+        <ConfidentialiteModal
+          onClose={() => setConfidentialiteOuverte(false)}
+          contact={profilAssociation.email}
+        />
+      )}
+
       {apercuMailRenouvellement && (
         <div
           role="dialog"
@@ -4962,29 +5297,6 @@ export default function App() {
                   ? 'Mode consultation : abonnement expire'
                   : `Essai gratuit : ${etatEssai.joursRestants}j restants`}
               </span>
-              {!etatEssai.abonne && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.setItem(STORAGE_ABONNEMENT_KEY, 'true');
-                    localStorage.setItem(STORAGE_ABONNEMENT_FIN_KEY, String(Date.now() + DUREE_ESSAI_MS));
-                    setEtatEssai(getEtatEssai());
-                    showToast('Abonnement Muziki active pour 30 jours');
-                  }}
-                  style={{
-                    padding: '4px 9px',
-                    borderRadius: '7px',
-                    border: '1px solid #10b981',
-                    backgroundColor: '#ecfdf5',
-                    color: '#047857',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Activer 30 jours
-                </button>
-              )}
             </div>
             {!etatEssai.abonne && (
               <button
@@ -7313,6 +7625,13 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
       document.getElementById("muziki-installation-modal-overlay")
     ) return;
     const savedRaw = (() => { try { return JSON.parse(localStorage.getItem("muziki_config_installation") || "{}"); } catch (_) { return {}; } })();
+    const escapeAttribute = (value) => String(value || "").replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character]);
     const overlay = document.createElement("div");
     overlay.id = "muziki-connexion-modal-overlay";
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
@@ -7323,15 +7642,24 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<button type='button' id='mc-close-top' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
         "</div>" +
         "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
-          "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + (savedRaw.nom || "").replace(/'/g, "&#39;") + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + (savedRaw.logo || "").replace(/'/g, "&#39;") + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + (savedRaw.adresseSiege || "").replace(/'/g, "&#39;") + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + (savedRaw.telephone || "").replace(/'/g, "&#39;") + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + (savedRaw.email || "").replace(/'/g, "&#39;") + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + (savedRaw.presidentNom || "").replace(/'/g, "&#39;") + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escapeAttribute(savedRaw.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + escapeAttribute(savedRaw.logo) + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
+            "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
+            "<label style='font-weight:700;'>Identifiant commun<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Mot de passe principal (Président)<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Mot de passe initial — Président<input name='passwordPresident' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Mot de passe initial — Trésorier<input name='passwordTreasurer' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Mot de passe initial — Secrétaire<input name='passwordSecretary' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les mots de passe de module seront exigés après le premier mois d’essai.</small>" +
+          "</fieldset>" +
           "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + (savedRaw.pays || "").replace(/'/g, "&#39;") + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + (savedRaw.cotisation || "").replace(/'/g, "&#39;") + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + escapeAttribute(savedRaw.pays) + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + escapeAttribute(savedRaw.cotisation) + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "</div>" +
           "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:8px;'>" +
             "<button type='button' id='mc-cancel' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>Annuler</button>" +
@@ -7343,7 +7671,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const closeModal = () => overlay.remove();
     overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
-    overlay.querySelector("#mc-signup-form").addEventListener("submit", (ev) => {
+    overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       if (!autoriserEcritureGlobale()) return;
       const fd = new FormData(ev.currentTarget);
@@ -7359,11 +7687,25 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         updatedAt: new Date().toISOString()
       };
       try {
+        const { state: accessState } = await createAccessState({
+          loginId: fd.get("loginId"),
+          mainPassword: fd.get("mainPassword"),
+          presidentEmail: data.email,
+          modulePasswords: {
+            president: fd.get("passwordPresident"),
+            treasurer: fd.get("passwordTreasurer"),
+            secretaire: fd.get("passwordSecretary"),
+          },
+        });
         localStorage.setItem("muziki_config_installation", JSON.stringify(data));
         localStorage.setItem("muziki_inscription_complete", "true");
+        localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(accessState));
+        window.dispatchEvent(new CustomEvent("muziki:access-state-updated", { detail: accessState }));
         window.dispatchEvent(new Event("muziki:installation-updated"));
-      } catch (_) {}
-      closeModal();
+        closeModal();
+      } catch (error) {
+        window.alert(error.message || "Impossible de protéger les mots de passe pour cette inscription.");
+      }
     });
   });
 }
@@ -7682,9 +8024,6 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
       }
     } catch (_) {}
 
-    if (map.size === 0) {
-      ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => addMember(n, ""));
-    }
     return Array.from(map.values());
   };
 
@@ -7787,17 +8126,54 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
     );
   };
 
-  const renderChartView = (chartType, members, virements, monthlyTarget) => {
-    const items = (chartType === "Evolution mensuelle (Jan-Dec)"
-      ? MONTHS.map((mo) => ({
-          label: mo,
-          val: virements.filter((v) => v.month === mo).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0)
-        }))
-      : members.map((m) => ({
-          label: m.name,
-          val: virements.filter((v) => v.member === m.name).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0)
-        }))
-    );
+  const renderChartView = (chartType, members, virements, monthlyTarget, finance = {}) => {
+    const contributions = virements.length
+      ? virements
+      : (finance.members || []).map((member) => ({
+          member: member.name,
+          amount: member.totalContributions || 0,
+          month: "",
+          mode: "Non renseigné",
+        }));
+    let items;
+    if (chartType === "Evolution mensuelle (Jan-Dec)") {
+      items = MONTHS.map((month) => ({
+        label: month,
+        val: contributions
+          .filter((item) => item.month === month)
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+      }));
+    } else if (chartType === "Taux de regularisation") {
+      items = members.map((member) => ({
+        label: member.name,
+        val: Math.round(((member.paidMonths?.length || 0) / 12) * 100),
+        suffix: "%",
+      }));
+    } else if (chartType === "Modes de paiement") {
+      const byMode = new Map();
+      contributions.forEach((item) => {
+        const mode = item.mode || "Non renseigné";
+        byMode.set(mode, (byMode.get(mode) || 0) + (Number(item.amount) || 0));
+      });
+      items = Array.from(byMode, ([label, val]) => ({ label, val }));
+    } else if (chartType === "Cumul vs objectif annuel") {
+      let total = 0;
+      items = MONTHS.map((month) => {
+        total += contributions
+          .filter((item) => item.month === month)
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        return { label: month + " (cumul)", val: total };
+      });
+      items.push({ label: "Objectif annuel", val: monthlyTarget * 12 });
+    } else {
+      items = members.map((member) => ({
+        label: member.name,
+        val: Number(member.totalContributions) ||
+          contributions
+            .filter((item) => item.member === member.name)
+            .reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+      }));
+    }
     const maxVal = Math.max(1, ...items.map((x) => x.val));
 
     return (
@@ -7809,12 +8185,90 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
             "<div style='display:grid;grid-template-columns:120px 1fr 70px;gap:8px;align-items:center;font-size:12px;'>" +
               "<span style='font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'>" + esc(it.label) + "</span>" +
               "<div style='height:12px;background:#e2e8f0;border-radius:999px;overflow:hidden;'><div style='height:100%;width:" + pct + "%;background:#0f766e;'></div></div>" +
-              "<span style='text-align:right;font-weight:700;'>" + it.val.toFixed(0) + "</span>" +
+              "<span style='text-align:right;font-weight:700;'>" + it.val.toFixed(0) + (it.suffix || "") + "</span>" +
             "</div>"
           );
         }).join("") +
       "</div>"
     );
+  };
+
+  const buildConsolidatedRows = (finance, members, virements) => {
+    const currency = finance.currency || "EUR";
+    const contributionItems = virements.length
+      ? virements.map((item) => ({
+          category: "Cotisations",
+          label: `${item.month || "Cotisation"} ${item.year || ""}`.trim(),
+          member: item.member || "",
+          amount: Number(item.amount) || 0,
+          balance: "",
+        }))
+      : members.map((member) => ({
+          category: "Cotisations",
+          label: "Total cotisé",
+          member: member.name,
+          amount: Number(member.totalContributions) || 0,
+          balance: "",
+        }));
+    const rows = [
+      ...members.map((member) => ({
+        category: "Membres",
+        label: member.status || "Actif",
+        member: member.name,
+        amount: Number(member.totalContributions) || 0,
+        balance: "",
+      })),
+      ...contributionItems,
+      ...(finance.loans || []).map((loan) => ({
+        category: "Prêts / dettes",
+        label: loan.motif || loan.description || "Prêt / dette",
+        member: loan.nom_membre || loan.member_name || "",
+        amount: Number(loan.montant ?? loan.amount) || 0,
+        balance: Number(loan.solde_restant ?? loan.balance ?? loan.montant ?? loan.amount) || 0,
+      })),
+      ...(finance.expenses || []).map((expense) => ({
+        category: "Dépenses",
+        label: expense.motif || expense.category || expense.description || "Dépense",
+        member: expense.nom_membre || expense.member_name || "",
+        amount: Number(expense.montant ?? expense.amount) || 0,
+        balance: "",
+      })),
+      {
+        category: "Soldes",
+        label: "Solde actuel de trésorerie",
+        member: "",
+        amount: Number(finance.balance) || 0,
+        balance: Number(finance.balance) || 0,
+      },
+    ];
+    return rows.map((row) => ({ ...row, currency }));
+  };
+
+  const renderConsolidatedTable = (rows) => {
+    if (!rows.length) return "<p style='color:#64748b;font-size:12px;'>Aucune donnée à consolider.</p>";
+    return (
+      "<div style='overflow:auto;max-height:360px;'><table style='width:100%;border-collapse:collapse;font-size:12px;'>" +
+        "<thead><tr style='background:#0f172a;color:#fff;'><th style='padding:7px;text-align:left;'>Catégorie</th><th style='padding:7px;text-align:left;'>Élément</th><th style='padding:7px;text-align:left;'>Membre</th><th style='padding:7px;text-align:right;'>Montant</th><th style='padding:7px;text-align:right;'>Solde / restant</th></tr></thead><tbody>" +
+        rows.map((row) =>
+          "<tr><td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(row.category) + "</td>" +
+          "<td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(row.label) + "</td>" +
+          "<td style='padding:7px;border-bottom:1px solid #e2e8f0;'>" + esc(row.member) + "</td>" +
+          "<td style='padding:7px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + Number(row.amount).toLocaleString("fr-FR") + " " + esc(row.currency) + "</td>" +
+          "<td style='padding:7px;text-align:right;border-bottom:1px solid #e2e8f0;'>" + (row.balance === "" ? "" : Number(row.balance).toLocaleString("fr-FR") + " " + esc(row.currency)) + "</td></tr>"
+        ).join("") +
+        "</tbody></table></div>"
+    );
+  };
+
+  const exportRowsCsv = (fileName, headers, rows) => {
+    const escapeCell = (value) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const csv = "\uFEFF" + [headers, ...rows].map((row) => row.map(escapeCell).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const ensureCotisationsHub = () => {
@@ -7829,14 +8283,92 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
     let selectedTable = TABLE_CHOICES[0];
     let selectedChart = CHART_CHOICES[0];
     let activePanel = "table";
+    let selectedMegaView = "all";
+    let megaTextFilter = "";
+    let megaCategoryFilter = "all";
+    const filterMegaRows = (rows) => rows.filter((row) => {
+      const viewCategories = {
+        members: "Membres",
+        contributions: "Cotisations",
+        loans: "Prêts / dettes",
+        expenses: "Dépenses",
+        balances: "Soldes",
+      };
+      const viewCategory = viewCategories[selectedMegaView];
+      const matchesView = !viewCategory || row.category === viewCategory;
+      const matchesCategory = megaCategoryFilter === "all" || row.category === megaCategoryFilter;
+      const query = megaTextFilter.trim().toLowerCase();
+      const matchesText = !query || [row.category, row.label, row.member].some((value) =>
+        String(value || "").toLowerCase().includes(query)
+      );
+      return matchesView && matchesCategory && matchesText;
+    });
+
+    const exportSelectedTable = (members, virements, target) => {
+      const selectedMembers = selectedMember === "__ALL__"
+        ? members
+        : members.filter((member) => member.name === selectedMember);
+      let headers;
+      let rows;
+      if (selectedTable === "Tableau croise (Membre x Mois)") {
+        headers = ["Membre", ...MONTHS];
+        rows = selectedMembers.map((member) => [
+          member.name,
+          ...MONTHS.map((month) => virements.some((item) => item.member === member.name && item.month === month) ? "OK" : ""),
+        ]);
+      } else if (selectedTable === "Retards & regularisation") {
+        headers = ["Membre", "Mois cotisés", "Mois restants", "Statut"];
+        rows = selectedMembers.map((member) => {
+          const paid = new Set(virements.filter((item) => item.member === member.name).map((item) => item.month));
+          return [member.name, paid.size, 12 - paid.size, paid.size === 12 ? "À jour" : "En attente"];
+        });
+      } else if (selectedTable === "Journal des virements") {
+        const payments = selectedMember === "__ALL__"
+          ? virements
+          : virements.filter((item) => item.member === selectedMember);
+        headers = ["Date", "Membre", "Mois", "Année", "Montant", "Mode"];
+        rows = payments.map((item) => [
+          item.dateLabel || item.date || "",
+          item.member || "",
+          item.month || "",
+          item.year || "",
+          item.amount || 0,
+          item.mode || "",
+        ]);
+      } else if (selectedTable === "Recapitulatif annuel par membre") {
+        headers = ["Membre", "Total versé", "Objectif annuel", "Écart"];
+        rows = selectedMembers.map((member) => {
+          const total = virements.filter((item) => item.member === member.name)
+            .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+          return [member.name, total, target * 12, total - target * 12];
+        });
+      } else {
+        headers = ["Membre", "Mois cotisés", "Total cotisé"];
+        rows = selectedMembers.map((member) => {
+          const payments = virements.filter((item) => item.member === member.name);
+          return [
+            member.name,
+            Array.from(new Set(payments.map((item) => item.month).filter(Boolean))).join(", "),
+            payments.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+          ];
+        });
+      }
+      exportRowsCsv("muziki-tableau-tresorerie.csv", headers, rows);
+    };
 
     const hub = document.createElement("div");
     hub.id = "muziki-cotisations-hub";
     hub.style.cssText = "margin:12px 0;padding:14px;border:1px solid #cbd5e1;border-radius:14px;background:#ffffff;color:#0f172a;box-shadow:0 4px 16px rgba(15,23,42,0.06);";
 
     const redraw = () => {
-      const members = getMembersWithMeta();
-      const virements = readStore("muziki_virements_recus", []);
+      const finance = window.MUZIKI_FINANCIAL_DATA || {};
+      const members = Array.isArray(finance.members) ? finance.members : getMembersWithMeta();
+      const storedVirements = readStore("muziki_virements_recus", []);
+      const virements = Array.isArray(finance.contributions) && finance.contributions.length
+        ? finance.contributions
+        : storedVirements;
+      const target = Number(finance.monthlyTarget) || monthlyTarget;
+      const megaRows = filterMegaRows(buildConsolidatedRows(finance, members, virements));
 
       hub.innerHTML =
         "<div style='display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:start;'>" +
@@ -7857,13 +8389,34 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
               "<label style='font-size:12px;font-weight:700;'>Diagrammes : <select id='mcot-sel-chart' style='padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;'>" +
                 CHART_CHOICES.map((c) => "<option value='" + esc(c) + "'" + (c === selectedChart ? " selected" : "") + ">" + esc(c) + "</option>").join("") +
               "</select></label>" +
+              "<button type='button' id='mcot-export-table' style='padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-weight:700;cursor:pointer;'>Exporter le tableau</button>" +
             "</div>" +
             "<div style='padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;'>" +
               (activePanel === "table"
-                ? renderTableView(selectedTable, members, selectedMember, virements, monthlyTarget)
-                : renderChartView(selectedChart, members, virements, monthlyTarget)) +
+                ? renderTableView(selectedTable, members, selectedMember, virements, target)
+                : renderChartView(selectedChart, members, virements, target, finance)) +
             "</div>" +
+            "<section style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#eff6ff;'>" +
+              "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;'>" +
+                "<strong style='font-size:12px;'>Méga tableau Excel consolidé</strong>" +
+                "<select id='mcot-sel-mega' aria-label='Vue du méga tableau' style='padding:6px;border:1px solid #cbd5e1;border-radius:7px;'>" +
+                  "<option value='all'" + (selectedMegaView === "all" ? " selected" : "") + ">Tout consolider</option>" +
+                  "<option value='members'" + (selectedMegaView === "members" ? " selected" : "") + ">Membres</option>" +
+                  "<option value='contributions'" + (selectedMegaView === "contributions" ? " selected" : "") + ">Cotisations</option>" +
+                  "<option value='loans'" + (selectedMegaView === "loans" ? " selected" : "") + ">Prêts / dettes</option>" +
+                  "<option value='expenses'" + (selectedMegaView === "expenses" ? " selected" : "") + ">Dépenses</option>" +
+                  "<option value='balances'" + (selectedMegaView === "balances" ? " selected" : "") + ">Soldes</option>" +
+                "</select>" +
+                "<input id='mcot-mega-search' type='search' value='" + esc(megaTextFilter) + "' placeholder='Filtre rapide…' aria-label='Filtrer par texte' style='min-width:140px;padding:6px;border:1px solid #cbd5e1;border-radius:7px;' />" +
+                "<select id='mcot-mega-category' aria-label='Filtrer par catégorie' style='padding:6px;border:1px solid #cbd5e1;border-radius:7px;'>" +
+                  ["all", "Membres", "Cotisations", "Prêts / dettes", "Dépenses", "Soldes"].map((category) => "<option value='" + esc(category) + "'" + (category === megaCategoryFilter ? " selected" : "") + ">" + (category === "all" ? "Toutes catégories" : esc(category)) + "</option>").join("") +
+                "</select>" +
+                "<button type='button' id='mcot-export-mega' style='padding:7px 10px;border:1px solid #0f766e;border-radius:8px;background:#0f766e;color:#fff;font-weight:800;cursor:pointer;'>Exporter CSV / Excel</button>" +
+              "</div>" +
+              "<div id='mcot-mega-table'>" + renderConsolidatedTable(megaRows) + "</div>" +
+            "</section>" +
             "<form id='mcot-virement-form' style='padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#f0fdfa;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;align-items:end;'>" +
+              "<select name='vMember' required style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
                 members.map((m) => "<option value='" + esc(m.name) + "'" + (selectedMember === m.name ? " selected" : "") + ">" + esc(m.name) + "</option>").join("") +
               "</select>" +
               "<select name='vMonth' style='padding:7px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;'>" +
@@ -7901,10 +8454,55 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
         });
       }
 
+      const megaSelect = hub.querySelector("#mcot-sel-mega");
+      if (megaSelect) {
+        megaSelect.addEventListener("change", () => {
+          selectedMegaView = megaSelect.value;
+          redraw();
+        });
+      }
+      const megaCategory = hub.querySelector("#mcot-mega-category");
+      if (megaCategory) {
+        megaCategory.addEventListener("change", () => {
+          megaCategoryFilter = megaCategory.value;
+          redraw();
+        });
+      }
+      const megaSearch = hub.querySelector("#mcot-mega-search");
+      if (megaSearch) {
+        megaSearch.addEventListener("input", () => {
+          megaTextFilter = megaSearch.value;
+          const tableContainer = hub.querySelector("#mcot-mega-table");
+          if (tableContainer) {
+            tableContainer.innerHTML = renderConsolidatedTable(
+              filterMegaRows(buildConsolidatedRows(finance, members, virements)),
+            );
+          }
+        });
+      }
+      const exportTableButton = hub.querySelector("#mcot-export-table");
+      if (exportTableButton) {
+        exportTableButton.addEventListener("click", () => exportSelectedTable(members, virements, target));
+      }
+      const exportMegaButton = hub.querySelector("#mcot-export-mega");
+      if (exportMegaButton) {
+        exportMegaButton.addEventListener("click", () => {
+          exportRowsCsv(
+            "muziki-mega-tableau-consolide.csv",
+            ["Catégorie", "Élément", "Membre", "Montant", "Devise", "Solde / restant"],
+            megaRows.map((row) => [row.category, row.label, row.member, row.amount, row.currency, row.balance]),
+          );
+        });
+      }
+
       const vForm = hub.querySelector("#mcot-virement-form");
       if (vForm) {
         vForm.addEventListener("submit", (e) => {
           e.preventDefault();
+          if (!members.length) {
+            window.alert("Ajoutez au moins un membre avant d’enregistrer un virement.");
+            return;
+          }
           const fd = new FormData(e.currentTarget);
           const mName = String(fd.get("vMember") || members[0].name);
           const mObj = members.find((x) => x.name === mName) || { name: mName, phone: "" };
@@ -7940,6 +8538,11 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
       }
     };
 
+    if (window.__MUZIKI_FINANCE_REFRESH__) {
+      window.removeEventListener("muziki:finance-data-updated", window.__MUZIKI_FINANCE_REFRESH__);
+    }
+    window.__MUZIKI_FINANCE_REFRESH__ = redraw;
+    window.addEventListener("muziki:finance-data-updated", redraw);
     cotisAnchor.insertAdjacentElement("afterend", hub);
     redraw();
   };

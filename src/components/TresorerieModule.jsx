@@ -9,8 +9,77 @@ export default function TresorerieModule({
   membreSelectionne = null,
   overridesMembres = null,
   deviseDefaut = "EUR",
+  historiqueCotisations = [],
+  prets = [],
+  depenses = [],
+  soldeCompte = 0,
+  cotisationMensuelle = 0,
 }) {
   const [ongletActif, setOngletActif] = React.useState("cotisations");
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const members = membresFiltres.map((member, index) => ({
+      id: member?.id ?? String(index),
+      name: getNomMembreSafe(member, index, overridesMembres),
+      phone: member?.telephone || member?.phone || "",
+      status: member?.statut || "retard",
+      totalContributions: Number(getTotalCotiseMembre(member, index)) || 0,
+      paidMonths: getMoisMembre(member, index),
+    }));
+    const recordedContributions = historiqueCotisations.map((item) => ({
+      member: item.membreNom || item.member || "",
+      amount: Number(item.montant ?? item.amount) || 0,
+      year: item.annee || item.year || "",
+      month: item.mois || item.month || "",
+      mode: item.mode || item.payment_method || "",
+      date: item.date || item.paid_at || "",
+    }));
+    const membersWithoutDatedPayments = members.filter((member) =>
+      !recordedContributions.some((item) => item.member === member.name)
+    );
+    const generatedContributions = membersWithoutDatedPayments.flatMap((member) => {
+      const months = member.paidMonths.length
+        ? member.paidMonths
+        : member.totalContributions > 0
+          ? ["Cotisation"]
+          : [];
+      const amountPerMonth = months.length
+        ? member.totalContributions / months.length
+        : 0;
+      return months.map((month) => ({
+        member: member.name,
+        amount: amountPerMonth,
+        year: new Date().getFullYear(),
+        month,
+        mode: "Non renseigné",
+        date: "",
+      }));
+    });
+    const financeData = {
+      members,
+      contributions: [...recordedContributions, ...generatedContributions],
+      loans: prets,
+      expenses: depenses,
+      balance: Number(soldeCompte) || 0,
+      currency: deviseDefaut,
+      monthlyTarget: Number(cotisationMensuelle) || 0,
+    };
+    window.MUZIKI_FINANCIAL_DATA = financeData;
+    window.dispatchEvent(new Event("muziki:finance-data-updated"));
+  }, [
+    membresFiltres,
+    getNomMembreSafe,
+    overridesMembres,
+    getTotalCotiseMembre,
+    getMoisMembre,
+    historiqueCotisations,
+    prets,
+    depenses,
+    soldeCompte,
+    deviseDefaut,
+    cotisationMensuelle,
+  ]);
 
   const cardStyleLocal = {
     backgroundColor: "#ffffff",
