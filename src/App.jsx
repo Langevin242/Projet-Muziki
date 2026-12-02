@@ -17,6 +17,7 @@ import { CoucheInstallationMuziki } from "./muzikiFeatures";
 const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
 import axios from 'axios';
+import TresorerieModule from "./components/TresorerieModule";
 
 const API =
   (typeof import.meta !== 'undefined' &&
@@ -1527,168 +1528,8 @@ export default function App() {
   const peutAllerAvant = indexHist < historique.length - 1;
 
   const texteNonAJour =
-    membresNonAJour.length > 0
-      ? `Membres non a jour (${membresNonAJour.length}) : ${membresNonAJour.map((m, idx) => {
-                      const nomM = resoudreNomMembreTransparent(m, idx, overridesMembres);
-                      const anneeCourante = String(new Date().getFullYear());
-                      const montantDefaut = String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20);
-                      return (
-                        <div
-                          key={m?.id ?? idx}
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: '#fff7ed',
-                            border: '1px solid #fed7aa',
-                            marginBottom: '6px',
-                            fontSize: '12px',
-                          }}
-                        >
-      <CoucheInstallationMuziki />
-                          <span style={{ fontWeight: '700', color: '#9a3412' }}>{nomM}</span>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (typeof ouvrirModaleEditionMembre === 'function') {
-                                  ouvrirModaleEditionMembre({ ...m, nom: nomM });
-                                }
-                                if (typeof setJournalAudit === 'function') {
-                                  setJournalAudit((prev) => [{
-                                    id: 'mod-cot-' + Date.now(),
-                                    heure: new Date().toLocaleTimeString(),
-                                    categorie: 'CORRECTION_PROFIL',
-                                    detail: 'Correction profil/cotisation pour ' + nomM,
-                                  }, ...(prev || [])]);
-                                }
-                              }}
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border: '1px solid #94a3b8',
-                                backgroundColor: '#f8fafc',
-                                color: '#0f172a',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Modifier profil
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => ouvrirModaleContactMembre(m, e)}
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border: '1px solid #cbd5e1',
-                                backgroundColor: '#ffffff',
-                                color: '#1e293b',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Contacter
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEncaissementModal({
-                                  membreId: m?.id ?? null,
-                                  membreNom: nomM,
-                                  montant: montantDefaut,
-                                  annee: anneeCourante,
-                                  mode: 'especes',
-                                })
-                              }
-                              style={{
-                                padding: '4px 9px',
-                                borderRadius: '6px',
-                                border: 'none',
-                                backgroundColor: '#10b981',
-                                color: '#ffffff',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Encaisser
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const mt = Number(montantDefaut) || 20;
-                                const refVir = 'VIR-' + Date.now().toString().slice(-6);
-                                const dateJour = new Date().toISOString().slice(0, 10);
-                                const mvt = {
-                                  id: 'vir-' + Date.now(),
-                                  membreId: m?.id ?? null,
-                                  membreNom: nomM,
-                                  montant: mt,
-                                  devise: deviseDefaut || 'EUR',
-                                  mode: 'virement',
-                                  annee: anneeCourante,
-                                  date: dateJour,
-                                  reference: refVir,
-                                  confirmationMembre: 'Confirme automatiquement au membre',
-                                };
-                                if (typeof setHistoriqueCotisations === 'function') {
-                                  setHistoriqueCotisations((prev) => {
-                                    const next = [mvt, ...(prev || [])];
-                                    try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(next)); } catch {}
-                                    return next;
-                                  });
-                                }
-                                if (typeof setNotificationsMembres === 'function') {
-                                  setNotificationsMembres((prev) => {
-                                    const next = [{
-                                      id: 'conf-vir-' + Date.now(),
-                                      membreNom: nomM,
-                                      message: 'Confirmation automatique : votre virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') est bien encaisse.',
-                                      date: new Date().toLocaleString(),
-                                    }, ...(prev || [])];
-                                    try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(next)); } catch {}
-                                    return next;
-                                  });
-                                }
-                                if (typeof ajouterNotificationBanque === 'function') {
-                                  ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' encaisse pour ' + nomM + ' (' + refVir + ').');
-                                }
-                                if (typeof setJournalAudit === 'function') {
-                                  setJournalAudit((prev) => [{
-                                    id: 'aud-vir-' + Date.now(),
-                                    heure: new Date().toLocaleTimeString(),
-                                    categorie: 'VIREMENT_ENCAISSE',
-                                    detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.',
-                                  }, ...(prev || [])]);
-                                }
-                                if (typeof showToast === 'function') {
-                                  showToast('Virement encaisse & membre confirme : ' + nomM);
-                                }
-                              }}
-                              style={{
-                                padding: '4px 9px',
-                                borderRadius: '6px',
-                                border: 'none',
-                                backgroundColor: '#1d4ed8',
-                                color: '#ffffff',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Virement → Encaisser
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    }).join(', ')}`
+    typeof membresNonAJour !== "undefined" && Array.isArray(membresNonAJour) && membresNonAJour.length > 0
+      ? `Membres non a jour : ${membresNonAJour.map((m, i) => (typeof getNomMembreSafe === "function" ? getNomMembreSafe(m, i) : (m?.nom || m?.name || `Membre ${i + 1}`))).join(', ')}`
       : 'Tous les membres sont a jour';
 
   const texteAbsencesDeux =
@@ -2478,8 +2319,90 @@ export default function App() {
                   : `ESSAI ${etatEssai.joursRestants}J`}
               </span>
             </div>
-          </div>
-        </div>
+        
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </div>
+      </header>
+      </div>
       </header>
 
       <main style={mainStyle}>
@@ -2547,7 +2470,7 @@ export default function App() {
                   Radar &amp; Simulateur
                 </button>
               </div>
-            </div>
+            
 
             <div
               style={{
@@ -2559,7 +2482,7 @@ export default function App() {
               onClick={() => naviguer('president', 'dashboard')}
             >
               <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>President</h2>
-            </div>
+            
             <div
               style={{
                 ...cardStyle,
@@ -2570,7 +2493,7 @@ export default function App() {
               onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
             >
               <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Tresorier</h2>
-            </div>
+            
             <div
               style={{
                 ...cardStyle,
@@ -2581,7 +2504,7 @@ export default function App() {
               onClick={() => naviguer('secretaire', 'odj_pv')}
             >
               <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secretaire</h2>
-            </div>
+            
           </>
         )}
 
@@ -2655,8 +2578,8 @@ export default function App() {
                     }}
                   >
                     {bandeauMessage}
-                  </div>
-                </div>
+                  
+                
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.president.bg, borderColor: colors.president.primary }}>
@@ -2675,7 +2598,6 @@ export default function App() {
                       {membres.length} ({membresAJour.length} a jour)
                     </p>
                   </div>
-                </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
                   <div
@@ -2700,7 +2622,7 @@ export default function App() {
                       {projection30j.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
-                </div>
+                
 
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
@@ -2819,7 +2741,6 @@ export default function App() {
                       Reset
                     </button>
                   </div>
-                </div>
 
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
                   Ordres du jour ({ordresDuJour.length})
@@ -2993,7 +2914,7 @@ export default function App() {
                   <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
                     Base sur {membres.length} membres ({COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}/mois) et {tauxRecouvrementPct}% de recouvrement.
                   </p>
-                </div>
+                
 
                 
 
@@ -3024,7 +2945,7 @@ export default function App() {
                       }}
                     />
                   </div>
-                </div>
+                
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
@@ -3043,7 +2964,6 @@ export default function App() {
                       {resteNetEstime.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
-                </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
                   <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
@@ -3062,7 +2982,6 @@ export default function App() {
                       {totalDepensesEnCours.toLocaleString()} ${deviseDefaut} ({depenses.length})
                     </p>
                   </div>
-                </div>
 
                 <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
                   <button
@@ -3181,10 +3100,9 @@ export default function App() {
                             Encaisser
                           </button>
                         </div>
-                      </div>
                     ))
                   )}
-                </div>
+                
 
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
@@ -3207,7 +3125,7 @@ export default function App() {
                       <span style={{ color: '#1e293b' }}>{entry.detail}</span>
                     </div>
                   ))}
-                </div>
+                
               </>
             )}
 
@@ -3256,11 +3174,9 @@ export default function App() {
                   <button type="button" onClick={() => { if (typeof setEncaissementModal === 'function') setEncaissementModal({ membreId: m.id || null, membreNom: nomM, montant: String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20), annee: anneeActuelle, mode: 'especes' }); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Encaisser (Esp./Cheque)</button>
                   <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement → Encaisser</button>
                 </div>
-              </div>
             );
           })}
         </div>
-      </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
         <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
           Diagramme (Droite 1)
@@ -3313,7 +3229,6 @@ export default function App() {
             <div style={{ fontSize: "16px", fontWeight: 700 }}>
               Courrier officiel — {courrierApercu.destinataire}
             </div>
-          </div>
           <button
             type="button"
             onClick={() => setCourrierApercu(null)}
@@ -3397,17 +3312,15 @@ export default function App() {
             Imprimer / PDF
           </button>
         </div>
-      </div>
-    </div>
   )}
   /* MUZIKI_COURRIER_MODAL_END */
 
       </div>
-    </div>
+    
     <div style={{ marginTop: '10px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f1f5f9', fontSize: '11px', color: '#334155' }}>
       <strong>Transparence active :</strong> Croise = <code>{optCroiseLeft1}</code> | Dynamique = <code>{optDynamiqueLeft2}</code> | Diagramme = <code>{optDiagrammeRight1}</code> | Power BI = <code>{optPowerBIRight2}</code> | Mouvements archives : <strong>{(historiqueCotisations || []).length}</strong>
     </div>
-  </div>,
+  ,
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
@@ -3426,7 +3339,6 @@ export default function App() {
                       {totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}
                     </p>
                   </div>
-                </div>
 
                 <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
                   <button
@@ -3486,349 +3398,16 @@ export default function App() {
                   style={inputStyle}
                 />
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
-  <button
-    type="button"
-    onClick={() => setOngletTreso4('cotisations')}
-    style={{
-      padding: '9px 10px',
-      borderRadius: '10px',
-      border: 'none',
-      cursor: 'pointer',
-      fontSize: '12px',
-      fontWeight: '800',
-      color: '#ffffff',
-      background: ongletTreso4 === 'cotisations' ? 'linear-gradient(135deg, #059669, #0d9488)' : '#475569',
-      boxShadow: ongletTreso4 === 'cotisations' ? '0 4px 12px rgba(5, 150, 105, 0.3)' : 'none',
-    }}
-  >
-    1. Tableau cotisations (Principal)
-  </button>
-  <button
-    type="button"
-    onClick={() => setOngletTreso4('virement')}
-    style={{
-      padding: '9px 10px',
-      borderRadius: '10px',
-      border: 'none',
-      cursor: 'pointer',
-      fontSize: '12px',
-      fontWeight: '800',
-      color: '#ffffff',
-      background: ongletTreso4 === 'virement' ? 'linear-gradient(135deg, #2563eb, #4f46e5)' : '#475569',
-      boxShadow: ongletTreso4 === 'virement' ? '0 4px 12px rgba(37, 99, 235, 0.3)' : 'none',
-    }}
-  >
-    2. Virement rapide
-  </button>
-  <button
-    type="button"
-    onClick={() => setOngletTreso4('tableaux')}
-    style={{
-      padding: '9px 10px',
-      borderRadius: '10px',
-      border: 'none',
-      cursor: 'pointer',
-      fontSize: '12px',
-      fontWeight: '800',
-      color: '#ffffff',
-      background: ongletTreso4 === 'tableaux' ? 'linear-gradient(135deg, #ea580c, #db2777)' : '#475569',
-      boxShadow: ongletTreso4 === 'tableaux' ? '0 4px 12px rgba(234, 88, 12, 0.3)' : 'none',
-    }}
-  >
-    3. Synth?se &amp; stats
-  </button>
-  <button
-    type="button"
-    onClick={() => setOngletTreso4('suivi')}
-    style={{
-      padding: '9px 10px',
-      borderRadius: '10px',
-      border: 'none',
-      cursor: 'pointer',
-      fontSize: '12px',
-      fontWeight: '800',
-      color: '#ffffff',
-      background: ongletTreso4 === 'suivi' ? 'linear-gradient(135deg, #7c3aed, #2563eb)' : '#475569',
-      boxShadow: ongletTreso4 === 'suivi' ? '0 4px 12px rgba(124, 58, 237, 0.3)' : 'none',
-    }}
-  >
-    4. Suivi membres
-  </button>
-</div>
-{ongletTreso4 === 'cotisations' && (
-  <div style={cardStyle}>
-                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Tableau dynamique des cotisations
-                  </p>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                      <thead>
-                        <tr style={{ backgroundColor: '#f1f5f9', color: '#334155', textAlign: 'left' }}>
-                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Membre</th>
-                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Mois cotises</th>
-                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1', textAlign: 'right' }}>
-                            Total
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {membresFiltresTresorerie.map((m, idx) => {
-                          const moisMembre = getMoisMembre(m, idx);
-                          const totalMembre = getTotalCotiseMembre(m, idx);
-                          const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
-                          return (
-                            <tr
-                              key={m?.id ?? idx}
-                              style={{
-                                backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
-                                borderBottom: '1px solid #e2e8f0',
-                              }}
-                            >
-                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</td>
-                              <td style={{ padding: '7px 8px', color: '#334155' }}>
-                                {moisMembre.length > 0
-                                  ? `${moisMembre.length} (${moisMembre.join(', ')})`
-                                  : '0 mois'}
-                              </td>
-                              <td
-                                style={{
-                                  padding: '7px 8px',
-                                  textAlign: 'right',
-                                  fontWeight: '800',
-                                  color: estAJour ? '#047857' : '#c2410c',
-                                }}
-                              >
-                                {totalMembre.toLocaleString()} ${deviseDefaut}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-)}
-
-                <div style={cardStyle}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '8px',
-                      marginBottom: '8px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <p style={{ margin: 0, fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                      Tableau croise (Membre x Mois)
-                    </p>
-                    <select
-                      value={filtreMoisCroise}
-                      onChange={(e) => setFiltreMoisCroise(e.target.value)}
-                      style={{
-                        padding: '5px 8px',
-                        borderRadius: '7px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '11px',
-                        fontWeight: '700',
-                        backgroundColor: '#f8fafc',
-                      }}
-                    >
-                      <option value="tous">Tous les mois (Jan-Dec)</option>
-                      {MOIS_LISTE.map((mois) => (
-                        <option key={mois} value={mois}>
-                          Mois : {mois}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
-                      <thead>
-                        <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
-                          <th style={{ padding: '6px', textAlign: 'left', position: 'sticky', left: 0, backgroundColor: '#0f172a' }}>
-                            Membre
-                          </th>
-                          {(filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise]).map((mois) => (
-                            <th key={mois} style={{ padding: '6px', textAlign: 'center' }}>
-                              {mois}
-                            </th>
-                          ))}
-                          <th style={{ padding: '6px', textAlign: 'right' }}>Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {membresFiltresTresorerie.map((m, idx) => {
-                          const moisMembre = getMoisMembre(m, idx);
-                          const totalMembre = getTotalCotiseMembre(m, idx);
-                          const moisAffiches = filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise];
-                          return (
-                            <tr key={m?.id ?? idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                              <td
-                                style={{
-                                  padding: '6px',
-                                  fontWeight: '700',
-                                  color: '#1e293b',
-                                  backgroundColor: '#ffffff',
-                                  position: 'sticky',
-                                  left: 0,
-                                }}
-                              >
-                                {getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}
-                              </td>
-                              {moisAffiches.map((mois) => {
-                                const payeMois = moisMembre.includes(mois);
-                                return (
-                                  <td key={mois} style={{ padding: '4px', textAlign: 'center' }}>
-                                    <button
-                                      type="button"
-                                      onClick={() => basculerMoisMembre(m, mois, idx)}
-                                      style={{
-                                        width: '100%',
-                                        minWidth: '28px',
-                                        padding: '4px',
-                                        borderRadius: '5px',
-                                        border: payeMois ? '1px solid #10b981' : '1px solid #fca5a5',
-                                        backgroundColor: payeMois ? '#dcfce7' : '#fee2e2',
-                                        color: payeMois ? '#065f46' : '#991b1b',
-                                        fontWeight: '800',
-                                        fontSize: '10px',
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      {payeMois ? 'OK' : '-'}
-                                    </button>
-                                  </td>
-                                );
-                              })}
-                              <td style={{ padding: '6px', textAlign: 'right', fontWeight: '800', color: '#047857' }}>
-                                {totalMembre.toLocaleString()}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {membresFiltresTresorerie.map((m, idx) => {
-                  const moisMembre = getMoisMembre(m, idx);
-                  const totalMembre = getTotalCotiseMembre(m, idx);
-                  const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
-                  return (
-                    <div
-                      key={m?.id ?? idx}
-                      style={{
-                        ...cardStyle,
-                        borderLeft: `5px solid ${estAJour ? '#10b981' : '#f97316'}`,
-                        borderColor: estAJour ? '#6ee7b7' : '#fdba74',
-                        backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                        <div>
-                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
-                          <p
-                            style={{
-                              fontSize: '12px',
-                              color: estAJour ? '#047857' : '#c2410c',
-                              fontWeight: '700',
-                              margin: '2px 0 0 0',
-                            }}
-                          >
-                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {totalMembre.toLocaleString()} ${deviseDefaut}
-                          </p>
-                          <p style={{ fontSize: '11px', color: '#475569', margin: '2px 0 0 0' }}>
-                            Mois cotises ({moisMembre.length}) :{' '}
-                            {moisMembre.length > 0 ? moisMembre.join(', ') : 'Aucun mois valide'}
-                          </p>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={(e) => ouvrirModaleContactMembre(m, e)}
-                            style={{
-                              padding: '6px 9px',
-                              borderRadius: '7px',
-                              backgroundColor: '#ffffff',
-                              color: '#0f172a',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Contacter
-                          </button>
-                          <button
-                            onClick={() => setEncaissementModal({ membreId: membreSelectionne?.id, membreNom: membreSelectionne?.nom, montant: String(COTISATION_MENSUELLE), annee: String(new Date().getFullYear()), mode: 'especes' })}
-                            style={{
-                              padding: '6px 9px',
-                              borderRadius: '7px',
-                              backgroundColor: colors.tresorier.primary,
-                              color: 'white',
-                              border: 'none',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Valider Especes
-                          </button>
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '8px',
-                          marginTop: '12px',
-                          paddingTop: '10px',
-                          borderTop: '1px solid #cbd5e1',
-                        }}
-                      >
-                        <button
-                          onClick={() => imprimerEtatFinancierPdf(m, idx)}
-                          style={{
-                            flex: 1,
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: '#ffffff',
-                            color: '#1e293b',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Etat financier (PDF)
-                        </button>
-                        <button
-                          onClick={() => envoyerEtatFinancierMail(m, idx)}
-                          style={{
-                            flex: 1,
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: '#f8fafc',
-                            color: '#0f172a',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Envoyer par mail
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </>
-            )}
+              <TresorerieModule
+                estAdmin={Boolean(typeof muzikiSession !== "undefined" && (muzikiSession?.isAdmin || muzikiSession?.role === "admin"))}
+                membresFiltres={typeof membresFiltres !== "undefined" ? membresFiltres : []}
+                getMoisMembre={typeof getMoisMembre === "function" ? getMoisMembre : undefined}
+                getTotalCotiseMembre={typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : undefined}
+                getNomMembreSafe={typeof getNomMembreSafe === "function" ? getNomMembreSafe : undefined}
+                membreSelectionne={typeof membreSelectionne !== "undefined" ? membreSelectionne : null}
+                overridesMembres={typeof overridesMembres !== "undefined" ? overridesMembres : null}
+                deviseDefaut={typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR"}
+              />
 
             {sousPage === 'prets' && (
               <>
@@ -3918,7 +3497,6 @@ export default function App() {
                         -{Number(d.montant).toLocaleString()} ${deviseDefaut}
                       </span>
                     </div>
-                  </div>
                 ))}
               </>
             )}
@@ -3996,7 +3574,6 @@ export default function App() {
                       Actualiser
                     </button>
                   </div>
-                </div>
 
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
@@ -4018,7 +3595,7 @@ export default function App() {
                       <span style={{ color: '#1e293b' }}>{n.texte}</span>
                     </div>
                   ))}
-                </div>
+                
 
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 10px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
@@ -4067,7 +3644,6 @@ export default function App() {
                       Envoyer sur WhatsApp
                     </button>
                   </div>
-                </div>
               </>
             )}
           </>
@@ -4296,7 +3872,7 @@ export default function App() {
                       <div style={{ marginTop: '8px' }}>
                         <input type="text" placeholder="Noms et prenoms des freres et soeurs (ex. : Bihemi Paul, Bihemi Jeanne)" value={typeof freresSoeurs !== "undefined" ? freresSoeurs : ""} onChange={(e) => typeof setFreresSoeurs === "function" && setFreresSoeurs(e.target.value)} style={typeof inputStyle !== "undefined" ? inputStyle : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" }} />
                       </div>
-                    </div>
+                    
                     <button type="submit" style={btnPrimary('#1e293b')}>
                       Enregistrer
                     </button>
@@ -4402,8 +3978,7 @@ export default function App() {
                                 Retirer (motif)
                               </button>
                             </div>
-                          </div>
-                        </div>
+                        
                       );
                     })}
 
@@ -4429,7 +4004,7 @@ export default function App() {
                           <span style={{ color: '#64748b' }}>Retire le {r.date} (archive 2 ans)</span>
                         </div>
                       ))}
-                    </div>
+                    
                   )}
                 </>
               ) : (
@@ -4505,7 +4080,6 @@ export default function App() {
                       Retirer le membre (Demission / Radiation / Suspension / Deces)
                     </button>
                   </div>
-                </div>
               ))}
 
             {sousPage === 'docs' && (
@@ -4753,6 +4327,11 @@ export default function App() {
       ? inputStyle
       : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" };
 
+  const estAdminMuziki = Boolean(typeof muzikiSession !== "undefined" && (muzikiSession?.isAdmin || muzikiSession?.role === "admin"));
+  const [dragAdminActif, setDragAdminActif] = React.useState(false);
+  const [dragSourceKey, setDragSourceKey] = React.useState(null);
+  const [ordreCartesTreso, setOrdreCartesTreso] = React.useState(["cotisations", "virement", "stats", "membres"]);
+
   return (
     <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
       <div>
@@ -4788,7 +4367,6 @@ export default function App() {
             style={baseInputStyle}
           />
         </div>
-      </div>
 
       <div>
         <label style={{ display: "block", fontSize: "11px", fontWeight: "700", color: "#475569", marginBottom: "3px" }}>
@@ -4802,7 +4380,6 @@ export default function App() {
           style={baseInputStyle}
         />
       </div>
-    </div>
   );
 })()}
 {/* MUZIKI_EDIT_ALL_FIELDS_END */}
@@ -4826,7 +4403,7 @@ export default function App() {
               Annuler
             </button>
           </form>
-        </div>
+        
       )}
 
       {/* MODALE CONTACTER MEMBRE + PASS NUMERIQUE */}
@@ -5006,8 +4583,8 @@ export default function App() {
             >
               Fermer
             </button>
-          </div>
-        </div>
+          
+        
       )}
 
       {/* APERCU RAPPORT FINANCIER REUNION */}
@@ -5078,8 +4655,8 @@ export default function App() {
                 Fermer
               </button>
             </div>
-          </div>
-        </div>
+          
+        
       )}
 
       {/* SUPPORT */}
@@ -5176,7 +4753,7 @@ export default function App() {
                   Activer
                 </button>
               )}
-            </div>
+            
 
             <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
               <button
@@ -5267,9 +4844,9 @@ export default function App() {
                       >
                         {msg.texte}
                       </div>
-                    </div>
+                    
                   ))}
-                </div>
+                
                 <form onSubmit={envoyerChatIA} style={{ display: 'flex', gap: '6px' }}>
                   <input
                     placeholder="Posez votre question..."
@@ -5293,7 +4870,7 @@ export default function App() {
                     Envoyer
                   </button>
                 </form>
-              </div>
+              
             )}
 
             {ongletSupport === 'mail' && (
@@ -5387,10 +4964,10 @@ export default function App() {
                     </div>
                   );
                 })}
-              </div>
+              
             )}
-          </div>
-        </div>
+          
+        
       )}
 
       {/* APERCU ETAT FINANCIER MEMBRE */}
@@ -5450,8 +5027,7 @@ export default function App() {
                 Fermer
               </button>
             </div>
-          </div>
-        </div>
+        
       )}
 
       {/* APERCU DOCUMENT / PV / ODJ */}
@@ -5502,8 +5078,7 @@ export default function App() {
                 Fermer
               </button>
             </div>
-          </div>
-        </div>
+        
       )}
 
       {/* MODALE RETRAIT MEMBRE AVEC ALERTE DETTE / PRET EN COURS */}
@@ -5577,7 +5152,7 @@ export default function App() {
                     Je confirme avoir pris connaissance de cette dette/pret afin d eviter tout litige financier.
                   </span>
                 </label>
-              </div>
+              
             )}
 
             <select
@@ -5623,7 +5198,7 @@ export default function App() {
               Annuler
             </button>
           </form>
-        </div>
+        
       )}
 
       <footer
@@ -5776,10 +5351,10 @@ export default function App() {
                 Valider l&apos;encaissement
               </button>
             </div>
-          </div>
-        </div>
+          
+        
       )}
-</div>
+
   );
 }
 
