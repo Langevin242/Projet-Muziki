@@ -600,6 +600,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [superAdminOpen, setSuperAdminOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
   const [apiRole, setApiRole] = useState(() => window.MUZIKI_AUTH_CONTEXT?.role || null);
   useEffect(() => {
     const update = () => setApiRole(window.MUZIKI_AUTH_CONTEXT?.role || null);
@@ -2846,9 +2847,14 @@ export default function App() {
 
       {loginOpen && <div role="dialog" aria-modal="true" aria-label="Connexion" style={{ position: "fixed", inset: 0, zIndex: 99999, background: "rgba(15,23,42,.58)", display: "flex", justifyContent: "center", alignItems: "center", padding: 14 }}>
         <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => setLoginOpen(false)}>Fermer</button></div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => { setLoginOpen(false); setForgotPasswordOpen(false); }}>Fermer</button></div>
           <label>Identifiant ou adresse e-mail<input type="text" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
           <label>Mot de passe<PasswordInput required autoComplete="current-password" value={adminPassword} onChange={(e) =>setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label style={{ fontSize: 12 }}><input type="checkbox" checked={forgotPasswordOpen} onChange={(e) => setForgotPasswordOpen(e.target.checked)} /> Mot de passe oublié</label>
+          {forgotPasswordOpen && <div role="note" style={{ fontSize: 12, background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8, padding: 10 }}>
+            <strong>Renouveler votre mot de passe</strong>
+            <p style={{ margin: "6px 0 0" }}>Le renouvellement automatique par e-mail n'est pas encore disponible. Écrivez à <a href="mailto:langevincom+support@gmail.com?subject=Mot%20de%20passe%20oubli%C3%A9">langevincom+support@gmail.com</a> depuis l'adresse de votre association en indiquant votre identifiant. Président connecté : vous pouvez aussi définir un nouveau mot de passe pour chaque accès du bureau dans Paramètres.</p>
+          </div>}
           {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
           <button type="submit">Se connecter</button>
         </form>
