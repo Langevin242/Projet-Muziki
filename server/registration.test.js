@@ -35,6 +35,42 @@ test("configuration Gmail : STARTTLS sur 587 et TLS direct sur 465", () => {
   }
 });
 
+test("relais Gmail HTTPS : POST JSON, ok requis, sans SMTP", async () => {
+  const keys = ["MUZIKI_GMAIL_WEBHOOK_URL", "MUZIKI_GMAIL_WEBHOOK_TOKEN", "MUZIKI_PUBLIC_APP_URL", "MUZIKI_MAIL_MODE", "MUZIKI_SMTP_HOST"];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const realFetch = globalThis.fetch;
+  try {
+    delete process.env.MUZIKI_SMTP_HOST;
+    Object.assign(process.env, {
+      MUZIKI_GMAIL_WEBHOOK_URL: "https://script.example.test/exec",
+      MUZIKI_GMAIL_WEBHOOK_TOKEN: "t0ken",
+      MUZIKI_PUBLIC_APP_URL: "https://muzikigo.onrender.com",
+      MUZIKI_MAIL_MODE: "smtp",
+    });
+    const calls = [];
+    let reply = { ok: true };
+    globalThis.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, json: async () => reply }; };
+    const { transport } = mailConfig();
+    await transport.sendMail({ from: "a@b.fr", to: "x@y.fr", subject: "S", text: "T", html: '<img src="cid:muziki-logo">' });
+    const body = JSON.parse(calls[0].init.body);
+    assert.equal(calls[0].init.method, "POST");
+    assert.equal(calls[0].init.headers["Content-Type"], "text/plain;charset=utf-8");
+    assert.equal(body.token, "t0ken");
+    assert.equal(body.fromName, "Muziki");
+    assert.match(body.html, /muzikigo\.onrender\.com\/logo\.png/);
+    reply = { ok: false, error: "x" };
+    await assert.rejects(() => transport.sendMail({ to: "x@y.fr", subject: "S", text: "T" }), /Relais Gmail/);
+    delete process.env.MUZIKI_GMAIL_WEBHOOK_TOKEN;
+    assert.throws(() => mailConfig(), /MUZIKI_GMAIL_WEBHOOK_TOKEN/);
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
 test("la file vide ne dépend pas de la configuration SMTP", async () => {
   let checked = false;
   const registration = createRegistration({

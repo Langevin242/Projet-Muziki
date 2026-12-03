@@ -35,6 +35,16 @@ export function mailConfig() {
     return { preview: true, from, appUrl: appUrl.href.replace(/\/+$/, "") };
   }
   if (mode !== "smtp") throw new Error("Mode d'envoi invalide.");
+  const webhookUrl = process.env.MUZIKI_GMAIL_WEBHOOK_URL?.trim();
+  if (webhookUrl) {
+    const token = process.env.MUZIKI_GMAIL_WEBHOOK_TOKEN?.trim();
+    if (!token) throw new Error("Configuration relais Gmail manquante : MUZIKI_GMAIL_WEBHOOK_TOKEN.");
+    let relay;
+    try { relay = new URL(webhookUrl); } catch { throw new Error("MUZIKI_GMAIL_WEBHOOK_URL invalide."); }
+    if (relay.protocol !== "https:") throw new Error("MUZIKI_GMAIL_WEBHOOK_URL doit utiliser https.");
+    const baseUrl = appUrl.href.replace(/\/+$/, "");
+    return { transport: { sendMail: (message) => sendViaWebhook(relay.href, token, message, baseUrl) }, from, appUrl: baseUrl };
+  }
   const missing = ["MUZIKI_SMTP_HOST", "MUZIKI_SMTP_USER", "MUZIKI_SMTP_PASSWORD"]
     .filter((name) => !process.env[name]?.trim());
   if (missing.length) throw new Error(`Configuration SMTP manquante : ${missing.join(", ")}.`);
@@ -51,6 +61,30 @@ export function mailConfig() {
     auth: { user, pass }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
   });
   return { transport, from, appUrl: appUrl.href.replace(/\/+$/, "") };
+}
+
+async function sendViaWebhook(url, token, message, appUrl) {
+  const extra = (message.attachments || []).filter((a) => typeof a.content === "string");
+  const text = [message.text, ...extra.map((a) => `\n---\n${a.content}`)].join("");
+  const escape = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const html = [
+    (message.html || "").replace(/cid:muziki-logo/g, `${appUrl}/logo.png`),
+    ...extra.map((a) => `<hr><pre style="white-space:pre-wrap;font-family:inherit">${escape(a.content)}</pre>`),
+  ].join("");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ token, to: message.to, subject: message.subject, text, html, fromName: "Muziki", replyTo: message.replyTo || message.from }),
+    redirect: "follow",
+    signal: AbortSignal.timeout(20000),
+  });
+  let result = null;
+  try { result = await response.json(); } catch { /* réponse non JSON */ }
+  if (!response.ok || result?.ok !== true) {
+    console.error(`Relais Gmail : échec d'envoi (HTTP ${response.status}${result?.error ? `, ${String(result.error).slice(0, 200)}` : ""}).`);
+    throw new Error("Relais Gmail : envoi refusé ou indisponible.");
+  }
+  return result;
 }
 
 function verificationMessage(from, to, appUrl, token) {
