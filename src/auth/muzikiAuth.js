@@ -163,17 +163,18 @@ export async function createAccessState({
   trialStartDate = new Date().toISOString(),
   isPaidVersion = false,
 }) {
-  const passwordValues = [mainPassword, ...Object.values(modulePasswords || {})];
+  const passwordValues = [mainPassword, ...Object.values(modulePasswords || {}).filter((p) => p)];
   const invalidPassword = passwordValues.find((password) => !evaluatePasswordRules(password).isValid);
   if (invalidPassword !== undefined) {
     throw new Error(evaluatePasswordRules(invalidPassword).summary);
   }
+  const hashOptional = (password) => (password ? hashPassword(password) : Promise.resolve(null));
   const [mainPasswordHash, presidentPasswordHash, treasurerPasswordHash, secretaryPasswordHash] =
     await Promise.all([
       hashPassword(mainPassword),
-      hashPassword(modulePasswords?.president || ""),
-      hashPassword(modulePasswords?.treasurer || ""),
-      hashPassword(modulePasswords?.secretaire || ""),
+      hashOptional(modulePasswords?.president),
+      hashOptional(modulePasswords?.treasurer),
+      hashOptional(modulePasswords?.secretaire),
     ]);
   const state = {
     loginId: String(loginId || "").trim(),

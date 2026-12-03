@@ -1,4 +1,5 @@
 ﻿import React from "react";
+import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./PaginationMembres";
 
 export default function TresorerieModule({
   membresFiltres = [],
@@ -14,8 +15,100 @@ export default function TresorerieModule({
   depenses = [],
   soldeCompte = 0,
   cotisationMensuelle = 0,
+  membres = [],
+  absences = [],
 }) {
   const [ongletActif, setOngletActif] = React.useState("cotisations");
+  const anneeCourante = new Date().getFullYear();
+  const [filtreSituation, setFiltreSituation] = React.useState("tous");
+  const [anneeSituation, setAnneeSituation] = React.useState(String(anneeCourante));
+  const [rechercheSituation, setRechercheSituation] = React.useState("");
+  const [pageSituation, setPageSituation] = React.useState(1);
+
+  React.useEffect(() => {
+    setPageSituation(1);
+  }, [filtreSituation, anneeSituation, rechercheSituation]);
+
+  const anneesDisponibles = React.useMemo(() => {
+    const set = new Set([anneeCourante, anneeCourante - 1]);
+    historiqueCotisations.forEach((h) => {
+      const a = Number(h?.annee ?? h?.year);
+      if (a) set.add(a);
+    });
+    return [...set].sort((a, b) => b - a);
+  }, [historiqueCotisations, anneeCourante]);
+
+  const lignesSituation = React.useMemo(() => {
+    const annee = Number(anneeSituation);
+    const cible = Number(cotisationMensuelle) || 0;
+    const moisEcoules = annee < anneeCourante ? 12 : annee > anneeCourante ? 0 : new Date().getMonth() + 1;
+    const norm = (v) => String(v || "").trim().toLowerCase();
+    const source = membres.length ? membres : membresFiltres;
+    return source.map((m, idx) => {
+      const nom = getNomMembreSafe(m, idx, overridesMembres);
+      const lignes = historiqueCotisations.filter((h) => {
+        if (Number(h?.annee ?? h?.year) !== annee) return false;
+        const idH = h?.membreId ?? h?.member_id;
+        if (idH != null && m?.id != null) return String(idH) === String(m.id);
+        return norm(h?.membreNom || h?.member) === norm(nom);
+      });
+      const somme = (type) =>
+        lignes
+          .filter((h) => (type ? h?.type === type : h?.type !== "aide" && h?.type !== "exceptionnelle"))
+          .reduce((s, h) => s + (Number(h?.montant ?? h?.amount) || 0), 0);
+      let mensuelles = somme(null);
+      if (!lignes.length && annee === anneeCourante) mensuelles = Number(getTotalCotiseMembre(m, idx)) || 0;
+      const aides = somme("aide");
+      const exceptionnelles = somme("exceptionnelle");
+      const total = mensuelles + aides + exceptionnelles;
+      const solde = mensuelles - cible * moisEcoules;
+      const aJour = solde >= 0;
+      const dettes = prets
+        .filter((p) => norm(p?.nom_membre) === norm(nom))
+        .reduce((s, p) => s + (Number(p?.montant) || 0), 0);
+      const mesAbsences = absences.filter((a) => {
+        const idA = a?.membre_id ?? a?.membreId;
+        if (idA != null && m?.id != null) return String(idA) === String(m.id);
+        return norm(a?.nom_membre || a?.membreNom || a?.nom) === norm(nom);
+      });
+      const nbPresences = mesAbsences.filter((a) => norm(a?.statut ?? a?.type) === "present").length;
+      return {
+        key: m?.id ?? idx,
+        nom,
+        solde,
+        aJour,
+        eligible: aJour && dettes <= 0,
+        pct: cible > 0 ? Math.round((mensuelles / (cible * 12)) * 100) : 0,
+        mensuelles,
+        aides,
+        exceptionnelles,
+        total,
+        presences: nbPresences,
+        absences: mesAbsences.length - nbPresences,
+      };
+    });
+  }, [membres, membresFiltres, historiqueCotisations, absences, prets, anneeSituation, anneeCourante,
+    cotisationMensuelle, getNomMembreSafe, getTotalCotiseMembre, overridesMembres]);
+
+  const lignesAffichees = lignesSituation.filter((l) => {
+    if (rechercheSituation && !l.nom.toLowerCase().includes(rechercheSituation.trim().toLowerCase())) return false;
+    if (filtreSituation === "a_jour") return l.aJour;
+    if (filtreSituation === "en_retard") return !l.aJour;
+    if (filtreSituation === "eligible_credit") return l.eligible;
+    return true;
+  });
+
+  const nbPagesSituation = Math.max(1, Math.ceil(lignesAffichees.length / TAILLE_PAGE_MEMBRES));
+  const pageSituationCourante = Math.min(pageSituation, nbPagesSituation);
+  const lignesPage = lignesAffichees.slice(
+    (pageSituationCourante - 1) * TAILLE_PAGE_MEMBRES,
+    pageSituationCourante * TAILLE_PAGE_MEMBRES
+  );
+
+  const fmt = (v) =>
+    typeof formaterMontant === "function"
+      ? formaterMontant(v, deviseDefaut)
+      : `${Number(v || 0).toLocaleString()} ${deviseDefaut}`;
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
@@ -92,9 +185,114 @@ export default function TresorerieModule({
   const tabs = [
     { id: "cotisations", label: "Cotisations", grad: "linear-gradient(135deg, #059669, #0d9488)" },
     { id: "virement", label: "Virement & Reçu WA", grad: "linear-gradient(135deg, #0f766e, #2563eb)" },
+    { id: "situation", label: "Situation membres", grad: "linear-gradient(135deg, #7c3aed, #2563eb)" },
   ];
 
+  const renderSituation = () => {
+    const th = { padding: "7px 8px", borderBottom: "1px solid #cbd5e1", whiteSpace: "nowrap" };
+    const thR = { ...th, textAlign: "right" };
+    const td = { padding: "7px 8px" };
+    const tdR = { ...td, textAlign: "right" };
+    const somme = (cle) => lignesAffichees.reduce((s, l) => s + l[cle], 0);
+    const champ = { padding: "7px 8px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "12px" };
+    return (
+      <div style={{ width: "100%" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
+          <select value={filtreSituation} onChange={(e) => setFiltreSituation(e.target.value)} style={champ}>
+            <option value="tous">Tous les membres</option>
+            <option value="a_jour">Membres à jour de cotisation</option>
+            <option value="en_retard">Membres en retard</option>
+            <option value="eligible_credit">Éligibles crédit / aide</option>
+          </select>
+          <select value={anneeSituation} onChange={(e) => setAnneeSituation(e.target.value)} style={champ}>
+            {anneesDisponibles.map((a) => (
+              <option key={a} value={String(a)}>{a}</option>
+            ))}
+          </select>
+          <input
+            type="search"
+            placeholder="Rechercher un membre..."
+            value={rechercheSituation}
+            onChange={(e) => setRechercheSituation(e.target.value)}
+            style={{ ...champ, flex: "1 1 160px" }}
+          />
+        </div>
+        <p style={{ margin: "0 0 8px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
+          Situation individuelle des membres
+        </p>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
+            <thead>
+              <tr style={{ backgroundColor: "#f1f5f9", color: "#334155", textAlign: "left" }}>
+                <th style={th}>Membre</th>
+                <th style={thR}>Solde à date</th>
+                <th style={th}>Statut</th>
+                <th style={th}>Éligibilité crédit / aide</th>
+                <th style={thR}>% Cotisé</th>
+                <th style={thR}>Cotisations mensuelles</th>
+                <th style={thR}>Aides d'activité</th>
+                <th style={thR}>Cotisations exceptionnelles</th>
+                <th style={thR}>Total versé sur l'année</th>
+                <th style={th}>Absences / Présences</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lignesAffichees.length === 0 && (
+                <tr>
+                  <td colSpan={10} style={{ ...td, color: "#64748b" }}>Aucun membre.</td>
+                </tr>
+              )}
+              {lignesPage.map((l) => (
+                <tr key={l.key} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                  <td style={{ ...td, fontWeight: "700", color: "#1e293b" }}>{l.nom}</td>
+                  <td style={{ ...tdR, fontWeight: "700", color: l.solde >= 0 ? "#047857" : "#c2410c" }}>{fmt(l.solde)}</td>
+                  <td style={td}>
+                    <span
+                      style={{
+                        padding: "2px 8px",
+                        borderRadius: "999px",
+                        fontWeight: "800",
+                        backgroundColor: l.aJour ? "#dcfce7" : "#ffedd5",
+                        color: l.aJour ? "#166534" : "#9a3412",
+                      }}
+                    >
+                      {l.aJour ? "À jour" : "En retard"}
+                    </span>
+                  </td>
+                  <td style={td}>{l.eligible ? "Éligible" : "Non éligible"}</td>
+                  <td style={tdR}>{l.pct} %</td>
+                  <td style={tdR}>{fmt(l.mensuelles)}</td>
+                  <td style={tdR}>{fmt(l.aides)}</td>
+                  <td style={tdR}>{fmt(l.exceptionnelles)}</td>
+                  <td style={{ ...tdR, fontWeight: "800" }}>{fmt(l.total)}</td>
+                  <td style={td}>{l.absences} / {l.presences}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr style={{ backgroundColor: "#f1f5f9", fontWeight: "800", color: "#1e293b" }}>
+                <td style={td}>Total ({lignesAffichees.length})</td>
+                <td style={tdR}>{fmt(somme("solde"))}</td>
+                <td style={td}></td>
+                <td style={td}></td>
+                <td style={td}></td>
+                <td style={tdR}>{fmt(somme("mensuelles"))}</td>
+                <td style={tdR}>{fmt(somme("aides"))}</td>
+                <td style={tdR}>{fmt(somme("exceptionnelles"))}</td>
+                <td style={tdR}>{fmt(somme("total"))}</td>
+                <td style={td}>{somme("absences")} / {somme("presences")}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <PaginationMembres page={pageSituationCourante} nbPages={nbPagesSituation} onChange={setPageSituation} />
+      </div>
+    );
+  };
+
   const renderBloc = (blocId) => {
+    if (blocId === "situation") return renderSituation();
+
     if (blocId === "cotisations") {
       return (
         <>
@@ -170,7 +368,7 @@ export default function TresorerieModule({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+          gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
           gap: "8px",
           marginBottom: "10px",
         }}

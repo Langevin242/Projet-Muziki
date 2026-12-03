@@ -1,10 +1,10 @@
-import {
+﻿import {
   ACCESS_STATE_STORAGE_KEY,
   isFirstTrialMonthActive,
   authenticateMainLogin,
   protectAccessState,
   createAccessState,
-  activatePaidVersionWithNotice,
+  resetModulePassword,  activatePaidVersionWithNotice,
 } from "./auth/muzikiAuth";
 import { ModuleAccessGate } from "./auth/MuzikiAuthComponents";
 import LangevincomButton from "./components/LangevincomButton";
@@ -18,6 +18,8 @@ const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
 import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
+import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
+import { PAYS_DEVISES, DEVISES, montantsPourDevise } from "./data/paysDevises";
 
 const API = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
@@ -336,6 +338,11 @@ async function ouvrirOuCreerSessionApi({
       return ouvrirSessionApi({ loginId, password });
     }
   }
+}
+
+function nettoyerDevise(valeur, repli = "EUR") {
+  const propre = String(valeur || "").replace(/\s*\(\s*\)/g, "").trim();
+  return propre || repli;
 }
 
 function autoriserEcritureGlobale() {
@@ -787,6 +794,7 @@ export default function App() {
 
   const [moisParMembre, setMoisParMembre] = useState({});
   const [encaissementModal, setEncaissementModal] = useState(null);
+  const [pageMembres, setPageMembres] = useState(1);
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
     try {
       return localStorage.getItem('muziki_devise_defaut') || 'EUR';
@@ -1647,6 +1655,23 @@ export default function App() {
     }
   };
 
+  const MEMBRES_INITIAUX = [
+    'Kembela Bihemi', 'Alfred Mbanza', 'Anicet Loubassou', 'Blaise Matingou', 'Brice Mbanza',
+    'Ebemba Karl', 'Jacques Moussikanda', 'Mbemba Hilaire', 'Rodrigue Vunzu', 'Jean Trimo Longa',
+    'Ildevert Mavoungou', 'Dalin Bantsimba', 'Arnaud Nzougou',
+  ];
+
+  const chargerListeMembresInitiale = async () => {
+    if (!verifierAccesEcriture()) return;
+    try {
+      const response = await axios.post(`${API}/api/members/bulk`, { members: MEMBRES_INITIAUX });
+      await chargerDonnees();
+      showToast(`Liste chargée : ${response.data.inserted} ajouté(s), ${response.data.skipped} déjà présent(s).`);
+    } catch (err) {
+      notifierErreurApi(err, 'Erreur chargement de la liste des membres', showToast);
+    }
+  };
+
   const ajouterMembre = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
@@ -1914,13 +1939,33 @@ export default function App() {
   const ordresDuJour = docs.filter((d) => d.type_doc === 'ordre_du_jour');
   const comptesRendus = docs.filter((d) => d.type_doc === 'compte_rendu');
 
-  const membresFiltresTresorerie = membres.filter((m) => {
-    const matchNom = (membreSelectionne?.nom || '').toLowerCase().includes(recherche.toLowerCase());
+  const estMembreVisible = (m) => {
+    const nomM = (m?.nom || '').trim().toLowerCase();
+    if (!nomM || ['marie kabila', 'jean mukendi', 'sylvie ngoy'].includes(nomM)) return false;
+    return !(membresRetires || []).some(
+      (r) =>
+        (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
+        ((r?.nom || '').trim().toLowerCase() !== '' && (r?.nom || '').trim().toLowerCase() === nomM)
+    );
+  };
+  const membresVisibles = membres.filter(estMembreVisible);
+
+  const membresFiltresTresorerie = membresVisibles.filter((m) => {
+    const matchNom = (m?.nom || '').toLowerCase().includes(recherche.toLowerCase());
     if (!matchNom) return false;
-    if (filtreStatut === 'paye') return membreSelectionne?.statut === 'paye';
-    if (filtreStatut === 'retard') return membreSelectionne?.statut !== 'paye';
+    if (filtreStatut === 'paye') return m?.statut === 'paye';
+    if (filtreStatut === 'retard') return m?.statut !== 'paye';
     return true;
   });
+  const membresSecretaireFiltres = membresVisibles.filter((m) =>
+    (m.nom || '').toLowerCase().includes(recherche.toLowerCase())
+  );
+  const nbPagesMembres = Math.max(1, Math.ceil(membresSecretaireFiltres.length / TAILLE_PAGE_MEMBRES));
+  const pageMembresCourante = Math.min(pageMembres, nbPagesMembres);
+  const membresSecretairePage = membresSecretaireFiltres.slice(
+    (pageMembresCourante - 1) * TAILLE_PAGE_MEMBRES,
+    pageMembresCourante * TAILLE_PAGE_MEMBRES
+  );
 
   const construireTexteRapportFinancier = () => {
     const lignesMembres = membres.map((m, idx) => {
@@ -3278,7 +3323,28 @@ export default function App() {
               >
                 ODJ &amp; PV
               </button>
+              <button
+                onClick={() => naviguer('president', 'acces_bureau')}
+                style={{
+                  ...btnPrimary('#0f766e'),
+                  flex: 1,
+                  marginBottom: 0,
+                  opacity: sousPage === 'acces_bureau' ? 1 : 0.65,
+                  fontSize: '12px',
+                  padding: '10px 8px',
+                }}
+              >
+                Accès bureau
+              </button>
             </div>
+
+            {sousPage === 'acces_bureau' && (
+              <AccesBureauPresident
+                accessState={muzikiAccessState}
+                onSave={sauvegarderMuzikiAccessState}
+                showToast={showToast}
+              />
+            )}
 
             {sousPage === 'dashboard' && (
               <>
@@ -3959,7 +4025,7 @@ export default function App() {
                 />
 
               <TresorerieModule
-                membresFiltres={typeof membresFiltres !== "undefined" ? membresFiltres : []}
+                membresFiltres={membresFiltresTresorerie}
                 formaterMontant={formaterMontant}
                 getMoisMembre={typeof getMoisMembre === "function" ? getMoisMembre : undefined}
                 getTotalCotiseMembre={typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : undefined}
@@ -3972,6 +4038,8 @@ export default function App() {
                 depenses={depenses}
                 soldeCompte={soldeCompte}
                 cotisationMensuelle={COTISATION_MENSUELLE}
+                membres={membresVisibles}
+                absences={absences}
               />
               </>
             )}
@@ -4353,6 +4421,13 @@ export default function App() {
             {sousPage === 'membres' &&
               (!membreSelectionne ? (
                 <>
+                  <button
+                    type="button"
+                    onClick={chargerListeMembresInitiale}
+                    style={{ ...btnPrimary(colors.secretaire.primary), marginBottom: '10px' }}
+                  >
+                    Charger la liste des 13 membres
+                  </button>
                   <form onSubmit={ajouterMembre} style={cardStyle}>
                     <p style={{ fontWeight: '700', marginBottom: '12px', color: colors.secretaire.text }}>
                       Ajouter un membre
@@ -4451,23 +4526,11 @@ export default function App() {
                   <input
                     placeholder="Rechercher un membre..."
                     value={recherche}
-                    onChange={(e) => setRecherche(e.target.value)}
+                    onChange={(e) => { setRecherche(e.target.value); setPageMembres(1); }}
                     style={inputStyle}
                   />
 
-                  {membres
-                    .filter((m) => {
-                      const nomM = (m?.nom || '').trim().toLowerCase();
-                      if (!nomM || ['marie kabila', 'jean mukendi', 'sylvie ngoy'].includes(nomM)) return false;
-                      const estRetire = (membresRetires || []).some(
-                        (r) =>
-                          (r?.id !== undefined && m?.id !== undefined && String(r.id) === String(m.id)) ||
-                          ((r?.nom || '').trim().toLowerCase() !== '' &&
-                            (r?.nom || '').trim().toLowerCase() === nomM)
-                      );
-                      if (estRetire) return false;
-                      return (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
-                    })
+                  {membresSecretairePage
                     .map((m, idx) => {
                       const detteM = getTotalPretsDuMembre(m?.nom);
                       return (
@@ -4552,6 +4615,8 @@ export default function App() {
                         </div>
                       );
                     })}
+
+                  <PaginationMembres page={pageMembresCourante} nbPages={nbPagesMembres} onChange={setPageMembres} />
 
                   {membresRetires.length > 0 && (
                     <div style={{ ...cardStyle, borderLeft: '4px solid #dc2626' }}>
@@ -7744,6 +7809,55 @@ export default function App() {
 
 
 
+function AccesBureauPresident({ accessState, onSave, showToast }) {
+  const [valeurs, setValeurs] = useState({ treasurer: "", secretaire: "" });
+  const [erreur, setErreur] = useState("");
+  const roles = [
+    ["treasurer", "Trésorier"],
+    ["secretaire", "Secrétaire"],
+  ];
+  const creer = async (cle, libelle) => {
+    setErreur("");
+    if (!accessState) {
+      setErreur("Configuration d’accès indisponible.");
+      return;
+    }
+    const res = await resetModulePassword({ state: accessState, moduleKey: cle, newPassword: valeurs[cle] });
+    if (!res.ok) {
+      setErreur(res.error);
+      return;
+    }
+    await onSave(res.state);
+    setValeurs((v) => ({ ...v, [cle]: "" }));
+    showToast(`Accès ${libelle} enregistré.`);
+  };
+  return (
+    <div style={{ display: "grid", gap: "12px" }}>
+      <h3 style={{ margin: 0 }}>Accès du bureau</h3>
+      <p style={{ margin: 0, fontSize: "13px" }}>
+        Définis ici le mot de passe du Trésorier et du Secrétaire (7 caractères minimum, une majuscule, un chiffre, un caractère spécial).
+      </p>
+      {roles.map(([cle, libelle]) => (
+        <div key={cle} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+          <strong style={{ minWidth: "90px" }}>{libelle}</strong>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={valeurs[cle]}
+            onChange={(e) => setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
+            placeholder="Mot de passe"
+            style={{ flex: 1, minWidth: "140px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
+          />
+          <button type="button" className="muziki-home-button" onClick={() => creer(cle, libelle)}>
+            {accessState?.modules?.[cle]?.passwordHash ? "Modifier" : "Créer"}
+          </button>
+        </div>
+      ))}
+      {erreur && <div style={{ color: "#b91c1c", fontSize: "13px" }}>{erreur}</div>}
+    </div>
+  );
+}
+
 if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
   window.__MUZIKI_CONNEXION_BOUND__ = true;
   window.addEventListener("muziki:open-signup", () => {
@@ -7761,6 +7875,15 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     })[character]);
     const overlay = document.createElement("div");
     overlay.id = "muziki-connexion-modal-overlay";
+    const selectStyle = "display:block;width:100%;margin-top:3px;padding:5px 4px;font-size:12px;border-radius:6px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;";
+    const optionsPour = (valeurs, courante) => valeurs.map((v) => "<option value='" + escapeAttribute(v) + "'" + (String(v) === String(courante) ? " selected" : "") + ">" + escapeAttribute(v) + "</option>").join("");
+    const savedCotisationTexte = String(savedRaw.cotisation || "");
+    const paysInitial = PAYS_DEVISES.some((p) => p[0] === savedRaw.pays) ? savedRaw.pays : "France";
+    const deviseInitiale = DEVISES.includes(savedRaw.devise)
+      ? savedRaw.devise
+      : (DEVISES.find((d) => savedCotisationTexte.toUpperCase().includes(d)) || PAYS_DEVISES.find((p) => p[0] === paysInitial)[1]);
+    const optionsPays = optionsPour(PAYS_DEVISES.map((p) => p[0]), paysInitial);
+    const optionsDevise = optionsPour(DEVISES, deviseInitiale);
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
     overlay.innerHTML =
       "<div style='width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 20px 45px rgba(15,23,42,0.3);box-sizing:border-box;font-family:inherit;'>" +
@@ -7770,27 +7893,34 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         "</div>" +
         "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
           "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escapeAttribute(savedRaw.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Logo (URL ou fichier dans /public, ex. : /logo.png)<input name='logo' type='text' value='" + escapeAttribute(savedRaw.logo) + "' placeholder='/logo.png' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Telephone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Nom du President<input name='presidentNom' type='text' value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
-            "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
-            "<label style='font-weight:700;'>Identifiant commun<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Mot de passe principal (Président)<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Mot de passe initial — Président<input name='passwordPresident' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Mot de passe initial — Trésorier<input name='passwordTreasurer' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Mot de passe initial — Secrétaire<input name='passwordSecretary' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les mots de passe de module seront exigés après le premier mois d’essai.</small>" +
-          "</fieldset>" +
-          "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
-            "<label style='font-weight:700;'>Pays<input name='pays' type='text' value='" + escapeAttribute(savedRaw.pays) + "' placeholder='France / Congo...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Devise & Cotisation<input name='cotisation' type='text' value='" + escapeAttribute(savedRaw.cotisation) + "' placeholder='20 EUR ou 2000 XAF' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Prénom et nom du Président<input name='presidentNom' type='text' required value='" + escapeAttribute(savedRaw.presidentNom) + "' autocomplete='name' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse e-mail de connexion<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Mot de passe Président<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+          "<small>Au moins 7 caractères, une majuscule, un chiffre et un caractère spécial.</small>" +
+          "<div style='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;'>" +
+            "<label style='font-weight:700;'>Pays<select name='pays' id='mc-pays' style='" + selectStyle + "'>" + optionsPays + "</select></label>" +
+            "<label style='font-weight:700;'>Monnaie<select name='devise' id='mc-devise' style='" + selectStyle + "'>" + optionsDevise + "</select></label>" +
+            "<label style='font-weight:700;'>Cotisation mensuelle<select name='cotisationMensuelle' id='mc-cotisation' style='" + selectStyle + "'></select></label>" +
           "</div>" +
-          "<div style='display:flex;justify-content:flex-end;gap:8px;margin-top:8px;'>" +
-            "<button type='button' id='mc-cancel' style='padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;cursor:pointer;'>Annuler</button>" +
-            "<button type='submit' style='padding:9px 16px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:800;cursor:pointer;'>Enregistrer l'inscription</button>" +
+          "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
+            "<legend style='font-weight:800;padding:0 5px;'>Paiement par CB</legend>" +
+            "<div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px;display:grid;gap:4px;'>" +
+              "<strong>Récapitulatif avant validation</strong>" +
+              "<span>Abonnement Muziki : <strong>5,99 € / mois</strong> (5.99 EUR)</span>" +
+              "<span>Accès à ton espace confirmé immédiatement après le paiement.</span>" +
+            "</div>" +
+            "<ul style='margin:0;padding-left:18px;display:grid;gap:3px;'>" +
+              "<li>Paiement par carte bancaire 100 % sécurisé via Stripe, avec chiffrement des données.</li>" +
+              "<li>Aucune donnée de carte n'est stockée sur nos serveurs : la saisie se fait uniquement sur la page Stripe.</li>" +
+              "<li>Tu revois le récapitulatif et le montant (5,99 €) avant de confirmer.</li>" +
+            "</ul>" +
+            "<label style='font-weight:700;display:flex;gap:8px;align-items:flex-start;'><input name='cbAccepte' type='checkbox' required style='margin-top:3px;' /> J'ai lu le récapitulatif et j'accepte le paiement de 5,99 € par carte bancaire via Stripe.</label>" +
+          "</fieldset>" +
+          "<style>#mc-actions button{flex:1 1 0;min-width:0;white-space:nowrap;padding:6px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s,transform .05s}#mc-actions button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}#mc-actions button:active{transform:translateY(1px)}#mc-actions button:disabled{opacity:.5;cursor:not-allowed}#mc-cancel{background:#64748b}#mc-cancel:hover{background:#475569}#mc-reset{background:#d97706}#mc-reset:hover{background:#b45309}#mc-submit{background:#0f766e}#mc-submit:hover{background:#115e59}</style>" +
+          "<div id='mc-actions' style='display:flex;flex-wrap:nowrap;gap:6px;margin-top:8px;'>" +
+            "<button type='button' id='mc-cancel'>Annuler</button>" +
+            "<button type='reset' id='mc-reset'>Réinitialiser</button>" +
+            "<button type='submit' id='mc-submit'>Enregistrer</button>" +
           "</div>" +
         "</form>" +
       "</div>";
@@ -7798,34 +7928,51 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const closeModal = () => overlay.remove();
     overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
+    const selPays = overlay.querySelector("#mc-pays");
+    const selDevise = overlay.querySelector("#mc-devise");
+    const selCotisation = overlay.querySelector("#mc-cotisation");
+    const remplirCotisations = (devise, souhaitee) => {
+      const montants = montantsPourDevise(devise);
+      const choix = montants.includes(Number(souhaitee)) ? Number(souhaitee) : montants[1];
+      selCotisation.innerHTML = montants.map((m) => "<option value='" + m + "'" + (m === choix ? " selected" : "") + ">" + m + " " + devise + "</option>").join("");
+    };
+    remplirCotisations(selDevise.value, savedRaw.cotisationMensuelle || parseFloat(savedCotisationTexte));
+    selPays.addEventListener("change", () => {
+      const ligne = PAYS_DEVISES.find((p) => p[0] === selPays.value);
+      if (ligne) selDevise.value = ligne[1];
+      remplirCotisations(selDevise.value);
+    });
+    selDevise.addEventListener("change", () => remplirCotisations(selDevise.value));
     overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       if (!autoriserEcritureGlobale()) return;
       const fd = new FormData(ev.currentTarget);
       const data = {
+        ...savedRaw,
         nom: String(fd.get("nom") || "").trim(),
-        logo: String(fd.get("logo") || "").trim(),
-        adresseSiege: String(fd.get("adresseSiege") || "").trim(),
-        telephone: String(fd.get("telephone") || "").trim(),
         email: String(fd.get("email") || "").trim(),
         presidentNom: String(fd.get("presidentNom") || "").trim(),
         pays: String(fd.get("pays") || "").trim(),
-        cotisation: String(fd.get("cotisation") || "").trim(),
+        devise: String(fd.get("devise") || "").trim(),
+        paiementCb: { accepte: fd.get("cbAccepte") === "on" },
+        cotisationMensuelle: Number(fd.get("cotisationMensuelle")) || 0,
+        cotisation: String(fd.get("cotisationMensuelle") || "").trim() + " " + String(fd.get("devise") || "").trim(),
         updatedAt: new Date().toISOString()
       };
       try {
-        const loginId = String(fd.get("loginId") || "").trim();
+        const loginId = data.email.toLowerCase();
         const mainPassword = String(fd.get("mainPassword") || "");
         const { state: accessState } = await createAccessState({
           loginId,
           mainPassword,
           presidentEmail: data.email,
           modulePasswords: {
-            president: fd.get("passwordPresident"),
-            treasurer: fd.get("passwordTreasurer"),
-            secretaire: fd.get("passwordSecretary"),
+            president: mainPassword,
           },
         });
+        if (!data.paiementCb.accepte) {
+          throw new Error("Tu dois accepter le récapitulatif de paiement (5,99 €) pour continuer.");
+        }
         if (API) {
           const apiSession = await creerCompteApi({
             loginId,
@@ -8172,7 +8319,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
   const buildWhatsappReceiptUrl = (tx) => {
     const cfg = readStore("muziki_config_installation", {});
     const asso = cfg.nom || "Association Muziki";
-    const dev = cfg.devise || "EUR ()";
+    const dev = nettoyerDevise(cfg.devise);
     const text = [
       "🧾 *RECU DE VIREMENT — " + asso + "*",
       "Membre : *" + tx.member + "*",
@@ -8734,11 +8881,14 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
   const getMembersList = () => {
     const map = new Map();
-    const put = (name, phone) => {
+    const put = (name, phone, extra = {}) => {
       const n = String(name || "").trim();
       if (!n || n.length < 2 || n.includes("@")) return;
-      const prev = map.get(n) || { name: n, phone: "" };
+      const prev = map.get(n) || { name: n, phone: "", nom: "", prenom: "", adresse: "" };
       if (phone && !prev.phone) prev.phone = String(phone).trim();
+      ["nom", "prenom", "adresse"].forEach((field) => {
+        if (typeof extra[field] === "string" && extra[field].trim() && !prev[field]) prev[field] = extra[field].trim();
+      });
       map.set(n, prev);
     };
 
@@ -8753,7 +8903,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
             if (typeof item === "object") {
               const nm = item.nomComplet || item.fullName || item.name || item.nom || item.prenom;
               const ph = item.telephone || item.phone || item.tel || item.whatsapp || "";
-              if (typeof nm === "string") put(nm, ph);
+              if (typeof nm === "string") put(nm, ph, { nom: item.nom, prenom: item.prenom, adresse: item.adresse });
               Object.values(item).forEach((v) => {
                 if (typeof v === "object") walk(v);
               });
@@ -8769,6 +8919,40 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
     }
     return Array.from(map.values());
   };
+
+  const ARCHIVES_KEY = "muziki_messages_archives";
+  const REF_COUNTER_KEY = "muziki_message_ref_counter";
+  const formatRef = (n) => "REF " + String(n).padStart(3, "0");
+  const getArchives = () => {
+    const list = getStore(ARCHIVES_KEY, []);
+    return Array.isArray(list) ? list : [];
+  };
+  const nextRefNumber = () => {
+    const counter = Number(getStore(REF_COUNTER_KEY, 0)) || 0;
+    const maxArchived = getArchives().reduce((max, item) => Math.max(max, Number(item.num) || 0), 0);
+    return Math.max(counter, maxArchived) + 1;
+  };
+  const archiveMessage = (member, kind, text) => {
+    const num = nextRefNumber();
+    const label = formatRef(num);
+    const finalText = /REF \d{3,}/.test(text) ? text.replace(/REF \d{3,}/, label) : label + "\n" + text;
+    const now = new Date();
+    setStore(REF_COUNTER_KEY, num);
+    setStore(ARCHIVES_KEY, [
+      ...getArchives(),
+      {
+        num,
+        ref: label,
+        member: member.name,
+        kind,
+        text: finalText,
+        date: now.toLocaleDateString("fr-FR"),
+        ts: now.getTime(),
+      },
+    ]);
+    return { label, text: finalText };
+  };
+  const safeColor = (value, fallback) => (/^#[0-9a-f]{3,8}$/i.test(String(value || "").trim()) ? String(value).trim() : fallback);
 
   const getMemberPayments = (memberName) => {
     const virements = getStore("muziki_virements_recus", []);
@@ -8807,9 +8991,14 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
     document.getElementById("muziki-member-action-modal")?.remove();
     const cfg = getStore("muziki_config_installation", {});
     const cotisCfg = getStore("muziki_cotisation_mensuelle", {});
-    const devise = cotisCfg.devise || cfg.devise || "EUR ()";
+    const devise = nettoyerDevise(cotisCfg.devise || cfg.devise);
     const asso = cfg.nom || "Association Muziki";
     const defaultAmt = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+    const logoSrc = String(cfg.logoUrl || cfg.logo || "").trim() || "/logo.png";
+    const devAsso = String(cfg.deviseAssociation || cfg.slogan || "").trim();
+    const tresorier = String(cfg.tresorierNom || "").trim();
+    const colP = safeColor(cfg.couleurPrimaire, "#0f766e");
+    const colS = safeColor(cfg.couleurSecondaire, "#2563eb");
 
     let currentTab = tabName || "encaisser";
 
@@ -8897,14 +9086,45 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
                 }).join("")
             ) +
           "</div>";
+      } else if (currentTab === "archives") {
+        const all = getArchives().slice().reverse();
+        tabContent =
+          "<div style='display:flex;flex-direction:column;gap:8px;font-size:12px;'>" +
+            "<input id='mma-arch-q' type='search' placeholder='Rechercher : REF 001, date, membre' style='width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;'>" +
+            "<div id='mma-arch-list'>" +
+              (all.length === 0 ? "<div style='color:#64748b;'>Aucun message archive.</div>" : all.map((a) =>
+                "<details class='mma-arch-item' data-s='" + escA((a.ref + " " + a.date + " " + a.member).toLowerCase()) + "' style='border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;margin-bottom:6px;'>" +
+                  "<summary style='cursor:pointer;font-weight:700;'>" + escA(a.ref) + " - " + escA(a.date) + " - " + escA(a.member) + "</summary>" +
+                  "<pre style='white-space:pre-wrap;margin:6px 0 0;font-family:inherit;'>" + escA(a.text) + "</pre>" +
+                "</details>"
+              ).join("")) +
+            "</div>" +
+          "</div>";
       } else {
         const lastPay = history[0];
         const yearNow = String(new Date().getFullYear());
         const yearTotal = (byYear[yearNow] || []).reduce((a, b) => a + (parseFloat(b.amount) || 0), 0);
 
+        const details = getMembersList().find((m) => m.name === memberObj.name) || {};
+        const nomM = memberObj.nom || details.nom || memberObj.name;
+        const prenomM = memberObj.prenom || details.prenom || "-";
+        const telM = memberObj.phone || details.phone || "-";
+        const adrM = memberObj.adresse || details.adresse || "-";
+        const refPreview = formatRef(nextRefNumber());
+        const entete = (titre) => [
+          asso,
+          devAsso,
+          tresorier ? "Tresorier : " + tresorier : "",
+          refPreview,
+          titre,
+          "Nom : " + nomM,
+          "Prenom : " + prenomM,
+          "Telephone : " + telM,
+          "Adresse : " + adrM
+        ].filter(Boolean).join("\n");
+
         const msgBilan = [
-          "BILAN - " + asso,
-          "Membre : " + memberObj.name,
+          entete("BILAN"),
           "Situation arretee au " + new Date().toLocaleDateString("fr-FR") + " a " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
           "Total verse (" + yearNow + ") : " + yearTotal.toFixed(2) + " " + devise,
           "Cumul general : " + totalAll.toFixed(2) + " " + devise
@@ -8912,20 +9132,18 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
         const msgPaiement = lastPay
           ? [
-              "CONFIRMATION DE PAIEMENT - " + asso,
-              "Membre : " + memberObj.name,
+              entete("CONFIRMATION DE PAIEMENT"),
               "Montant : " + (parseFloat(lastPay.amount) || 0).toFixed(2) + " " + devise + " (" + lastPay.mode + ")",
               "Mois : " + lastPay.month + " " + lastPay.year,
               "Date & heure : " + (lastPay.dateExact || "") + " " + (lastPay.timeExact || "")
             ].join("\n")
           : [
-              "RAPPEL COTISATION - " + asso,
-              "Bonjour " + memberObj.name + ", merci de nous transmettre votre reglement mensuel (" + defaultAmt.toFixed(2) + " " + devise + ")."
+              entete("RAPPEL COTISATION"),
+              "Bonjour " + prenomM + ", merci de nous transmettre ton reglement mensuel (" + defaultAmt.toFixed(2) + " " + devise + ")."
             ].join("\n");
 
         const msgHisto = [
-          "HISTORIQUE ANNUEL (" + yearNow + ") - " + asso,
-          "Membre : " + memberObj.name,
+          entete("HISTORIQUE ANNUEL (" + yearNow + ")"),
           "Total " + yearNow + " : " + yearTotal.toFixed(2) + " " + devise + " (" + (byYear[yearNow] || []).length + " reglement(s))",
           ((byYear[yearNow] || []).map((x) => "- " + x.month + " (" + (x.dateExact || "") + " " + (x.timeExact || "") + ") : " + (parseFloat(x.amount) || 0).toFixed(2) + " " + devise + " [" + x.mode + "]").join("\n") || "Aucun paiement cette annee.")
         ].join("\n");
@@ -8941,7 +9159,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
               "<button type='button' class='mma-tpl' data-tpl='historique' style='padding:6px 10px;border-radius:7px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:800;cursor:pointer;'>Historique annuel</button>" +
             "</div>" +
             "<textarea id='mma-msg-area' rows='6' style='width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-family:inherit;font-size:12px;box-sizing:border-box;'>" + escA(msgBilan) + "</textarea>" +
-            "<div style='display:flex;justify-content:flex-end;'>" +
+            "<div style='display:flex;justify-content:flex-end;gap:8px;'>" +
+              "<button type='button' id='mma-archive-btn' style='padding:8px 14px;border-radius:8px;border:1px solid " + colP + ";background:#fff;color:" + colP + ";font-weight:800;cursor:pointer;'>Archiver</button>" +
               "<a id='mma-wa-send' href='" + mkWa(msgBilan) + "' target='_blank' rel='noopener' style='padding:8px 14px;border-radius:8px;background:#16a34a;color:#fff;font-weight:800;text-decoration:none;'>Envoyer sur WhatsApp</a>" +
             "</div>" +
           "</div>";
@@ -8949,14 +9168,24 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
 
       modal.innerHTML =
         "<div style='width:100%;max-width:560px;max-height:90dvh;overflow-y:auto;background:#fff;color:#0f172a;border-radius:14px;padding:16px;box-shadow:0 24px 60px rgba(15,23,42,0.35);box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;'>" +
+          "<div style='display:flex;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:10px;border-bottom:3px solid " + colP + ";'>" +
+            "<img src='" + escA(logoSrc) + "' alt='' style='width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid " + colS + ";' onerror=\"this.style.display='none'\">" +
+            "<div style='flex:1;min-width:0;'>" +
+              "<div style='font-size:14px;font-weight:800;color:" + colP + ";'>" + escA(asso) + "</div>" +
+              (devAsso ? "<div style='font-size:11px;font-style:italic;color:#475569;'>" + escA(devAsso) + "</div>" : "") +
+              (tresorier ? "<div style='font-size:11px;color:#475569;'>Tresorier : " + escA(tresorier) + "</div>" : "") +
+            "</div>" +
+            "<div style='font-size:12px;font-weight:800;color:" + colS + ";'>" + escA(formatRef(nextRefNumber())) + "</div>" +
+          "</div>" +
           "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
             "<div style='font-size:16px;font-weight:800;'>" + escA(memberObj.name) + "</div>" +
             "<button type='button' id='mma-close' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
           "</div>" +
           "<div style='display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;'>" +
-            "<button type='button' class='mma-tab' data-t='encaisser' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "encaisser" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
-            "<button type='button' class='mma-tab' data-t='historique' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "historique" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
-            "<button type='button' class='mma-tab' data-t='contacter' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "contacter" ? "#0f766e;color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Contacter</button>" +
+            "<button type='button' class='mma-tab' data-t='encaisser' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "encaisser" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Encaisser</button>" +
+            "<button type='button' class='mma-tab' data-t='historique' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "historique" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Historique</button>" +
+            "<button type='button' class='mma-tab' data-t='contacter' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "contacter" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Contacter</button>" +
+            "<button type='button' class='mma-tab' data-t='archives' style='padding:6px 12px;border-radius:8px;border:1px solid #cbd5e1;background:" + (currentTab === "archives" ? colP + ";color:#fff" : "#f8fafc;color:#0f172a") + ";font-weight:700;font-size:12px;cursor:pointer;'>Archives</button>" +
           "</div>" +
           tabContent +
         "</div>";
@@ -9006,6 +9235,34 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
       };
       if (area) {
         area.addEventListener("input", updateLink);
+      }
+      const archiveCurrent = () => {
+        if (!area) return null;
+        const res = archiveMessage(memberObj, "message", area.value || "");
+        area.value = res.text;
+        updateLink();
+        return res;
+      };
+      const archBtn = modal.querySelector("#mma-archive-btn");
+      if (archBtn) {
+        archBtn.addEventListener("click", () => {
+          const res = archiveCurrent();
+          if (res) archBtn.textContent = res.label + " archive";
+        });
+      }
+      if (sendLink) {
+        sendLink.addEventListener("click", () => {
+          archiveCurrent();
+        });
+      }
+      const archQ = modal.querySelector("#mma-arch-q");
+      if (archQ) {
+        archQ.addEventListener("input", () => {
+          const q = archQ.value.trim().toLowerCase();
+          modal.querySelectorAll(".mma-arch-item").forEach((el) => {
+            el.style.display = !q || (el.getAttribute("data-s") || "").includes(q) ? "" : "none";
+          });
+        });
       }
       modal.querySelectorAll(".mma-tpl").forEach((b) => {
         b.addEventListener("click", () => {

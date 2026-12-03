@@ -1,4 +1,7 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import pg from "pg";
 import Stripe from "stripe";
@@ -598,6 +601,50 @@ app.get("/api/members", async (req, res) => {
   }
 });
 
+app.post("/api/members/bulk", async (req, res) => {
+  const raw = Array.isArray(req.body) ? req.body : req.body?.members;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 500) {
+    return res.status(400).json({ error: "A list of 1 to 500 members is required." });
+  }
+  const seen = new Set();
+  const names = [];
+  for (const item of raw) {
+    const value = typeof item === "string"
+      ? item
+      : item && typeof item === "object"
+        ? item.full_name || [item.prenom, item.nom].filter(Boolean).join(" ")
+        : "";
+    const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+    if (!name || name.length > 255) {
+      return res.status(400).json({ error: "Each member needs a valid name." });
+    }
+    if (!seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      names.push(name);
+    }
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO members (association_id, full_name, status, details)
+       SELECT $1, n.name, 'retard', jsonb_build_object('nom', n.name, 'prenom', '', 'devise', 'EUR')
+       FROM unnest($2::text[]) AS n(name)
+       WHERE NOT EXISTS (
+         SELECT 1 FROM members m
+         WHERE m.association_id = $1 AND LOWER(m.full_name) = LOWER(n.name)
+       )
+       RETURNING id`,
+      [req.associationId, names],
+    );
+    return res.status(201).json({
+      inserted: result.rowCount,
+      skipped: names.length - result.rowCount,
+    });
+  } catch (error) {
+    console.error("Could not bulk import members:", error.message);
+    return res.status(500).json({ error: "Could not import members." });
+  }
+});
+
 app.post("/api/members", async (req, res) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -648,19 +695,38 @@ app.post("/api/members", async (req, res) => {
     return res.status(500).json({ error: "Could not create member." });
   }
 });
+// Source de vérité du tarif : jamais lu depuis le client.
+const SUBSCRIPTION_AMOUNT_CENTS = 599;
+const SUBSCRIPTION_CURRENCY = "eur";
+
+app.get("/api/stripe/pricing", (_req, res) => {
+  res.json({ amountCents: SUBSCRIPTION_AMOUNT_CENTS, currency: SUBSCRIPTION_CURRENCY, interval: "month" });
+});
+
 app.post("/api/stripe/checkout-session", async (req, res) => {
-  const priceId = process.env.STRIPE_PRICE_ID;
   const publicAppUrl = String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "");
-  if (!stripe || !priceId || !publicAppUrl) {
+  if (!stripe || !publicAppUrl) {
     return res.status(503).json({ error: "Stripe checkout is not configured." });
+  }
+  const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: "Invalid email address." });
   }
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: SUBSCRIPTION_CURRENCY,
+          unit_amount: SUBSCRIPTION_AMOUNT_CENTS,
+          recurring: { interval: "month" },
+          product_data: { name: "Abonnement Muziki" },
+        },
+      }],
       success_url: `${publicAppUrl}/?billing=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${publicAppUrl}/?billing=cancelled`,
-      customer_email: typeof req.body.email === "string" ? req.body.email : undefined,
+      customer_email: email || undefined,
       client_reference_id: req.associationId,
       metadata: { association_id: req.associationId },
       subscription_data: {
@@ -677,15 +743,15 @@ app.post("/api/stripe/checkout-session", async (req, res) => {
     if (latest.rowCount) {
       await pool.query(
         `UPDATE subscriptions
-         SET checkout_session_id = $1, updated_at = NOW()
+         SET checkout_session_id = $1, amount_cents = $3, currency = $4, updated_at = NOW()
          WHERE id = $2`,
-        [session.id, latest.rows[0].id],
+        [session.id, latest.rows[0].id, SUBSCRIPTION_AMOUNT_CENTS, SUBSCRIPTION_CURRENCY],
       );
     } else {
       await pool.query(
-        `INSERT INTO subscriptions (association_id, checkout_session_id, status)
-         VALUES ($1, $2, 'trialing')`,
-        [req.associationId, session.id],
+        `INSERT INTO subscriptions (association_id, checkout_session_id, status, amount_cents, currency)
+         VALUES ($1, $2, 'trialing', $3, $4)`,
+        [req.associationId, session.id, SUBSCRIPTION_AMOUNT_CENTS, SUBSCRIPTION_CURRENCY],
       );
     }
     return res.json({ sessionId: session.id, url: session.url });
@@ -738,7 +804,39 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ error: "Internal server error." });
 });
 
+async function runMigrations() {
+  const dbDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "db");
+  const migrationsDir = path.join(dbDir, "migrations");
+  const files = [
+    path.join(dbDir, "schema.sql"),
+    ...fs.readdirSync(migrationsDir)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()
+      .map((name) => path.join(migrationsDir, name)),
+  ];
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT pg_advisory_lock(727274)");
+    await client.query(
+      `ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS login_id TEXT;
+       ALTER TABLE IF EXISTS members ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;`,
+    );
+    for (const file of files) {
+      await client.query(fs.readFileSync(file, "utf8"));
+    }
+    console.log("[DB] Migrations à jour");
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(727274)").catch(() => {});
+    client.release();
+  }
+}
+
 const port = Number(process.env.PORT) || 8000;
+try {
+  await runMigrations();
+} catch (error) {
+  console.error("[DB] Échec des migrations:", error.message);
+}
 app.listen(port, () => {
   console.log(`Muziki API listening on port ${port}`);
 });
