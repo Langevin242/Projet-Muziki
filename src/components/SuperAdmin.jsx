@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const agentLabels = { help_desk: "Help Desk", bugs: "Bugs & Correctifs", mails: "Mails", finance: "Finance & Facturation", security: "Sécurité" };
 const statusLabels = { draft: "Brouillon", approved: "Validé", sent: "Envoyé manuellement", discarded: "Sans suite" };
@@ -387,13 +387,34 @@ export default function SuperAdmin({ api, headers, onClose }) {
             <tbody>
               {associations.length === 0 && <tr><td colSpan={6} style={cellStyle}>Aucune association ne correspond.</td></tr>}
               {associations.map((association) => <tr key={association.id}>
-                <td style={cellStyle}>{association.name?.trim() ? <strong>{association.name}</strong> : <strong style={{ color: "#64748b" }}>Association sans nom</strong>}</td>
                 <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>
-                  {association.contact ? <><strong>{association.contact.email || association.contact.login_id}</strong> <span style={badge(association.contact.role === "president" ? "#1d4ed8" : "#7e22ce")}>{association.contact.role}</span>
-                    {association.contact.email && association.contact.login_id && <><br /><small>Identifiant : {association.contact.login_id}</small></>}
-                    {!association.contact.is_active && <> <span style={badge("#b91c1c")}>inactif</span></>}
-                    {association.contact.email_verified_at ? null : <> <span style={badge("#b45309")}>e-mail non validé</span></>}</> : <span style={{ color: "#64748b" }}>Aucun compte rattaché</span>}
-                  {(association.accounts || []).filter((account) => account !== association.contact).map((account) => <div key={account.id}><small>+ {account.email || account.login_id} · {account.role}{account.is_active ? "" : " · inactif"}</small></div>)}
+                  {association.contact ? (
+                    <>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <strong>{association.contact.email || association.contact.login_id}</strong>
+                        <span style={{ ...badge(association.contact.role === "president" ? "#1d4ed8" : "#7e22ce", false), fontSize: 11, padding: "2px 8px", lineHeight: 1.2, width: "auto", minWidth: 0, display: "inline-flex", alignItems: "center" }}>{association.contact.role}</span>
+                        {!association.contact.is_active && <span style={{ ...badge("#b91c1c", false), fontSize: 11, padding: "2px 8px", lineHeight: 1.2 }}>inactif</span>}
+                        {!association.contact.email_verified_at && <span style={{ ...badge("#b45309", false), fontSize: 11, padding: "2px 8px", lineHeight: 1.2 }}>e-mail non validé</span>}
+                      </div>
+                      {association.contact.login_id && association.contact.login_id !== association.contact.email && (
+                        <div><small style={{ color: "#475569" }}>Identifiant : {association.contact.login_id}</small></div>
+                      )}
+                    </>
+                  ) : <span style={{ color: "#64748b" }}>Aucun compte rattaché</span>}
+                  {(association.accounts || [])
+                    .filter((account) => {
+                      if (!association.contact) return true;
+                      if (account === association.contact) return false;
+                      if (account.id && association.contact.id && account.id === association.contact.id) return false;
+                      const aKey = (account.email || account.login_id || "").toLowerCase();
+                      const cKey = (association.contact.email || association.contact.login_id || "").toLowerCase();
+                      return aKey && cKey ? aKey !== cKey : true;
+                    })
+                    .map((account) => (
+                      <div key={account.id || account.email || account.login_id} style={{ marginTop: 2 }}>
+                        <small style={{ color: "#334155" }}>+ {account.email || account.login_id} · {account.role}{account.is_active ? "" : " · inactif"}</small>
+                      </div>
+                    ))}
                 </td>
                 <td style={cellStyle}><span style={badge(association.status === "active" ? "#16a34a" : association.status === "trialing" ? "#d97706" : "#64748b", association.status === "active" || association.status === "trialing")}>{association.status || "sans abonnement"}</span></td>
                 <td style={cellStyle}><span style={badge(association.stripe_status ? "#16a34a" : "#b45309")}>{association.stripe_status ? `Stripe : ${association.stripe_status}` : "Stripe : non confirmé"}</span></td>
