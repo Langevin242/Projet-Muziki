@@ -25,6 +25,7 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
   const migration = await fs.readFile(new URL("migrations/007_email_verification.sql", root), "utf8");
   await db.exec(migration);
   await db.exec(migration);
+  await db.exec(await fs.readFile(new URL("migrations/008_unverified_demo.sql", root), "utf8"));
   const oldUser = await db.query("SELECT email_verified_at, is_active FROM users WHERE login_id = $1", ["ancien@example.org"]);
   assert.ok(oldUser.rows[0].email_verified_at);
   assert.equal(oldUser.rows[0].is_active, true);
@@ -39,6 +40,7 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     }),
   };
   const sent = [];
+  let smtpFailure = false;
   const salt = Buffer.alloc(16, 1);
   const passwordHash = `pbkdf2-sha256$310000$${salt.toString("base64")}$${crypto.pbkdf2Sync("Strong1!", salt, 310000, 32, "sha256").toString("base64")}`;
   const registration = createRegistration({
@@ -46,7 +48,10 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     verifyPassword: async (value, hash) => value === "Strong1!" && hash === passwordHash,
     validSignupPassword: (value) => value === "Strong1!",
     createAccessToken: (user) => ({ accessToken: "session", associationId: user.association_id }),
-    getMailConfig: () => ({ from: "sender@example.org", appUrl: "https://example.org", transport: { sendMail: async (mail) => sent.push(mail) } }),
+    getMailConfig: () => ({ from: "sender@example.org", appUrl: "https://example.org", transport: { sendMail: async (mail) => {
+      if (smtpFailure) throw new Error("SMTP unavailable");
+      sent.push(mail);
+    } } }),
   });
   const app = express();
   app.use(express.json(), registration.router);
@@ -133,21 +138,64 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     await db.query("UPDATE users SET role = 'super_admin' WHERE email = $1", ["demo@example.org"]);
     assert.equal((await queue()).status, 200);
 
+    assert.equal((await post("/signup", { email: "attente@example.org", password: "Strong1!", demo: true })).status, 201);
+    smtpFailure = true;
+    assert.equal((await post("/signup", { email: "attente@example.org", password: "Strong1!", demo: true })).status, 502);
+    const pendingAfterFailure = await db.query("SELECT is_active, unverified_demo FROM users WHERE email = $1", ["attente@example.org"]);
+    assert.deepEqual(pendingAfterFailure.rows[0], { is_active: false, unverified_demo: false });
+    let response = await post("/signup", { email: "echec@example.org", password: "Strong1!", demo: true });
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).unverifiedDemo, true);
+    let fallback = await db.query("SELECT is_active, email_verified_at, unverified_demo FROM users WHERE email = $1", ["echec@example.org"]);
+    assert.deepEqual(fallback.rows[0], { is_active: true, email_verified_at: null, unverified_demo: true });
+    assert.equal((await login("echec@example.org")).status, 200);
+    assert.equal((await post("/signup", { email: "payant@example.org", password: "Strong1!", demo: true })).status, 409);
+    smtpFailure = false;
+    response = await post("/signup", { email: "echec@example.org", password: "Strong1!", demo: true });
+    assert.equal(response.status, 201);
+    const laterToken = sent.at(-1).text.match(/#verification=([A-Za-z0-9_-]+)/)[1];
+    response = await post("/verify-email", { token: laterToken, password: "Strong1!" });
+    assert.equal(response.status, 200);
+    fallback = await db.query("SELECT is_active, email_verified_at, unverified_demo FROM users WHERE email = $1", ["echec@example.org"]);
+    assert.ok(fallback.rows[0].email_verified_at);
+    assert.equal(fallback.rows[0].unverified_demo, false);
+    const subsForFallback = await db.query("SELECT COUNT(*)::int AS count FROM subscriptions WHERE association_id = (SELECT association_id FROM users WHERE email = $1)", ["echec@example.org"]);
+    assert.equal(subsForFallback.rows[0].count, 1);
+
     process.env.MUZIKI_PUBLIC_APP_URL = "http://localhost:5173";
-    const signup = (headers = {}) => fetch(`${apiBase}/api/auth/signup`, {
+    const signup = (headers = {}, email = "apercu@example.org", demo = true) => fetch(`${apiBase}/api/auth/signup`, {
       method: "POST", headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify({ email: "apercu@example.org", password: "Google-Abcd_123", demo: true }),
+      body: JSON.stringify({ email, password: "Google-Abcd_123", demo }),
     });
     process.env.MUZIKI_MAIL_MODE = "smtp";
     delete process.env.MUZIKI_SMTP_HOST;
     delete process.env.MUZIKI_SMTP_USER;
     delete process.env.MUZIKI_SMTP_PASSWORD;
-    const notConfigured = await signup();
-    assert.equal(notConfigured.status, 503);
-    const notConfiguredData = await notConfigured.json();
+    const notConfigured = await signup({}, "sans-smtp@example.org");
+    assert.equal(notConfigured.status, 201);
+    const demoData = await notConfigured.json();
+    assert.equal(demoData.unverifiedDemo, true);
+    assert.ok(demoData.accessToken);
+    const demoUser = await db.query("SELECT is_active, email_verified_at, unverified_demo FROM users WHERE email = $1", ["sans-smtp@example.org"]);
+    assert.deepEqual(demoUser.rows[0], { is_active: true, email_verified_at: null, unverified_demo: true });
+    const authHeaders = { Authorization: `Bearer ${demoData.accessToken}` };
+    assert.equal((await fetch(`${apiBase}/api/association/settings`, { headers: authHeaders })).status, 200);
+    assert.equal((await fetch(`${apiBase}/api/auth/login`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loginId: "sans-smtp@example.org", password: "Google-Abcd_123" }),
+    })).status, 200);
+    const wrongPassword = await fetch(`${apiBase}/api/auth/signup`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "sans-smtp@example.org", password: "Wrong-Abcd_123", demo: true }),
+    });
+    assert.equal(wrongPassword.status, 409);
+    assert.equal((await signup({}, "sans-smtp@example.org")).status, 503);
+    const paidNotConfigured = await signup({}, "payant-sans-smtp@example.org", false);
+    assert.equal(paidNotConfigured.status, 503);
+    const notConfiguredData = await paidNotConfigured.json();
     assert.equal(notConfiguredData.code, "MAIL_NOT_CONFIGURED");
     assert.match(notConfiguredData.error, /inscription n'a pas été effectuée/);
-    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM users WHERE email = 'apercu@example.org'")).rows[0].count, 0);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM users WHERE email = 'payant-sans-smtp@example.org'")).rows[0].count, 0);
     process.env.MUZIKI_MAIL_MODE = "preview";
     process.env.NODE_ENV = "production";
     assert.equal((await signup()).status, 503);

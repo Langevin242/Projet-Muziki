@@ -11,10 +11,10 @@ test("configuration Gmail : STARTTLS sur 587 et TLS direct sur 465", () => {
   try {
     Object.assign(process.env, {
       MUZIKI_SMTP_HOST: "smtp.gmail.com",
-      MUZIKI_SMTP_USER: "sender@example.org",
-      MUZIKI_SMTP_PASSWORD: "test-password",
-      MUZIKI_MAIL_FROM: "sender@example.org",
-      MUZIKI_PUBLIC_APP_URL: "https://example.org",
+      MUZIKI_SMTP_USER: "langevincom@gmail.com",
+      MUZIKI_SMTP_PASSWORD: "abcdefghijklmnop",
+      MUZIKI_MAIL_FROM: "langevincom@gmail.com",
+      MUZIKI_PUBLIC_APP_URL: "https://muzikigo.onrender.com",
       MUZIKI_MAIL_MODE: "smtp",
     });
     for (const [port, secure, requireTLS] of [["587", false, true], ["465", true, false]]) {
@@ -25,12 +25,27 @@ test("configuration Gmail : STARTTLS sur 587 et TLS direct sur 465", () => {
       assert.equal(transport.options.secure, secure);
       assert.equal(transport.options.requireTLS, requireTLS);
     }
+    delete process.env.MUZIKI_SMTP_PASSWORD;
+    assert.throws(() => mailConfig(), /MUZIKI_SMTP_PASSWORD/);
   } finally {
     for (const key of keys) {
       if (previous[key] === undefined) delete process.env[key];
       else process.env[key] = previous[key];
     }
   }
+});
+
+test("la file vide ne dépend pas de la configuration SMTP", async () => {
+  let checked = false;
+  const registration = createRegistration({
+    pool: { connect: async () => ({
+      query: async (sql) => sql.includes("SELECT q.user_id") ? { rowCount: 0, rows: [] } : {},
+      release() {},
+    }) },
+    getMailConfig: () => { checked = true; throw new Error("SMTP indisponible"); },
+  });
+  await registration.sendPendingWelcome();
+  assert.equal(checked, false);
 });
 
 test("inscription, renouvellement, activation unique et reprise de l'e-mail de bienvenue", async () => {

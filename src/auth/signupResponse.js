@@ -12,5 +12,9 @@ export function readSignupResponse(response) {
       throw new Error("Lien de recette locale invalide.");
     }
   }
+  if (data.unverifiedDemo === true &&
+      (typeof data.accessToken !== "string" || !data.accessToken || typeof data.associationId !== "string" || !data.associationId)) {
+    throw new Error("Réponse de démo invalide.");
+  }
   return data;
 }

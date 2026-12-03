@@ -53,16 +53,16 @@ Pour la configuration actuelle :
    Les variables `VITE_` sont publiques dans le JavaScript du site : si une
    valeur secrète y a été placée, la révoquer ou la renouveler auprès du service
    concerné. Sans session, le statut de l'association n'est pas accessible :
-   il faut se connecter ou créer et valider un compte.
+   il faut se connecter ou créer un compte.
 
 Après une inscription valide, `201` contient un message JSON et le compte
-est inactif, avec un jeton **haché** en base. `welcome_mail_queue` ne reçoit
-une entrée qu'après validation du lien. Si la configuration SMTP manque,
-l'API répond `503` avant de créer le compte, y compris en démo ; le formulaire
-affiche l'erreur sans bloquer la navigation. L'essai ne démarre qu'après
-validation de l'e-mail. Si SMTP échoue après création, l'API répond `502` et
-une nouvelle inscription régénère le lien. Vérifier
-l'envoi et l'arrivée réels avec une adresse de recette autorisée.
+est normalement inactif, avec un jeton **haché** en base jusqu'à validation.
+Si SMTP manque ou échoue, un **nouveau** compte démo est activé sans vérifier
+l'adresse ; le formulaire le signale. Un compte existant n'est pas activé
+par ce mécanisme. Pour une inscription payante, SMTP reste obligatoire :
+configuration absente `503`, échec d'envoi `502`. La file de bienvenue ne
+reçoit une entrée qu'après validation de l'adresse. Vérifier l'envoi et
+l'arrivée réels avec une adresse de recette autorisée.
 
 ### Recette locale sans SMTP
 
@@ -107,13 +107,23 @@ d'affichage. Ne jamais placer ce secret dans le dépôt ou le frontend.
 SMTP sert uniquement à envoyer les e-mails de validation et de bienvenue ;
 l'application ne lit pas la boîte Gmail. La réception des messages reste
 assurée par le scénario Make, et les réponses sont envoyées manuellement.
+Les services Web Render **Free** bloquent les connexions sortantes sur les
+ports SMTP 465 et 587 : Gmail SMTP nécessite une offre de calcul payante ou
+un hébergement autorisant ces ports. Voir [les limitations Render](https://render.com/docs/free#other-limitations).
 
-Un compte reste en attente jusqu'à confirmation du lien envoyé par e-mail,
+Lorsque l'envoi fonctionne, un compte reste en attente jusqu'à confirmation du lien envoyé par e-mail,
 valable 24 heures et utilisable une fois. Le lien ouvre une page de confirmation
 du mot de passe, sans activer le compte lors de la simple ouverture par un filtre
 de messagerie. En cas d'expiration, d'oubli du mot de passe ou d'erreur
 d'envoi, refaire l'inscription avec le même e-mail pour recevoir un nouveau lien :
 cela invalide le précédent et remplace le mot de passe du compte en attente.
+En cas d'indisponibilité SMTP, seul un nouveau compte démo peut accéder à
+l'essai sans validation. Son adresse n'est pas prouvée : ne pas s'en servir
+comme preuve d'identité : un tiers peut s'inscrire avec une adresse qui ne
+lui appartient pas. Pour la vérifier plus tard, se déconnecter et recommencer
+l'inscription avec le même e-mail et le même mot de passe après rétablissement de SMTP, puis
+suivre le lien ; l'essai existant est conservé. Un identifiant déjà utilisé
+ne peut pas être repris par ce mécanisme.
 Après activation, l'option payante ouvre Stripe ; en cas d'échec,
 le paiement reste accessible dans Paramètres. Aucun paiement n'est confirmé
 avant le webhook Stripe. Les informations associatives sont à compléter dans
@@ -122,7 +132,7 @@ de paiement. Pour les nouveaux mots de passe : au moins 8 caractères, une
 majuscule, une minuscule et un chiffre, avec des caractères imprimables ;
 les anciens mots de passe restent utilisables pour se connecter.
 
-La migration `007_email_verification.sql` conserve les comptes existants
+Les migrations `007_email_verification.sql` et `008_unverified_demo.sql` conservent les comptes existants
 vérifiés, les nouveaux jetons sous forme de hash et une file d'e-mails de
 bienvenue. L'API retente les envois échoués ; surveiller les logs et la table
 `welcome_mail_queue`. Une interruption entre l'acceptation SMTP et la mise à

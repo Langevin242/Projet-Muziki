@@ -21,8 +21,11 @@ export function mailConfig() {
   const { MUZIKI_SMTP_HOST: host, MUZIKI_SMTP_USER: user, MUZIKI_SMTP_PASSWORD: pass } = process.env;
   const from = process.env.MUZIKI_MAIL_FROM || "langevincom+relation@gmail.com";
   const port = Number(process.env.MUZIKI_SMTP_PORT || 587);
-  const appUrl = new URL(process.env.MUZIKI_PUBLIC_APP_URL || "");
   const mode = process.env.MUZIKI_MAIL_MODE || "smtp";
+  let appUrl;
+  try { appUrl = new URL(process.env.MUZIKI_PUBLIC_APP_URL || ""); } catch {
+    throw new Error("MUZIKI_PUBLIC_APP_URL manquante ou invalide.");
+  }
   if (mode === "preview") {
     if (process.env.NODE_ENV !== "test" || process.env.RENDER ||
         appUrl.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname) ||
@@ -32,10 +35,14 @@ export function mailConfig() {
     return { preview: true, from, appUrl: appUrl.href.replace(/\/+$/, "") };
   }
   if (mode !== "smtp") throw new Error("Mode d'envoi invalide.");
+  const missing = ["MUZIKI_SMTP_HOST", "MUZIKI_SMTP_USER", "MUZIKI_SMTP_PASSWORD"]
+    .filter((name) => !process.env[name]?.trim());
+  if (missing.length) throw new Error(`Configuration SMTP manquante : ${missing.join(", ")}.`);
   if ((!["https:", "http:"].includes(appUrl.protocol)) ||
       (appUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname)) ||
       appUrl.username || appUrl.password || appUrl.search || appUrl.hash ||
-      !host || !user || !pass || !Number.isInteger(port) || port < 1 || port > 65535 ||
+      host !== host.trim() || user !== user.trim() || pass !== pass.trim() ||
+      !Number.isInteger(port) || port < 1 || port > 65535 ||
       !emailPattern.test(from)) {
     throw new Error("Configuration SMTP ou URL publique invalide.");
   }
@@ -82,10 +89,13 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     }
     if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
     let mail;
-    try { mail = getMailConfig(); } catch {
-      return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: "L'envoi des e-mails n'est pas configuré. L'inscription n'a pas été effectuée ; réessayez lorsque le service sera disponible." });
+    try { mail = getMailConfig(); } catch (error) {
+      console.error("Signup mail configuration:", error.message);
+      if (!demo || (process.env.MUZIKI_MAIL_MODE || "smtp") !== "smtp") {
+        return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: "L'envoi des e-mails n'est pas configuré. L'inscription n'a pas été effectuée ; réessayez lorsque le service sera disponible." });
+      }
     }
-    if (mail.preview) {
+    if (mail?.preview) {
       const localAddress = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
       const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(req.hostname);
       if (!localAddress || !localHost || req.get("forwarded") || req.get("x-forwarded-for") ||
@@ -95,23 +105,39 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     }
     let client;
     let committed = false;
+    let transactionOpen = false;
     const token = crypto.randomBytes(32).toString("base64url");
     try {
       const passwordHash = await hashPassword(password);
       client = await pool.connect();
       await client.query("BEGIN");
+      transactionOpen = true;
       const existing = await client.query(
-        "SELECT id, password_hash, email_verified_at FROM users WHERE LOWER(login_id) = $1 FOR UPDATE", [email],
+        "SELECT id, password_hash, email_verified_at, is_active, unverified_demo FROM users WHERE LOWER(login_id) = $1 FOR UPDATE", [email],
       );
       let userId;
+      const newUser = !existing.rowCount;
       if (existing.rowCount) {
         const user = existing.rows[0];
         if (user.email_verified_at) {
           await client.query("ROLLBACK");
           return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
         }
+        if (user.is_active && user.unverified_demo) {
+          if (!(await verifyPassword(password, user.password_hash))) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
+          }
+          if (!mail) {
+            await client.query("ROLLBACK");
+            return res.status(503).json({ error: "La validation par e-mail est indisponible. Connectez-vous pour accéder à votre démo." });
+          }
+        } else if (!mail) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Une inscription est déjà en attente pour cet identifiant. Réessayez lorsque l'e-mail sera disponible." });
+        }
         userId = user.id;
-        await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
+        if (!user.is_active) await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
       } else {
         const association = await client.query("INSERT INTO associations (name) VALUES ('') RETURNING id");
         const user = await client.query(
@@ -121,6 +147,20 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
         );
         userId = user.rows[0].id;
       }
+      if (!mail) {
+        const user = await client.query(
+          "UPDATE users SET is_active = TRUE, unverified_demo = TRUE WHERE id = $1 RETURNING id, association_id, role, session_version",
+          [userId],
+        );
+        await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [user.rows[0].association_id]);
+        await client.query("COMMIT");
+        transactionOpen = false;
+        committed = true;
+        return res.status(201).json({
+          message: "Votre démo est active. Votre adresse e-mail n'a pas été vérifiée car l'envoi est indisponible.",
+          unverifiedDemo: true, ...createAccessToken(user.rows[0]),
+        });
+      }
       await client.query(
         `INSERT INTO signup_verifications (user_id, token_hash, expires_at, demo)
          VALUES ($1, $2, NOW() + INTERVAL '24 hours', $3)
@@ -129,6 +169,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
         [userId, hashToken(token), demo],
       );
       await client.query("COMMIT");
+      transactionOpen = false;
       committed = true;
       if (mail.preview) {
         console.warn("Inscription en mode aperçu local : aucun e-mail n'a été envoyé.");
@@ -138,10 +179,37 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
           verificationUrl: `${mail.appUrl}/#verification=${token}`,
         });
       }
-      await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token));
+      try {
+        await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token));
+      } catch (error) {
+        if (!demo || !newUser) throw error;
+        console.error("Signup mail delivery failed; enabling unverified demo:", error.message);
+        await client.query("BEGIN");
+        transactionOpen = true;
+        const user = await client.query(
+          `UPDATE users SET is_active = TRUE, unverified_demo = TRUE
+           WHERE id = $1 AND is_active = FALSE AND email_verified_at IS NULL AND password_hash = $2
+             AND EXISTS (SELECT 1 FROM signup_verifications WHERE user_id = $1 AND token_hash = $3)
+           RETURNING id, association_id, role, session_version`,
+          [userId, passwordHash, hashToken(token)],
+        );
+        if (!user.rowCount) {
+          await client.query("ROLLBACK");
+          transactionOpen = false;
+          return res.status(409).json({ error: "L'inscription a changé. Réessayez." });
+        }
+        await client.query("DELETE FROM signup_verifications WHERE user_id = $1", [userId]);
+        await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [user.rows[0].association_id]);
+        await client.query("COMMIT");
+        transactionOpen = false;
+        return res.status(201).json({
+          message: "Votre démo est active. Votre adresse e-mail n'a pas été vérifiée car l'envoi a échoué.",
+          unverifiedDemo: true, ...createAccessToken(user.rows[0]),
+        });
+      }
       return res.status(201).json({ message: "Vérifiez votre messagerie pour activer votre compte." });
     } catch (error) {
-      if (client && !committed) {
+      if (client && transactionOpen) {
         try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Signup rollback failed:", rollbackError.message); }
       }
       if (error.code === "23505") return res.status(409).json({ error: "Cet identifiant est déjà utilisé. Réessayez pour recevoir un nouveau lien." });
@@ -167,9 +235,10 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
       client = await pool.connect();
       await client.query("BEGIN");
       const verification = await client.query(
-        `SELECT v.user_id, v.demo, u.association_id, u.password_hash FROM signup_verifications v
+        `SELECT v.user_id, v.demo, u.association_id, u.password_hash, u.unverified_demo FROM signup_verifications v
          JOIN users u ON u.id = v.user_id
-         WHERE v.token_hash = $1 AND v.expires_at > NOW() AND u.email_verified_at IS NULL AND u.is_active = FALSE
+         WHERE v.token_hash = $1 AND v.expires_at > NOW() AND u.email_verified_at IS NULL
+           AND (u.is_active = FALSE OR u.unverified_demo = TRUE)
          FOR UPDATE OF v, u`, [hashToken(token)],
       );
       if (!verification.rowCount) {
@@ -182,11 +251,11 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
         return res.status(400).json({ error: "Mot de passe incorrect." });
       }
       const user = await client.query(
-        `UPDATE users SET is_active = TRUE, email_verified_at = NOW()
+        `UPDATE users SET is_active = TRUE, email_verified_at = NOW(), unverified_demo = FALSE
          WHERE id = $1 RETURNING id, association_id, role, session_version`, [record.user_id],
       );
       await client.query("DELETE FROM signup_verifications WHERE user_id = $1", [record.user_id]);
-      await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [record.association_id]);
+      if (!record.unverified_demo) await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [record.association_id]);
       await client.query("INSERT INTO welcome_mail_queue (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [record.user_id]);
       await client.query("COMMIT");
       const session = createAccessToken(user.rows[0]);
@@ -203,8 +272,6 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
   async function sendPendingWelcome() {
     let client;
     try {
-      const mail = getMailConfig();
-      if (mail.preview) return;
       client = await pool.connect();
       await client.query("BEGIN");
       const job = await client.query(
@@ -213,6 +280,11 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
          ORDER BY q.next_attempt_at FOR UPDATE OF q SKIP LOCKED LIMIT 1`,
       );
       if (job.rowCount) {
+        const mail = getMailConfig();
+        if (mail.preview) {
+          await client.query("ROLLBACK");
+          return;
+        }
         try {
           await mail.transport.sendMail(welcomeMessage(mail.from, job.rows[0].email));
           await client.query("UPDATE welcome_mail_queue SET sent_at = NOW(), last_error = NULL WHERE user_id = $1", [job.rows[0].user_id]);

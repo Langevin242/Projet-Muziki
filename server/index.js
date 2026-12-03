@@ -6,7 +6,7 @@ import express from "express";
 import pg from "pg";
 import Stripe from "stripe";
 import { createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
-import { createRegistration } from "./registration.js";
+import { createRegistration, mailConfig } from "./registration.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
 
 const { Pool } = pg;
@@ -181,7 +181,8 @@ async function requireAssociation(req, res, next) {
       `SELECT a.id AS association_id, u.role, u.session_version
        FROM users u
        JOIN associations a ON a.id = u.association_id
-       WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE AND u.email_verified_at IS NOT NULL`,
+       WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE
+         AND (u.email_verified_at IS NOT NULL OR (u.unverified_demo = TRUE AND u.role = 'president'))`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
@@ -490,7 +491,8 @@ app.post("/api/auth/login", async (req, res) => {
     const result = await pool.query(
       `SELECT id, association_id, role, password_hash, session_version
        FROM users
-       WHERE LOWER(login_id) = LOWER($1) AND is_active = TRUE AND email_verified_at IS NOT NULL
+       WHERE LOWER(login_id) = LOWER($1) AND is_active = TRUE
+         AND (email_verified_at IS NOT NULL OR (unverified_demo = TRUE AND role = 'president'))
        LIMIT 1`,
       [loginId],
     );
@@ -934,6 +936,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   app.listen(port, () => {
     console.log(`Muziki API listening on port ${port}`);
+    try { mailConfig(); } catch (error) { console.error("Configuration des e-mails :", error.message); }
     void registration.sendPendingWelcome();
     setInterval(() => { void registration.sendPendingWelcome(); }, 60000).unref();
   });

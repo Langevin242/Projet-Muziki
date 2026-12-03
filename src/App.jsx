@@ -7986,7 +7986,18 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           email,
           demo: demo.checked,
         });
-        if (result.preview) {
+        if (result.unverifiedDemo) {
+          definirContexteApi(result);
+          form.replaceChildren();
+          const message = document.createElement("p");
+          message.setAttribute("role", "status");
+          message.textContent = result.message + " Pour vérifier votre adresse plus tard, recommencez l'inscription avec le même mot de passe lorsque l'e-mail sera disponible.";
+          const close = document.createElement("button");
+          close.type = "button";
+          close.textContent = "Fermer";
+          close.addEventListener("click", closeModal);
+          form.append(message, close);
+        } else if (result.preview) {
           form.replaceChildren();
           const message = document.createElement("p");
           message.textContent = "Recette locale : aucun e-mail n'a été envoyé. Ce lien est confidentiel et à usage unique.";
