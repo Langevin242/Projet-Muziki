@@ -1,4 +1,4 @@
-﻿const { renderMuzikiHeader } = require("./muziki-header");
+﻿import { renderMuzikiHeader } from "./muziki-header.js";
 
 import crypto from "node:crypto";
 import path from "node:path";
@@ -101,7 +101,7 @@ function verificationMessage(from, to, appUrl, token) {
     text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nL'équipe Muziki`,
     html: `
 ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p><img src="cid:muziki-logo" alt="Muziki" width="160"></p><p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p>L'équipe Muziki</p>`,
+<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p>L'équipe Muziki</p>`,
     attachments: [{ filename: "logo.png", path: logoPath, cid: "muziki-logo" }],
   };
 }
@@ -112,7 +112,7 @@ function welcomeMessage(from, to) {
     text: "Bienvenue sur Muziki !\n\nMuziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans Paramètres.\n\nRetrouvez ci-dessous la notice complete et detaillee des modules Muziki.\nSupport : langevincom+support@gmail.com\nRelation client : langevincom+relation@gmail.com\n\nL'équipe Muziki",
     html: `
 ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p><img src="cid:muziki-logo" alt="Muziki" width="160"></p><p>Bienvenue sur Muziki !</p><p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p><p>Retrouvez ci-dessous la notice complete et detaillee des modules Muziki.</p><p>Support : langevincom+support@gmail.com<br>Relation client : langevincom+relation@gmail.com</p><p>L'équipe Muziki</p>`,
+<p>Bienvenue sur Muziki !</p><p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p><p>Retrouvez ci-dessous la notice complete et detaillee des modules Muziki.</p><p>Support : langevincom+support@gmail.com<br>Relation client : langevincom+relation@gmail.com</p><p>L'équipe Muziki</p>`,
     attachments: [
       { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
       { filename: "notice-modules-muziki.txt", content: notice, contentType: "text/plain; charset=utf-8" },
@@ -350,5 +350,6 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
   }
   return { router, sendPendingWelcome };
 }
+
 
 
