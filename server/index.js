@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+﻿import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -500,7 +500,32 @@ app.post("/api/auth/login", async (req, res) => {
       [loginId],
     );
     const user = result.rows[0];
-    if (!user || !(await verifyPassword(password, user.password_hash))) {
+    if (!user) {
+      await recordLoginEvent(pool, { req, loginIdentifier: loginId, success: false, failureReason: "UNKNOWN_OR_INACTIVE_USER" });
+      return res.status(401).json({ error: "Identifiant ou mot de passe incorrect." });
+    }
+    if (!(await verifyPassword(password, user.password_hash))) {
+      await recordLoginEvent(pool, {
+        req,
+        userId: user.id,
+        associationId: user.association_id,
+        loginIdentifier: loginId,
+        role: user.role,
+        success: false,
+        failureReason: "INVALID_PASSWORD",
+      });
+      return res.status(401).json({ error: "Identifiant ou mot de passe incorrect." });
+    }
+    await recordLoginEvent(pool, {
+      req,
+      userId: user.id,
+      associationId: user.association_id,
+      loginIdentifier: loginId,
+      role: user.role,
+      success: true,
+      failureReason: null,
+    });
+    if (false) {
       return res.status(401).json({ error: "Identifiant ou mot de passe incorrect." });
     }
     return res.json(createAccessToken(user));
@@ -510,7 +535,7 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool, { stripe }));
+app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool, {  stripe , hashPassword: typeof hashPassword === 'function' ? hashPassword : undefined, validSignupPassword: typeof validSignupPassword === 'function' ? validSignupPassword : undefined }));
 app.use("/api", requireAssociation, enforceSubscriptionWritePolicy);
 
 function requirePresident(req, res, next) {

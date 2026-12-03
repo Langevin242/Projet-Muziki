@@ -1,6 +1,8 @@
-import crypto from "node:crypto";
+﻿import crypto from "node:crypto";
 import express from "express";
 import { mailConfig } from "./registration.js";
+import cryptoNode from "node:crypto";
+import { queryLoginHistory } from "./loginHistory.js";
 
 const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -266,5 +268,113 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
       return res.json(result.rows[0]);
     } catch (error) { return next(error); }
   });
+  router.get("/login-history", async (req, res, next) => {
+    try {
+      const result = await queryLoginHistory(pool, {
+        q: req.query?.q || "",
+        role: req.query?.role || "",
+        associationId: req.query?.associationId || "",
+        status: req.query?.status || "",
+        limit: req.query?.limit || 100,
+      });
+      return res.json(result);
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/users/:userId/reset-password", async (req, res, next) => {
+    const targetUserId = String(req.params?.userId || "").trim();
+    if (!uuidPattern.test(targetUserId)) {
+      return res.status(400).json({ error: "Identifiant utilisateur invalide." });
+    }
+    const mode = req.body?.mode === "link" ? "link" : "password";
+    try {
+      const userRes = await pool.query(
+        "SELECT id, email, login_id, role, association_id, is_active FROM users WHERE id =  LIMIT 1",
+        [targetUserId],
+      );
+      if (!userRes.rowCount) {
+        return res.status(404).json({ error: "Compte utilisateur introuvable." });
+      }
+      const targetUser = userRes.rows[0];
+
+      if (mode === "link") {
+        let mail;
+        try {
+          mail = getMailConfig ? getMailConfig() : mailConfig();
+        } catch (err) {
+          return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: err?.message || "Service e-mail non configuré." });
+        }
+        if (!targetUser.email) {
+          return res.status(400).json({ error: "Ce compte n'a pas d'adresse e-mail enregistrée." });
+        }
+        const rawToken = cryptoNode.randomBytes(32).toString("base64url");
+        const tokenHash = cryptoNode.createHash("sha256").update(rawToken).digest("hex");
+        await pool.query(
+          INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
+           VALUES (, , NOW() + INTERVAL '1 hour', NOW())
+           ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, created_at = NOW(),
+          [targetUser.id, tokenHash],
+        );
+        const resetUrl = ${mail.appUrl || ""}/#reset=;
+        if (!mail.preview && mail.transport) {
+          await mail.transport.sendMail({
+            from: mail.from,
+            to: targetUser.email,
+            subject: "Muziki — lien de réinitialisation de mot de passe",
+            text: Bonjour,\n\nUn administrateur a généré un lien de réinitialisation pour votre compte Muziki :\n\n\nCe lien expire dans 1 heure.,
+          });
+        }
+        return res.json({
+          mode: "link",
+          userId: targetUser.id,
+          preview: Boolean(mail.preview),
+          resetUrl: mail.preview ? resetUrl : undefined,
+          message: mail.preview
+            ? "Lien de réinitialisation généré (mode aperçu local, aucun e-mail envoyé)."
+            : Lien de réinitialisation envoyé à .,
+        });
+      }
+
+      const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+      const policyOk = typeof validSignupPassword === "function"
+        ? validSignupPassword(newPassword)
+        : (newPassword.length >= 8 && /[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) && /\d/.test(newPassword));
+      if (!policyOk || newPassword.length > 1024) {
+        return res.status(400).json({
+          error: "Mot de passe invalide : 8 caractères minimum avec au moins 1 majuscule, 1 minuscule et 1 chiffre.",
+        });
+      }
+
+      let passwordHash;
+      if (typeof hashPassword === "function") {
+        passwordHash = await hashPassword(newPassword);
+      } else {
+        const iterations = 310000;
+        const salt = cryptoNode.randomBytes(16);
+        const derived = cryptoNode.pbkdf2Sync(newPassword, salt, iterations, 32, "sha256");
+        passwordHash = pbkdf2-sha256}{iterations}}{salt.toString("base64")}}{derived.toString("base64")};
+      }
+
+      const updated = await pool.query(
+        UPDATE users
+         SET password_hash = , session_version = COALESCE(session_version, 0) + 1
+         WHERE id = 
+         RETURNING id, session_version,
+        [passwordHash, targetUser.id],
+      );
+
+      return res.json({
+        mode: "password",
+        userId: targetUser.id,
+        sessionVersion: updated.rows[0]?.session_version ?? null,
+        message: "Mot de passe réinitialisé et anciennes sessions révoquées.",
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   return router;
 }
