@@ -1,4 +1,4 @@
-﻿import crypto from "node:crypto";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { createAnnouncementRouter, createInboundMailRouter, createSuperAdminRout
 import { createRegistration, mailConfig } from "./registration.js";
 import { createPasswordReset } from "./passwordReset.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
+import { recordLoginEvent } from './loginHistory.js';
 
 const { Pool } = pg;
 const app = express();
@@ -501,13 +502,11 @@ app.post("/api/auth/login", async (req, res) => {
     );
     const user = result.rows[0];
     if (!user) {
-      await recordLoginEvent(pool, { req, loginIdentifier: loginId, success: false, failureReason: "UNKNOWN_OR_INACTIVE_USER" });
+      await recordLoginEvent(pool, req, { loginIdentifier: loginId, success: false, failureReason: "UNKNOWN_OR_INACTIVE_USER" });
       return res.status(401).json({ error: "Identifiant ou mot de passe incorrect." });
     }
     if (!(await verifyPassword(password, user.password_hash))) {
-      await recordLoginEvent(pool, {
-        req,
-        userId: user.id,
+      await recordLoginEvent(pool, req, { userId: user.id,
         associationId: user.association_id,
         loginIdentifier: loginId,
         role: user.role,
@@ -516,9 +515,7 @@ app.post("/api/auth/login", async (req, res) => {
       });
       return res.status(401).json({ error: "Identifiant ou mot de passe incorrect." });
     }
-    await recordLoginEvent(pool, {
-      req,
-      userId: user.id,
+    await recordLoginEvent(pool, req, { userId: user.id,
       associationId: user.association_id,
       loginIdentifier: loginId,
       role: user.role,
