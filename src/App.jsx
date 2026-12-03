@@ -21,6 +21,7 @@ import TresorerieModule from "./components/TresorerieModule";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
 import { PAYS_DEVISES, DEVISES, montantsPourDevise } from "./data/paysDevises";
 import AssociationSettings from "./components/AssociationSettings";
+import { canOpenApiModule } from "./auth/moduleAccess";
 
 const API = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
@@ -810,8 +811,9 @@ export default function App() {
   const [indexHist, setIndexHist] = useState(0);
 
   const courant = historique[indexHist] || { vue: 'hub', sousPage: 'dashboard' };
-  const vue = courant.vue;
-  const sousPage = courant.sousPage;
+  const vueAutorisee = canOpenApiModule(window.MUZIKI_AUTH_CONTEXT, courant.vue);
+  const vue = vueAutorisee ? courant.vue : "hub";
+  const sousPage = vueAutorisee ? courant.sousPage : "dashboard";
 
   const [recherche, setRecherche] = useState('');
   const [filtreStatut, setFiltreStatut] = useState('tous');
@@ -1026,6 +1028,10 @@ export default function App() {
   };
 
   const naviguerDirect = (nouvelleVue, nouvelleSousPage) => {
+    if (!canOpenApiModule(window.MUZIKI_AUTH_CONTEXT, nouvelleVue)) {
+      showToast("Le module Président est réservé au Président.");
+      return;
+    }
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
     if (courant.vue === cible.vue && courant.sousPage === cible.sousPage) return;
     const suite = historique.slice(0, indexHist + 1);
@@ -1037,7 +1043,13 @@ export default function App() {
   };
 
   const demanderAccesModule = (cible) => {
-    if (window.MUZIKI_AUTH_CONTEXT?.accessToken) return false;
+    if (window.MUZIKI_AUTH_CONTEXT?.accessToken) {
+      if (!canOpenApiModule(window.MUZIKI_AUTH_CONTEXT, cible.vue)) {
+        showToast("Le module Président est réservé au Président.");
+        return true;
+      }
+      return false;
+    }
     const moduleKeys = {
       president: "president",
       tresorier: "treasurer",
@@ -2818,7 +2830,7 @@ export default function App() {
       {loginOpen && <div role="dialog" aria-modal="true" aria-label="Connexion" style={{ position: "fixed", inset: 0, zIndex: 99999, background: "rgba(15,23,42,.58)", display: "flex", justifyContent: "center", alignItems: "center", padding: 14 }}>
         <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => setLoginOpen(false)}>Fermer</button></div>
-          <label>Adresse e-mail<input type="email" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label>Identifiant ou adresse e-mail<input type="text" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
           <label>Mot de passe<input type="password" required autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
           {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
           <button type="submit">Se connecter</button>

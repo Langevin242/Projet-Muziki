@@ -9,5 +9,8 @@
 !server/package.json
 !server/settings.test.js
 !src/
+!src/auth/
+!src/auth/moduleAccess.js
+!src/auth/moduleAccess.test.js
 !src/components/
 !src/components/AssociationSettings.jsx

@@ -97,7 +97,7 @@ function createAccessToken(user) {
       sub: user.id,
       association_id: user.association_id,
       role: user.role,
-      credential_version: crypto.createHash("sha256").update(user.password_hash).digest("hex"),
+      session_version: user.session_version,
       iat: Math.floor(Date.now() / 1000),
       exp: expiresAt,
     }),
@@ -180,15 +180,15 @@ async function requireAssociation(req, res, next) {
 
   try {
     const membership = await pool.query(
-      `SELECT a.id AS association_id, u.role, u.password_hash
+      `SELECT a.id AS association_id, u.role, u.session_version
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
-    const credentialVersion = crypto.createHash("sha256").update(membership.rows[0].password_hash).digest("hex");
-    if (claims.credential_version !== credentialVersion) {
+    const tokenVersion = claims.session_version === undefined ? 0 : claims.session_version;
+    if (!Number.isInteger(tokenVersion) || tokenVersion !== membership.rows[0].session_version) {
       return res.status(401).json({ error: "Session expirée. Reconnectez-vous." });
     }
 
@@ -518,7 +518,7 @@ app.post("/api/auth/signup", async (req, res) => {
     const userResult = await client.query(
       `INSERT INTO users (association_id, email, login_id, password_hash, role)
        VALUES ($1, $2, $3, $4, 'president')
-       RETURNING id, association_id, role, password_hash`,
+       RETURNING id, association_id, role, session_version`,
       [associationId, email, loginId, passwordHash],
     );
     await client.query(
@@ -557,7 +557,7 @@ app.post("/api/auth/login", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT id, association_id, role, password_hash
+      `SELECT id, association_id, role, password_hash, session_version
        FROM users
        WHERE LOWER(login_id) = LOWER($1) AND is_active = TRUE
        LIMIT 1`,
@@ -672,7 +672,7 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
       const passwordHash = account.password ? await hashPassword(account.password) : null;
       if (current.rowCount) {
         await client.query(
-          "UPDATE users SET email = $1, login_id = $1, password_hash = COALESCE($2, password_hash), is_active = TRUE WHERE id = $3 AND association_id = $4",
+          "UPDATE users SET email = $1, login_id = CASE WHEN LOWER(email) = $1 THEN login_id ELSE $1 END, password_hash = COALESCE($2, password_hash), session_version = session_version + CASE WHEN $2::text IS NULL THEN 0 ELSE 1 END, is_active = TRUE WHERE id = $3 AND association_id = $4",
           [account.email, passwordHash, current.rows[0].id, req.associationId],
         );
       } else {
@@ -683,7 +683,7 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
       }
     }
     const president = await client.query(
-      "SELECT id, association_id, role, password_hash FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE",
+      "SELECT id, association_id, role, session_version FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE",
       [req.auth.sub, req.associationId],
     );
     await client.query("COMMIT");
