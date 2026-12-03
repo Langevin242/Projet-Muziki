@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { PAYS_DEVISES, DEVISES } from "../data/paysDevises";
+import { evaluatePasswordRules } from "../auth/passwordRules.js";
+import { MUZIKI_THEMES_10 } from "../muzikiFeatures.jsx";
 
 const field = { display: "block", width: "100%", boxSizing: "border-box", padding: 8, marginTop: 4, border: "1px solid #cbd5e1", borderRadius: 8 };
 const section = { border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, display: "grid", gap: 8 };
@@ -18,7 +20,12 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Chargement impossible.");
         const accounts = Object.fromEntries(roles.map(([role]) => [role, { email: data.accounts[role] || "", password: "" }]));
-        const initial = { name: data.name || "", presidentName: data.presidentName || "", logo: data.logo || "", motto: data.motto || "", address: data.address || "", phone: data.phone || "", country: data.country || "France", currency: data.currency || "EUR", contribution: data.contribution ?? 0, receiptFooter: data.receiptFooter || "", subscription: data.subscription, accounts };
+        let themeId = "nantes-ardoise";
+        try {
+          const saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+          if (MUZIKI_THEMES_10.some((theme) => theme.id === saved?.themeId)) themeId = saved.themeId;
+        } catch { /* The installation theme will use its default. */ }
+        const initial = { name: data.name || "", presidentName: data.presidentName || "", logo: data.logo || "", motto: data.motto || "", address: data.address || "", phone: data.phone || "", country: data.country || "France", currency: data.currency || "EUR", contribution: data.contribution ?? 0, receiptFooter: data.receiptFooter || "", subscription: data.subscription, accounts, themeId };
         if (active) { setOriginal(initial); setForm(initial); }
       })
       .catch((err) => { if (active) setError(err.message); });
@@ -32,14 +39,15 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
     setError("");
     const invalid = roles.some(([role]) => {
       const password = form.accounts[role].password;
-      return password && (password.length < 7 || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password));
+      return password && !evaluatePasswordRules(password).isValid;
     });
-    if (invalid) { setError("Chaque nouveau mot de passe doit comporter 7 caractères, une majuscule, un chiffre et un caractère spécial."); return; }
+    if (invalid) { setError(evaluatePasswordRules("").summary); return; }
     setBusy(true);
     try {
       const response = await fetch(`${api}/api/association/settings`, { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(form) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Enregistrement impossible.");
+      window.dispatchEvent(new CustomEvent("muziki:theme-changed", { detail: form.themeId }));
       onSaved(form, data.session);
       onClose();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
@@ -89,11 +97,12 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
               {input("Nom de l'association", "name", "text", true)}
               <label>Logo <input type="file" accept="image/png,image/jpeg,image/webp" onChange={changeLogo} /></label>
               {form.logo && <><img src={form.logo} alt="Logo de l'association" style={{ maxWidth: 160, maxHeight: 80, objectFit: "contain" }} /><button type="button" onClick={() => update("logo", "")}>Supprimer le logo</button></>}
+              <label>Couleurs (sur cet appareil)<select style={field} value={form.themeId} onChange={(e) => update("themeId", e.target.value)}>{MUZIKI_THEMES_10.map((theme) => <option key={theme.id} value={theme.id}>{theme.nom}</option>)}</select></label>
               {input("Devise (mot d'ordre)", "motto")}{input("Adresse du siège", "address")}{input("Numéro de téléphone", "phone", "tel")}{input("Prénom et nom du Président", "presidentName", "text", true)}
               <label>Adresse e-mail du Président<input style={field} type="email" required value={form.accounts.president.email} onChange={(e) => updateAccount("president", "email", e.target.value)} /></label>
             </fieldset>
             <fieldset style={section}><legend>Accès et mots de passe du bureau</legend>
-              <small>7 caractères minimum, une majuscule, un chiffre et un caractère spécial. Laissez le mot de passe vide pour le conserver.</small>
+              <small>8 caractères minimum, une majuscule, une minuscule et un chiffre. Laissez le mot de passe vide pour le conserver.</small>
               {roles.map(([role, label]) => <div key={role} style={{ display: "grid", gap: 6 }}><strong>{label}</strong>
                 {role !== "president" && <label>Identifiant / e-mail<input style={field} type="email" value={form.accounts[role].email} onChange={(e) => updateAccount(role, "email", e.target.value)} /></label>}
                 <label>Nouveau mot de passe<input style={field} type="password" autoComplete="new-password" value={form.accounts[role].password} onChange={(e) => updateAccount(role, "password", e.target.value)} /></label>

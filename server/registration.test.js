@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
+import nodemailer from "nodemailer";
 import { createRegistration } from "./registration.js";
 
 test("inscription, renouvellement, activation unique et reprise de l'e-mail de bienvenue", async () => {
@@ -75,6 +76,10 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.equal(response.status, 201);
     assert.equal(state.user.is_active, false);
     assert.equal(state.subscription, 0);
+    assert.match(sent[0].html, /alt="Muziki"/);
+    assert.ok(sent[0].attachments.some((attachment) => attachment.cid === "muziki-logo"));
+    const rendered = await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail(sent[0]);
+    assert.match(rendered.message.toString(), /Content-ID: <muziki-logo>/i);
     const first = tokenFrom(sent[0]);
     assert.equal(state.verification.hash, crypto.createHash("sha256").update(first).digest("hex"));
     assert.notEqual(state.verification.hash, first);

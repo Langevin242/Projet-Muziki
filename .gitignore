@@ -19,6 +19,10 @@
 !src/auth/
 !src/auth/moduleAccess.js
 !src/auth/moduleAccess.test.js
+!src/auth/signupResponse.js
+!src/auth/signupResponse.test.js
+!src/auth/passwordRules.js
+!src/auth/passwordRules.test.js
 !src/components/
 !src/components/AssociationSettings.jsx
 !src/components/SuperAdmin.jsx

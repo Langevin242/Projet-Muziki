@@ -1,5 +1,6 @@
 ﻿import {
   ACCESS_STATE_STORAGE_KEY,
+  evaluatePasswordRules,
   isFirstTrialMonthActive,
   authenticateMainLogin,
   protectAccessState,
@@ -22,6 +23,7 @@ import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationM
 import AssociationSettings from "./components/AssociationSettings";
 import SuperAdmin from "./components/SuperAdmin";
 import { canOpenApiModule } from "./auth/moduleAccess";
+import { readSignupResponse } from "./auth/signupResponse";
 
 const API = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
@@ -315,7 +317,7 @@ async function creerCompteApi({ password, email, demo }) {
     email,
     demo,
   });
-  return response.data;
+  return readSignupResponse(response);
 }
 
 function nettoyerDevise(valeur, repli = "EUR") {
@@ -926,11 +928,12 @@ export default function App() {
             joursGraceRestants: Math.max(0, Math.ceil((graceEnd - Date.now()) / JOUR_MS)),
           });
         } else if (status === "trialing") {
+          const trialEnd = result.trialEndsAt ? new Date(result.trialEndsAt).getTime() : NaN;
           setEtatEssai({
             abonne: false,
             expire: false,
             enGrace: false,
-            joursRestants: null,
+            joursRestants: Number.isFinite(trialEnd) ? Math.max(0, Math.ceil((trialEnd - Date.now()) / JOUR_MS)) : null,
             joursGraceRestants: 0,
           });
         } else if (status === "read_only" || status === "canceled") {
@@ -2920,7 +2923,7 @@ export default function App() {
             >
               Accueil
             </button>
-          <button
+          {!apiRole && vue === 'hub' && <button
             type="button"
             onClick={ouvrirInscription}
             style={{
@@ -2936,8 +2939,8 @@ export default function App() {
             }}
           >
             Inscription
-          </button>
-          <button type="button" onClick={() => setLoginOpen(true)}>Connexion</button>
+          </button>}
+          {!apiRole && <button type="button" data-muziki-api-login onClick={() => setLoginOpen(true)}>Connexion</button>}
           {apiRole === "super_admin" && <button type="button" onClick={() => setSuperAdminOpen(true)}>Super-Admin</button>}
           {apiRole && <button type="button" onClick={() => { sessionStorage.removeItem(API_AUTH_CONTEXT_STORAGE_KEY); delete window.MUZIKI_AUTH_CONTEXT; window.location.reload(); }}>Déconnexion</button>}
           </div>
@@ -2976,7 +2979,7 @@ export default function App() {
                   ? 'PRO'
                   : etatEssai.expire
                   ? 'EXPIRE'
-                  : `ESSAI ${etatEssai.joursRestants}J`}
+                  : etatEssai.joursRestants === null ? 'ESSAI' : `ESSAI ${etatEssai.joursRestants}J`}
               </span>
             </div>
         
@@ -3081,7 +3084,7 @@ export default function App() {
                       ? etatEssai.joursRestants === null
                         ? 'Votre abonnement est actif.'
                         : `${etatEssai.joursRestants} jour(s) avant expiration`
-                      : `${etatEssai.joursRestants} jour(s) d'essai restant(s)`}
+                      : etatEssai.joursRestants === null ? 'Votre essai est actif.' : `${etatEssai.joursRestants} jour(s) d'essai restant(s)`}
                   </span>
                   {subscriptionApiError && (
                     <small role="status" style={{ display: "block", marginTop: "5px", color: "#b45309" }}>
@@ -3090,9 +3093,9 @@ export default function App() {
                   )}
                 </div>
                 <div className="muziki-home-status-actions">
-                  <button type="button" className="muziki-home-button" onClick={ouvrirInscription}>
+                  {!apiRole && <button type="button" className="muziki-home-button" onClick={ouvrirInscription}>
                     Inscription / Configuration
-                  </button>
+                  </button>}
                   <button type="button" className="muziki-home-button" onClick={exporterSnapshotJson}>
                     Exporter les donnees
                   </button>
@@ -3182,7 +3185,7 @@ export default function App() {
             <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
               Bienvenue sur <strong>Muziki</strong>{' '}
               {!etatEssai.abonne && !etatEssai.expire && (
-                <span>• Essai gratuit complet ({etatEssai.joursRestants}j restants)</span>
+                <span>• Essai gratuit complet{etatEssai.joursRestants === null ? '' : ` (${etatEssai.joursRestants}j restants)`}</span>
               )}
             </p>
 
@@ -5460,7 +5463,7 @@ export default function App() {
                   ? `Periode de grace : ${etatEssai.joursGraceRestants}j restants`
                   : etatEssai.expire
                   ? 'Mode consultation : abonnement expire'
-                  : `Essai gratuit : ${etatEssai.joursRestants}j restants`}
+                  : etatEssai.joursRestants === null ? 'Essai gratuit' : `Essai gratuit : ${etatEssai.joursRestants}j restants`}
               </span>
             </div>
             {!etatEssai.abonne && (
@@ -7808,7 +7811,7 @@ function AccesBureauPresident({ accessState, onSave, showToast }) {
     <div style={{ display: "grid", gap: "12px" }}>
       <h3 style={{ margin: 0 }}>Accès du bureau</h3>
       <p style={{ margin: 0, fontSize: "13px" }}>
-        Définis ici le mot de passe du Trésorier et du Secrétaire (7 caractères minimum, une majuscule, un chiffre, un caractère spécial).
+        Définis ici le mot de passe du Trésorier et du Secrétaire (8 caractères minimum, une majuscule, une minuscule et un chiffre).
       </p>
       {roles.map(([cle, libelle]) => (
         <div key={cle} style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
@@ -7889,8 +7892,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<label style='font-weight:700;'>Adresse e-mail (identifiant de connexion)<input name='email' type='email' required autocomplete='username' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
-            "<label style='font-weight:700;'>Mot de passe principal (Président)<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les accès Trésorier et Secrétaire seront créés ensuite depuis le module Président.</small>" +
+            "<label style='font-weight:700;'>Mot de passe<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<small>Au moins 8 caractères, une majuscule, une minuscule et un chiffre. Les accès Trésorier et Secrétaire seront créés ensuite dans Paramètres.</small>" +
           "</fieldset>" +
           "<p>Les informations de l'association et du bureau seront à compléter dans Paramètres après activation.</p>" +
           "<label style='font-weight:700;'><input id='mc-demo' name='demo' type='checkbox' /> Version démo (essai gratuit)</label>" +
@@ -7906,13 +7909,15 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
               "<li>Aucune donnée de carte n'est stockée sur nos serveurs : la saisie se fait uniquement sur la page Stripe.</li>" +
               "<li>Tu revois le récapitulatif et le montant (5,99 €) avant de confirmer.</li>" +
             "</ul>" +
-            "<span>Le paiement sera proposé après validation de votre adresse e-mail.</span>" +
+            "<span>Après inscription, validez votre adresse e-mail pour accéder au paiement.</span>" +
+            "<button type='button' id='mc-pay'>Procéder au paiement par CB (Stripe)</button>" +
           "</fieldset>" +
-          "<style>#mc-actions button{flex:1 1 0;min-width:0;white-space:nowrap;padding:6px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s,transform .05s}#mc-actions button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}#mc-actions button:active{transform:translateY(1px)}#mc-actions button:disabled{opacity:.5;cursor:not-allowed}#mc-cancel{background:#64748b}#mc-cancel:hover{background:#475569}#mc-reset{background:#d97706}#mc-reset:hover{background:#b45309}#mc-submit{background:#0f766e}#mc-submit:hover{background:#115e59}</style>" +
-          "<div id='mc-actions' style='display:flex;flex-wrap:nowrap;gap:6px;margin-top:8px;'>" +
+          "<style>#mc-actions button{flex:1 1 0;min-width:0;padding:6px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s,transform .05s}#mc-actions button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}#mc-actions button:active{transform:translateY(1px)}#mc-actions button:disabled{opacity:.5;cursor:not-allowed}#mc-cancel{background:#64748b}#mc-cancel:hover{background:#475569}#mc-reset{background:#d97706}#mc-reset:hover{background:#b45309}#mc-submit{background:#0f766e}#mc-submit:hover{background:#115e59}#mc-login{background:#1d4ed8}#mc-login:hover{background:#1e40af}</style>" +
+          "<div id='mc-actions' style='display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;'>" +
             "<button type='button' id='mc-cancel'>Annuler</button>" +
             "<button type='reset' id='mc-reset'>Réinitialiser</button>" +
-            "<button type='submit' id='mc-submit'>Enregistrer</button>" +
+            "<button type='submit' name='action' value='signup' id='mc-submit'>S'inscrire</button>" +
+            "<button type='submit' name='action' value='login' id='mc-login'>Se connecter</button>" +
           "</div>" +
         "</form>" +
       "</div>";
@@ -7923,6 +7928,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const form = overlay.querySelector("#mc-signup-form");
     const demo = overlay.querySelector("#mc-demo");
     const paiement = overlay.querySelector("#mc-paiement");
+    const payButton = overlay.querySelector("#mc-pay");
+    payButton.addEventListener("click", () => form.requestSubmit(overlay.querySelector("#mc-submit")));
     const actualiserPaiement = () => {
       paiement.disabled = demo.checked;
       paiement.style.opacity = demo.checked ? "0.5" : "1";
@@ -7932,20 +7939,37 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.currentTarget);
-      const submit = overlay.querySelector("#mc-submit");
-      submit.disabled = true;
+      const buttons = [...form.querySelectorAll("button[type='submit']"), payButton];
+      buttons.forEach((button) => { button.disabled = true; });
       try {
         const mainPassword = String(fd.get("mainPassword") || "");
-        if (mainPassword.length < 7 || !/[A-Z]/.test(mainPassword) || !/\d/.test(mainPassword) || !/[^A-Za-z0-9]/.test(mainPassword)) {
-          throw new Error("Le mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial.");
+        const email = String(fd.get("email") || "").trim();
+        if (ev.submitter?.value === "login") {
+          const apiSession = await ouvrirSessionApi({ loginId: email, password: mainPassword });
+          definirContexteApi(apiSession);
+          closeModal();
+          return;
         }
-        await creerCompteApi({
+        const check = evaluatePasswordRules(mainPassword);
+        if (!check.isValid) throw new Error(check.summary);
+        const result = await creerCompteApi({
           password: mainPassword,
-          email: String(fd.get("email") || "").trim(),
+          email,
           demo: demo.checked,
         });
-        closeModal();
-        window.alert("Vérifiez votre messagerie et confirmez votre adresse e-mail pour activer votre compte. Pour recevoir un nouveau lien, recommencez l'inscription.");
+        if (result.preview) {
+          form.replaceChildren();
+          const message = document.createElement("p");
+          message.textContent = "Recette locale : aucun e-mail n'a été envoyé. Ce lien est confidentiel et à usage unique.";
+          const link = document.createElement("a");
+          link.href = result.verificationUrl;
+          link.textContent = "Ouvrir le lien local de validation";
+          link.addEventListener("click", closeModal);
+          form.append(message, link);
+        } else {
+          closeModal();
+          window.alert("Vérifiez votre messagerie et confirmez votre adresse e-mail pour activer votre compte. Pour recevoir un nouveau lien, recommencez l'inscription.");
+        }
       } catch (error) {
         window.alert(
           error?.response?.data?.error ||
@@ -7953,7 +7977,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
             "Impossible de protéger les mots de passe pour cette inscription.",
         );
       } finally {
-        submit.disabled = false;
+        buttons.forEach((button) => { button.disabled = false; });
       }
     });
   });
@@ -7983,6 +8007,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_REUNION_PRESENCE_V2__) {
   const removeUnwantedButtons = () => {
     document.getElementById("muziki-btn-connexion")?.remove();
     document.querySelectorAll("button").forEach((btn) => {
+      if (btn.hasAttribute("data-muziki-api-login")) return;
       const label = (btn.textContent || "").trim().toLowerCase().replace(/\s+/g, " ");
       if (label === "connexion" || label === "parametres installation" || label === "paramètres installation") {
         btn.style.setProperty("display", "none", "important");

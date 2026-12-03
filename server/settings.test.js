@@ -7,7 +7,7 @@ process.env.JWT_SECRET = "test-secret";
 const associationId = "11111111-1111-4111-8111-111111111111";
 const otherId = "22222222-2222-4222-8222-222222222222";
 const salt = Buffer.alloc(16, 1);
-const passwordHash = `pbkdf2-sha256$310000$${salt.toString("base64")}$${crypto.pbkdf2Sync("Ancien1!", salt, 310000, 32, "sha256").toString("base64")}`;
+const passwordHash = `pbkdf2-sha256$310000$${salt.toString("base64")}$${crypto.pbkdf2Sync("Anc1!", salt, 310000, 32, "sha256").toString("base64")}`;
 function token(role = "president", version = 0, association = associationId, legacy = false) {
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const claims = { sub: "33333333-3333-4333-8333-333333333333", association_id: association, role, exp: Math.floor(Date.now() / 1000) + 60 };
@@ -74,7 +74,7 @@ test("les paramètres et l'export exigent le rôle courant et la bonne associati
     const legacyToken = token("president", 0, associationId, true);
     response = await request("/api/association/settings", legacyToken);
     assert.equal(response.status, 200);
-    response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loginId: "ancien-identifiant", password: "Ancien1!" }) });
+    response = await fetch(`${base}/api/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loginId: "ancien-identifiant", password: "Anc1!" }) });
     assert.equal(response.status, 200);
     const login = await response.json();
     const claims = JSON.parse(Buffer.from(login.accessToken.split(".")[1], "base64url").toString());
@@ -112,11 +112,11 @@ test("les paramètres et l'export exigent le rôle courant et la bonne associati
     assert.equal(response.status, 200);
     response = await request("/api/association/settings", token(), { "Content-Type": "application/json" }, {
       method: "PUT",
-      body: JSON.stringify({ name: "Association A modifiée", presidentName: "Président", country: "France", currency: "EUR", contribution: 5, accounts: { president: { email: "a@example.org", password: "Nouveau1!" }, treasurer: {}, secretaire: {} } }),
+      body: JSON.stringify({ name: "Association A modifiée", presidentName: "Président", country: "France", currency: "EUR", contribution: 5, accounts: { president: { email: "a@example.org", password: "Nouveau-1" }, treasurer: {}, secretaire: {} } }),
     });
     assert.equal(response.status, 200);
     const saved = await response.json();
-    assert.equal(JSON.stringify(saved).includes("Nouveau1!"), false);
+    assert.equal(JSON.stringify(saved).includes("Nouveau-1"), false);
     assert.equal(JSON.stringify(saved).includes(storedPasswordHash), false);
     assert.equal(associations[otherId].name, "Association B");
     response = await request("/api/association/settings", token());
@@ -138,7 +138,7 @@ test("les paramètres et l'export exigent le rôle courant et la bonne associati
     assert.equal(csv.includes("Association B"), true);
     assert.equal(csv.includes("Association A modifiée"), false);
     assert.equal(csv.includes(storedPasswordHash), false);
-    assert.equal(csv.includes("Nouveau1!"), false);
+    assert.equal(csv.includes("Nouveau-1"), false);
   } finally {
     pool.query = originalQuery;
     pool.connect = originalConnect;

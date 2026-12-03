@@ -104,6 +104,23 @@ export function CoucheInstallationMuziki() {
   };
 
   useEffect(() => {
+    const changeTheme = (event) => {
+      const themeId = event.detail;
+      if (!MUZIKI_THEMES_10.some((theme) => theme.id === themeId)) return;
+      setFormInstall((prev) => ({ ...prev, themeId }));
+      setConfigInstallation((prev) => ({ ...(prev || {}), themeId }));
+      try {
+        const saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+        localStorage.setItem("muziki_config_installation", JSON.stringify({ ...(saved || {}), themeId }));
+      } catch {
+        window.alert("Les couleurs ont été appliquées, mais n'ont pas pu être enregistrées sur cet appareil.");
+      }
+    };
+    window.addEventListener("muziki:theme-changed", changeTheme);
+    return () => window.removeEventListener("muziki:theme-changed", changeTheme);
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.removeItem("muziki_stripe_payment_link");
       localStorage.removeItem("muziki_stripe_pk");

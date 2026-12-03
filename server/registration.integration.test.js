@@ -53,7 +53,9 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const originalQuery = apiPool.query;
+  const originalConnect = apiPool.connect;
   apiPool.query = (sql, params) => db.query(sql, params);
+  apiPool.connect = pool.connect;
   const apiServer = api.listen(0, "127.0.0.1");
   await new Promise((resolve) => apiServer.once("listening", resolve));
   const post = (route, body) => fetch(`http://127.0.0.1:${server.address().port}${route}`, {
@@ -74,6 +76,11 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
       );
       assert.equal(pending.rows[0].is_active, false);
       assert.equal(pending.rows[0].email_verified_at, null);
+      const pendingToken = await db.query(
+        "SELECT v.demo, v.token_hash FROM signup_verifications v JOIN users u ON u.id = v.user_id WHERE u.email = $1", [email],
+      );
+      assert.equal(pendingToken.rows[0].demo, demo);
+      assert.equal(pendingToken.rows[0].token_hash.length, 64);
       assert.equal((await login(email)).status, 401);
       let token = sent.at(-1).text.match(/#verification=([A-Za-z0-9_-]+)/)[1];
       if (demo) {
@@ -100,10 +107,76 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     assert.ok(jobs.rows.every((row) => row.sent_at));
     const subs = await db.query("SELECT count(*)::int AS count FROM subscriptions");
     assert.equal(subs.rows[0].count, 2);
+
+    process.env.MUZIKI_INBOUND_WEBHOOK_SECRET = "test-inbound";
+    process.env.MUZIKI_SUPPORT_ALIAS = "langevincom+support@gmail.com";
+    process.env.MUZIKI_RELATION_ALIAS = "langevincom+relation@gmail.com";
+    const apiBase = `http://127.0.0.1:${apiServer.address().port}`;
+    const mail = { to: "langevincom+support@gmail.com", from: "demo@example.org", subject: "Bug", text: "Bonjour", messageId: "test-idempotence" };
+    const webhook = (payload, secret) => fetch(`${apiBase}/api/super-admin/inbound-mail`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...(secret ? { "X-Muziki-Webhook-Secret": secret } : {}) },
+      body: JSON.stringify(payload),
+    });
+    assert.equal((await webhook(mail)).status, 401);
+    assert.equal((await webhook({ ...mail, to: "outside@example.org" }, "test-inbound")).status, 400);
+    assert.equal((await webhook(mail, "test-inbound")).status, 201);
+    const duplicate = await webhook(mail, "test-inbound");
+    assert.equal(duplicate.status, 200);
+    assert.equal((await duplicate.json()).duplicate, true);
+    const tickets = await db.query("SELECT status, user_id FROM inbound_mail_tickets");
+    assert.equal(tickets.rows.length, 1);
+    assert.equal(tickets.rows[0].status, "draft");
+    assert.ok(tickets.rows[0].user_id);
+    const session = await (await login("demo@example.org")).json();
+    const queue = () => fetch(`${apiBase}/api/super-admin/tickets`, { headers: { Authorization: `Bearer ${session.accessToken}` } });
+    assert.equal((await queue()).status, 403);
+    await db.query("UPDATE users SET role = 'super_admin' WHERE email = $1", ["demo@example.org"]);
+    assert.equal((await queue()).status, 200);
+
+    process.env.MUZIKI_PUBLIC_APP_URL = "http://localhost:5173";
+    const signup = (headers = {}) => fetch(`${apiBase}/api/auth/signup`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ email: "apercu@example.org", password: "Google-Abcd_123", demo: true }),
+    });
+    process.env.MUZIKI_MAIL_MODE = "smtp";
+    delete process.env.MUZIKI_SMTP_HOST;
+    delete process.env.MUZIKI_SMTP_USER;
+    delete process.env.MUZIKI_SMTP_PASSWORD;
+    const notConfigured = await signup();
+    assert.equal(notConfigured.status, 503);
+    assert.match((await notConfigured.json()).error, /SMTP/);
+    assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM users WHERE email = 'apercu@example.org'")).rows[0].count, 0);
+    process.env.MUZIKI_MAIL_MODE = "preview";
+    process.env.NODE_ENV = "production";
+    assert.equal((await signup()).status, 503);
+    process.env.NODE_ENV = "test";
+    assert.equal((await signup({ "X-Forwarded-For": "203.0.113.1" })).status, 403);
+    const preview = await signup();
+    assert.equal(preview.status, 201);
+    const previewData = await preview.json();
+    assert.equal(previewData.preview, true);
+    const previewToken = new URL(previewData.verificationUrl).hash.split("=")[1];
+    const pendingPreview = await db.query(
+      `SELECT u.is_active, v.token_hash FROM users u JOIN signup_verifications v ON v.user_id = u.id WHERE u.email = $1`,
+      ["apercu@example.org"],
+    );
+    assert.equal(pendingPreview.rows[0].is_active, false);
+    assert.equal(pendingPreview.rows[0].token_hash, crypto.createHash("sha256").update(previewToken).digest("hex"));
+    const previewVerification = await fetch(`${apiBase}/api/auth/verify-email`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: previewToken, password: "Google-Abcd_123" }),
+    });
+    assert.equal(previewVerification.status, 200);
+    const chromeLogin = await fetch(`${apiBase}/api/auth/login`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loginId: "apercu@example.org", password: "Google-Abcd_123" }),
+    });
+    assert.equal(chromeLogin.status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await new Promise((resolve) => apiServer.close(resolve));
     apiPool.query = originalQuery;
+    apiPool.connect = originalConnect;
     await apiPool.end();
     await db.close();
   }

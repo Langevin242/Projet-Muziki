@@ -13,10 +13,11 @@ export function PasswordRulesChecklist({ password = "" }) {
 
   return (
     <ul style={{ margin: "6px 0 12px", paddingLeft: "18px", fontSize: "0.9rem" }}>
-      <li>{rules.minLength ? "OK" : "A faire"} : Au moins 7 caracteres</li>
+      <li>{rules.minLength ? "OK" : "A faire"} : Au moins 8 caracteres</li>
       <li>{rules.hasUppercase ? "OK" : "A faire"} : Au moins 1 lettre majuscule</li>
+      <li>{rules.hasLowercase ? "OK" : "A faire"} : Au moins 1 lettre minuscule</li>
       <li>{rules.hasNumber ? "OK" : "A faire"} : Au moins 1 chiffre</li>
-      <li>{rules.hasSpecial ? "OK" : "A faire"} : Au moins 1 caractere special</li>
+      <li>{rules.printable && rules.maxLength ? "OK" : "A faire"} : Caracteres imprimables, 1024 maximum</li>
     </ul>
   );
 }
@@ -51,7 +52,7 @@ export function MuzikiSignupForm({ onCreated }) {
     e.preventDefault();
     if (!allValid) {
       setError(
-        "Verifiez l'identifiant commun et les 4 regles de mot de passe (7+ caracteres, 1 majuscule, 1 chiffre, 1 caractere special)."
+        "Verifiez l'identifiant et le mot de passe : 8 caracteres, une majuscule, une minuscule et un chiffre."
       );
       return;
     }

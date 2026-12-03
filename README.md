@@ -1,6 +1,75 @@
 # Projet-Muziki
 Application associative
 
+## Déploiement Render : site statique et API
+
+Le site statique ne sert pas l'API Express. Une réponse vide `200` à
+`POST https://muzikigo.onrender.com/api/auth/signup` n'est pas une inscription.
+Le frontend utilise `VITE_API_URL` au **moment du build** ; s'il est vide,
+il utilise `/api` sur sa propre origine et nécessite donc un véritable proxy
+vers l'API. Une simple réécriture SPA vers `index.html` ne suffit pas.
+Le formulaire refuse désormais une réponse de succès qui ne correspond pas
+au JSON de création du backend.
+
+Pour la configuration actuelle :
+
+1. Sur le **Web Service** backend, conserver la racine du dépôt comme Root
+   Directory (le serveur utilise également `db/` et `public/`). Utiliser Node
+   20 ou plus, `npm ci --prefix server --omit=dev` comme Build Command et
+   `npm --prefix server start` comme Start Command. Le service utilise le
+   `PORT` fourni par Render. Vérifier le journal `[DB] Migrations à jour` et
+   `https://muziki-api-k69m.onrender.com/api/health`.
+2. Sur ce Web Service, renseigner les variables ci-dessous dans Environment.
+   Les secrets restent dans Render, jamais dans le frontend ou le dépôt :
+
+   | Variable | Valeur ou rôle |
+   | --- | --- |
+   | `DATABASE_URL` | URL PostgreSQL Neon de la base voulue, avec SSL |
+   | `JWT_SECRET` | Secret stable de signature des sessions ; ne pas le changer sans prévoir la déconnexion des sessions |
+   | `MUZIKI_SUPPORT_ALIAS` | `langevincom+support@gmail.com` |
+   | `MUZIKI_RELATION_ALIAS` | `langevincom+relation@gmail.com` |
+   | `MUZIKI_INBOUND_WEBHOOK_SECRET` | Secret aléatoire long, identique dans Make |
+   | `MUZIKI_SMTP_HOST` | `smtp-relay.brevo.com` |
+   | `MUZIKI_SMTP_PORT` | `587` (STARTTLS) ou `465` (TLS) |
+   | `MUZIKI_SMTP_USER` | Identifiant SMTP Brevo |
+   | `MUZIKI_SMTP_PASSWORD` | Clé SMTP Brevo, pas la clé API |
+   | `MUZIKI_MAIL_FROM` | Expéditeur vérifié Brevo ; par défaut `langevincom+relation@gmail.com` |
+   | `MUZIKI_MAIL_MODE` | `smtp` (valeur par défaut) |
+   | `MUZIKI_PUBLIC_APP_URL` | `https://muzikigo.onrender.com` ; liens de validation et retours Stripe |
+   | `CORS_ALLOWED_ORIGINS` | `https://muzikigo.onrender.com` ; plusieurs origines séparées par des virgules |
+   | `STRIPE_SECRET_KEY` | Clé secrète Stripe, nécessaire au paiement |
+   | `STRIPE_WEBHOOK_SECRET` | Secret du webhook Stripe, nécessaire à la confirmation du paiement |
+
+   Le code ne lit pas de variable `FRONTEND_URL` : utiliser
+   `MUZIKI_PUBLIC_APP_URL` et `CORS_ALLOWED_ORIGINS`.
+3. Sur le **Static Site** `muzikigo`, définir
+   `VITE_API_URL=https://muziki-api-k69m.onrender.com`, Build Command
+   `npm ci && npm run build`, Publish Directory `dist`, puis relancer le
+   build et le déploiement. Un simple redémarrage ne modifie pas un bundle
+   Vite déjà compilé. Vérifier dans Network que l'inscription est envoyée au
+   Web Service, et non au Static Site.
+
+Après une inscription valide, `201` contient un message JSON et le compte
+est inactif, avec un jeton **haché** en base. `welcome_mail_queue` ne reçoit
+une entrée qu'après validation du lien. Si la configuration SMTP manque,
+l'API répond `503` avant de créer le compte ; si SMTP échoue après création,
+elle répond `502` et une nouvelle inscription régénère le lien. Vérifier
+l'envoi et l'arrivée réels avec une adresse de recette autorisée.
+
+### Recette locale sans SMTP
+
+Uniquement avec une base de test jetable et un serveur local non exposé,
+configurer `NODE_ENV=test`, `MUZIKI_MAIL_MODE=preview` et
+`MUZIKI_PUBLIC_APP_URL=http://localhost:5173` sur l'API, ainsi que
+`CORS_ALLOWED_ORIGINS=http://localhost:5173`. Sur le frontend local, définir
+`VITE_API_URL=http://localhost:8000`. Démarrer l'API avec
+`npm --prefix server start` et Vite avec `npm run dev`. Une inscription de
+recette renvoie un lien de validation dans sa réponse JSON et le formulaire
+l'affiche ; **aucun e-mail n'est envoyé**. Ce lien est confidentiel : ne pas
+le partager ou le journaliser. Les e-mails de bienvenue restent en attente.
+Le mode aperçu refuse le mode production, Render, les URL non locales et les
+requêtes non locales ou transmises par proxy. Ne jamais l'utiliser en production.
+
 ## Paramètres de l'association
 
 Les paramètres et les comptes du bureau sont enregistrés par association dans
@@ -15,6 +84,8 @@ ne sont pas migrés automatiquement.
 Le paiement nécessite la configuration Stripe et le webhook serveur ; l'état
 affiché provient de la base après traitement des événements Stripe. L'export CSV
 couvre les données enregistrées en base, pas les données historiques du navigateur.
+Le choix des couleurs utilise le thème de l'installation et reste enregistré
+sur l'appareil, contrairement aux paramètres d'association en base.
 
 ## Inscription et e-mails transactionnels
 
@@ -41,7 +112,10 @@ cela invalide le précédent et remplace le mot de passe du compte en attente.
 Après activation, l'option payante ouvre Stripe ; en cas d'échec,
 le paiement reste accessible dans Paramètres. Aucun paiement n'est confirmé
 avant le webhook Stripe. Les informations associatives sont à compléter dans
-Paramètres après connexion.
+Paramètres après connexion. La connexion d'un compte existant ne déclenche pas
+de paiement. Pour les nouveaux mots de passe : au moins 8 caractères, une
+majuscule, une minuscule et un chiffre, avec des caractères imprimables ;
+les anciens mots de passe restent utilisables pour se connecter.
 
 La migration `007_email_verification.sql` conserve les comptes existants
 vérifiés, les nouveaux jetons sous forme de hash et une file d'e-mails de

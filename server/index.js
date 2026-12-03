@@ -7,6 +7,7 @@ import pg from "pg";
 import Stripe from "stripe";
 import { createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
 import { createRegistration } from "./registration.js";
+import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
 
 const { Pool } = pg;
 const app = express();
@@ -154,12 +155,7 @@ async function verifyPassword(password, encodedHash) {
 }
 
 function validSignupPassword(password) {
-  return (
-    password.length >= 7 &&
-    /[A-Z]/.test(password) &&
-    /\d/.test(password) &&
-    /[^A-Za-z0-9]/.test(password)
-  );
+  return evaluatePasswordRules(password).isValid;
 }
 async function requireAssociation(req, res, next) {
   const authorization = req.get("authorization") || "";

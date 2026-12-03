@@ -22,6 +22,16 @@ function mailConfig() {
   const from = process.env.MUZIKI_MAIL_FROM || "langevincom+relation@gmail.com";
   const port = Number(process.env.MUZIKI_SMTP_PORT || 587);
   const appUrl = new URL(process.env.MUZIKI_PUBLIC_APP_URL || "");
+  const mode = process.env.MUZIKI_MAIL_MODE || "smtp";
+  if (mode === "preview") {
+    if (process.env.NODE_ENV !== "test" || process.env.RENDER ||
+        appUrl.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname) ||
+        appUrl.username || appUrl.password || appUrl.search || appUrl.hash) {
+      throw new Error("Le mode aperçu est réservé à la recette locale.");
+    }
+    return { preview: true, from, appUrl: appUrl.href.replace(/\/+$/, "") };
+  }
+  if (mode !== "smtp") throw new Error("Mode d'envoi invalide.");
   if ((!["https:", "http:"].includes(appUrl.protocol)) ||
       (appUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname)) ||
       appUrl.username || appUrl.password || appUrl.search || appUrl.hash ||
@@ -38,9 +48,12 @@ function mailConfig() {
 
 function verificationMessage(from, to, appUrl, token) {
   const url = `${appUrl}/#verification=${token}`;
+  const htmlUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return {
     from, to, subject: "Muziki — validez votre adresse e-mail",
     text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nL'équipe Muziki`,
+    html: `<p><img src="cid:muziki-logo" alt="Muziki" width="160"></p><p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p>L'équipe Muziki</p>`,
+    attachments: [{ filename: "logo.png", path: logoPath, cid: "muziki-logo" }],
   };
 }
 
@@ -70,7 +83,15 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
     let mail;
     try { mail = getMailConfig(); } catch {
-      return res.status(503).json({ error: "L'envoi des e-mails n'est pas configuré." });
+      return res.status(503).json({ error: "L'envoi des e-mails n'est pas configuré. Vérifiez la configuration SMTP et l'URL publique de l'application." });
+    }
+    if (mail.preview) {
+      const localAddress = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);
+      const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(req.hostname);
+      if (!localAddress || !localHost || req.get("forwarded") || req.get("x-forwarded-for") ||
+          req.get("x-forwarded-host") || req.get("x-forwarded-proto") || req.get("x-real-ip")) {
+        return res.status(403).json({ error: "Le mode aperçu est réservé aux requêtes locales directes." });
+      }
     }
     let client;
     let committed = false;
@@ -109,6 +130,14 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
       );
       await client.query("COMMIT");
       committed = true;
+      if (mail.preview) {
+        console.warn("Inscription en mode aperçu local : aucun e-mail n'a été envoyé.");
+        return res.status(201).json({
+          message: "Mode aperçu local : aucun e-mail n'a été envoyé.",
+          preview: true,
+          verificationUrl: `${mail.appUrl}/#verification=${token}`,
+        });
+      }
       await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token));
       return res.status(201).json({ message: "Vérifiez votre messagerie pour activer votre compte." });
     } catch (error) {
@@ -175,6 +204,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     let client;
     try {
       const mail = getMailConfig();
+      if (mail.preview) return;
       client = await pool.connect();
       await client.query("BEGIN");
       const job = await client.query(

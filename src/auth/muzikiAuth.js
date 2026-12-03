@@ -1,3 +1,6 @@
+import { evaluatePasswordRules } from "./passwordRules.js";
+export { evaluatePasswordRules };
+
 export const ACCESS_STATE_STORAGE_KEY = "muziki_access_state_v1";
 const PASSWORD_HASH_ITERATIONS = 310000;
 
@@ -102,27 +105,6 @@ export async function protectAccessState(state) {
   return { state: nextState, changed };
 }
 
-export function evaluatePasswordRules(password = "") {
-  const value = String(password);
-  const rules = {
-    minLength: value.length >= 7,
-    hasUppercase: /[A-Z]/.test(value),
-    hasNumber: /[0-9]/.test(value),
-    hasSpecial: /[^A-Za-z0-9]/.test(value),
-  };
-
-  return {
-    rules,
-    isValid:
-      rules.minLength &&
-      rules.hasUppercase &&
-      rules.hasNumber &&
-      rules.hasSpecial,
-    summary:
-      "Au moins 7 caracteres, 1 lettre majuscule, 1 chiffre et 1 caractere special.",
-  };
-}
-
 export function buildSignupPresidentNotice(state) {
   return [
     "Objet : Bienvenue sur Muziki â€” Notice d'organisation des acces, de l'essai (1er mois) et de la securite",
@@ -135,7 +117,7 @@ export function buildSignupPresidentNotice(state) {
     "- 1er mois d'essai : les modules President, Tresorier et Secretaire sont accessibles sans mot de passe de module afin que chacun decouvre leur fonctionnement.",
     "- Passage en version payante : les mots de passe des 3 modules s'activent automatiquement. Chaque module exigera l'identifiant commun et son mot de passe propre. Vous recevrez un mail avec la notice dediee.",
     "- Reinitialisation : chaque module doit etre reinitialise a la premiere connexion (et peut l'etre a tout moment par son utilisateur). Seul le President peut reinitialiser le mot de passe de la connexion principale.",
-    "- Regles des mots de passe : au moins 7 caracteres, 1 lettre majuscule, 1 chiffre et 1 caractere special.",
+    "- Regles des mots de passe : au moins 8 caracteres, une majuscule, une minuscule et un chiffre.",
   ].join("\n");
 }
 
