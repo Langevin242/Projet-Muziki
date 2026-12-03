@@ -7937,6 +7937,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
             "<span>Après inscription, validez votre adresse e-mail pour accéder au paiement.</span>" +
             "<button type='button' id='mc-pay'>Procéder au paiement par CB (Stripe)</button>" +
           "</fieldset>" +
+          "<p id='mc-error' role='alert' style='margin:0;color:#b91c1c;' hidden></p>" +
           "<style>#mc-actions button{flex:1 1 0;min-width:0;padding:6px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s,transform .05s}#mc-actions button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}#mc-actions button:active{transform:translateY(1px)}#mc-actions button:disabled{opacity:.5;cursor:not-allowed}#mc-cancel{background:#64748b}#mc-cancel:hover{background:#475569}#mc-reset{background:#d97706}#mc-reset:hover{background:#b45309}#mc-submit{background:#0f766e}#mc-submit:hover{background:#115e59}#mc-login{background:#1d4ed8}#mc-login:hover{background:#1e40af}</style>" +
           "<div id='mc-actions' style='display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;'>" +
             "<button type='button' id='mc-cancel'>Annuler</button>" +
@@ -7954,16 +7955,19 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const demo = overlay.querySelector("#mc-demo");
     const paiement = overlay.querySelector("#mc-paiement");
     const payButton = overlay.querySelector("#mc-pay");
+    const errorMessage = overlay.querySelector("#mc-error");
     payButton.addEventListener("click", () => form.requestSubmit(overlay.querySelector("#mc-submit")));
     const actualiserPaiement = () => {
       paiement.disabled = demo.checked;
       paiement.style.opacity = demo.checked ? "0.5" : "1";
     };
     demo.addEventListener("change", actualiserPaiement);
-    form.addEventListener("reset", () => setTimeout(actualiserPaiement, 0));
+    form.addEventListener("reset", () => { errorMessage.hidden = true; errorMessage.textContent = ""; setTimeout(actualiserPaiement, 0); });
     overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.currentTarget);
+      errorMessage.hidden = true;
+      errorMessage.textContent = "";
       const buttons = [...form.querySelectorAll("button[type='submit']"), payButton];
       buttons.forEach((button) => { button.disabled = true; });
       try {
@@ -7992,15 +7996,22 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           link.addEventListener("click", closeModal);
           form.append(message, link);
         } else {
-          closeModal();
-          window.alert("Vérifiez votre messagerie et confirmez votre adresse e-mail pour activer votre compte. Pour recevoir un nouveau lien, recommencez l'inscription.");
+          form.replaceChildren();
+          const message = document.createElement("p");
+          message.setAttribute("role", "status");
+          message.textContent = "Vérifiez votre messagerie et confirmez votre adresse e-mail pour activer votre compte. Pour recevoir un nouveau lien, recommencez l'inscription.";
+          const close = document.createElement("button");
+          close.type = "button";
+          close.textContent = "Fermer";
+          close.addEventListener("click", closeModal);
+          form.append(message, close);
         }
       } catch (error) {
-        window.alert(
+        errorMessage.textContent =
           error?.response?.data?.error ||
             error.message ||
-            "Impossible de protéger les mots de passe pour cette inscription.",
-        );
+            "Impossible de terminer cette demande. Réessayez.";
+        errorMessage.hidden = false;
       } finally {
         buttons.forEach((button) => { button.disabled = false; });
       }

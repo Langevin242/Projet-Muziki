@@ -3,7 +3,35 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import express from "express";
 import nodemailer from "nodemailer";
-import { createRegistration } from "./registration.js";
+import { createRegistration, mailConfig } from "./registration.js";
+
+test("configuration Gmail : STARTTLS sur 587 et TLS direct sur 465", () => {
+  const keys = ["MUZIKI_SMTP_HOST", "MUZIKI_SMTP_PORT", "MUZIKI_SMTP_USER", "MUZIKI_SMTP_PASSWORD", "MUZIKI_MAIL_FROM", "MUZIKI_PUBLIC_APP_URL", "MUZIKI_MAIL_MODE"];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, {
+      MUZIKI_SMTP_HOST: "smtp.gmail.com",
+      MUZIKI_SMTP_USER: "sender@example.org",
+      MUZIKI_SMTP_PASSWORD: "test-password",
+      MUZIKI_MAIL_FROM: "sender@example.org",
+      MUZIKI_PUBLIC_APP_URL: "https://example.org",
+      MUZIKI_MAIL_MODE: "smtp",
+    });
+    for (const [port, secure, requireTLS] of [["587", false, true], ["465", true, false]]) {
+      process.env.MUZIKI_SMTP_PORT = port;
+      const { transport } = mailConfig();
+      assert.equal(transport.options.host, "smtp.gmail.com");
+      assert.equal(transport.options.port, Number(port));
+      assert.equal(transport.options.secure, secure);
+      assert.equal(transport.options.requireTLS, requireTLS);
+    }
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
 
 test("inscription, renouvellement, activation unique et reprise de l'e-mail de bienvenue", async () => {
   process.env.JWT_SECRET = "test-only";

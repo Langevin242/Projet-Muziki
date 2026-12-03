@@ -144,7 +144,9 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     delete process.env.MUZIKI_SMTP_PASSWORD;
     const notConfigured = await signup();
     assert.equal(notConfigured.status, 503);
-    assert.match((await notConfigured.json()).error, /SMTP/);
+    const notConfiguredData = await notConfigured.json();
+    assert.equal(notConfiguredData.code, "MAIL_NOT_CONFIGURED");
+    assert.match(notConfiguredData.error, /inscription n'a pas été effectuée/);
     assert.equal((await db.query("SELECT COUNT(*)::int AS count FROM users WHERE email = 'apercu@example.org'")).rows[0].count, 0);
     process.env.MUZIKI_MAIL_MODE = "preview";
     process.env.NODE_ENV = "production";

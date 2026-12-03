@@ -17,7 +17,7 @@ Relation client : langevincom+relation@gmail.com`;
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i;
 
-function mailConfig() {
+export function mailConfig() {
   const { MUZIKI_SMTP_HOST: host, MUZIKI_SMTP_USER: user, MUZIKI_SMTP_PASSWORD: pass } = process.env;
   const from = process.env.MUZIKI_MAIL_FROM || "langevincom+relation@gmail.com";
   const port = Number(process.env.MUZIKI_SMTP_PORT || 587);
@@ -83,7 +83,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
     let mail;
     try { mail = getMailConfig(); } catch {
-      return res.status(503).json({ error: "L'envoi des e-mails n'est pas configuré. Vérifiez la configuration SMTP et l'URL publique de l'application." });
+      return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: "L'envoi des e-mails n'est pas configuré. L'inscription n'a pas été effectuée ; réessayez lorsque le service sera disponible." });
     }
     if (mail.preview) {
       const localAddress = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress);

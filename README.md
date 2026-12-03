@@ -29,11 +29,11 @@ Pour la configuration actuelle :
    | `MUZIKI_SUPPORT_ALIAS` | `langevincom+support@gmail.com` |
    | `MUZIKI_RELATION_ALIAS` | `langevincom+relation@gmail.com` |
    | `MUZIKI_INBOUND_WEBHOOK_SECRET` | Secret aléatoire long, identique dans Make |
-   | `MUZIKI_SMTP_HOST` | `smtp-relay.brevo.com` |
+   | `MUZIKI_SMTP_HOST` | `smtp.gmail.com` |
    | `MUZIKI_SMTP_PORT` | `587` (STARTTLS) ou `465` (TLS) |
-   | `MUZIKI_SMTP_USER` | Identifiant SMTP Brevo |
-   | `MUZIKI_SMTP_PASSWORD` | Clé SMTP Brevo, pas la clé API |
-   | `MUZIKI_MAIL_FROM` | Expéditeur vérifié Brevo ; par défaut `langevincom+relation@gmail.com` |
+   | `MUZIKI_SMTP_USER` | `langevincom@gmail.com` |
+   | `MUZIKI_SMTP_PASSWORD` | Mot de passe d'application Google, à conserver uniquement sur l'API |
+   | `MUZIKI_MAIL_FROM` | `langevincom@gmail.com` |
    | `MUZIKI_MAIL_MODE` | `smtp` (valeur par défaut) |
    | `MUZIKI_PUBLIC_APP_URL` | `https://muzikigo.onrender.com` ; liens de validation et retours Stripe |
    | `CORS_ALLOWED_ORIGINS` | `https://muzikigo.onrender.com` ; plusieurs origines séparées par des virgules |
@@ -58,8 +58,10 @@ Pour la configuration actuelle :
 Après une inscription valide, `201` contient un message JSON et le compte
 est inactif, avec un jeton **haché** en base. `welcome_mail_queue` ne reçoit
 une entrée qu'après validation du lien. Si la configuration SMTP manque,
-l'API répond `503` avant de créer le compte ; si SMTP échoue après création,
-elle répond `502` et une nouvelle inscription régénère le lien. Vérifier
+l'API répond `503` avant de créer le compte, y compris en démo ; le formulaire
+affiche l'erreur sans bloquer la navigation. L'essai ne démarre qu'après
+validation de l'e-mail. Si SMTP échoue après création, l'API répond `502` et
+une nouvelle inscription régénère le lien. Vérifier
 l'envoi et l'arrivée réels avec une adresse de recette autorisée.
 
 ### Recette locale sans SMTP
@@ -96,18 +98,15 @@ sur l'appareil, contrairement aux paramètres d'association en base.
 ## Inscription et e-mails transactionnels
 
 L'API utilise Node.js 20 ou plus. Configurer `MUZIKI_PUBLIC_APP_URL` avec l'URL
-HTTPS du frontend et, sur l'API uniquement, `MUZIKI_SMTP_HOST`
-(`smtp-relay.brevo.com`), `MUZIKI_SMTP_PORT` (587 avec STARTTLS ou 465 avec
-TLS), `MUZIKI_SMTP_USER`, `MUZIKI_SMTP_PASSWORD` (clé SMTP Brevo, pas clé API)
-et `MUZIKI_MAIL_FROM` (par défaut `langevincom+relation@gmail.com`). Ne jamais
-placer les identifiants dans le dépôt ou le frontend. Activer l'envoi
-transactionnel et vérifier l'expéditeur dans Brevo avant utilisation ; aucun
-accès direct de l'application à la boîte Gmail n'est requis.
-
-Brevo peut remplacer l'adresse d'expédition des domaines gratuits tels que
-gmail.com pour assurer la délivrabilité ; un domaine personnel authentifié
-est recommandé pour conserver une adresse d'expédition maîtrisée
-([documentation Brevo](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders)).
+HTTPS du frontend et, sur l'API uniquement, `MUZIKI_SMTP_HOST=smtp.gmail.com`,
+`MUZIKI_SMTP_PORT=587` (STARTTLS ; 465 utilise TLS direct),
+`MUZIKI_SMTP_USER=langevincom@gmail.com` et `MUZIKI_MAIL_FROM=langevincom@gmail.com`.
+Activer la validation en deux étapes Google, puis créer un mot de passe
+d'application et le renseigner dans `MUZIKI_SMTP_PASSWORD` sans les espaces
+d'affichage. Ne jamais placer ce secret dans le dépôt ou le frontend.
+SMTP sert uniquement à envoyer les e-mails de validation et de bienvenue ;
+l'application ne lit pas la boîte Gmail. La réception des messages reste
+assurée par le scénario Make, et les réponses sont envoyées manuellement.
 
 Un compte reste en attente jusqu'à confirmation du lien envoyé par e-mail,
 valable 24 heures et utilisable une fois. Le lien ouvre une page de confirmation
