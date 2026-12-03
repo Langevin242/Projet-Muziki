@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
+import { resolveApiConfig } from "./auth/apiConfig.js";
 
-const API_BASE = String(import.meta.env?.VITE_API_URL || "").replace(/\/+$/, "");
+const API_CONFIG = resolveApiConfig(import.meta.env?.VITE_API_URL);
+const API_BASE = API_CONFIG.baseUrl;
 const getApiAuthHeaders = () => {
   const context = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;
   return {
@@ -161,7 +163,7 @@ export function CoucheInstallationMuziki() {
     if (!API_BASE) {
       setPaiementStripe({
         statut: "error",
-        message: "Le paiement sécurisé nécessite une API configurée via VITE_API_URL; l’essai local reste disponible.",
+        message: API_CONFIG.error || "Le paiement sécurisé nécessite une API configurée via VITE_API_URL; l’essai local reste disponible.",
       });
       window.history.replaceState({}, "", window.location.pathname + window.location.hash);
       return undefined;
@@ -281,7 +283,7 @@ export function CoucheInstallationMuziki() {
     if (!API_BASE) {
       setPaiementStripe({
         statut: "error",
-        message: "Configurez VITE_API_URL pour activer le paiement sécurisé. La configuration locale reste disponible.",
+        message: API_CONFIG.error || "Configurez VITE_API_URL pour activer le paiement sécurisé. La configuration locale reste disponible.",
       });
       return;
     }

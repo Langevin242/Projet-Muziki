@@ -49,6 +49,12 @@ Pour la configuration actuelle :
    Vite déjà compilé. Vérifier dans Network que l'inscription est envoyée au
    Web Service, et non au Static Site.
 
+   `VITE_API_URL` doit être l'URL HTTP(S) du backend, pas une clé ni un jeton.
+   Les variables `VITE_` sont publiques dans le JavaScript du site : si une
+   valeur secrète y a été placée, la révoquer ou la renouveler auprès du service
+   concerné. Sans session, le statut de l'association n'est pas accessible :
+   il faut se connecter ou créer et valider un compte.
+
 Après une inscription valide, `201` contient un message JSON et le compte
 est inactif, avec un jeton **haché** en base. `welcome_mail_queue` ne reçoit
 une entrée qu'après validation du lien. Si la configuration SMTP manque,

@@ -23,6 +23,8 @@
 !src/auth/signupResponse.test.js
 !src/auth/passwordRules.js
 !src/auth/passwordRules.test.js
+!src/auth/apiConfig.js
+!src/auth/apiConfig.test.js
 !src/components/
 !src/components/AssociationSettings.jsx
 !src/components/SuperAdmin.jsx

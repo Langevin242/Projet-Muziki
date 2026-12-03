@@ -24,10 +24,11 @@ import AssociationSettings from "./components/AssociationSettings";
 import SuperAdmin from "./components/SuperAdmin";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import { readSignupResponse } from "./auth/signupResponse";
+import { resolveApiConfig } from "./auth/apiConfig";
 
-const API = String(
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
-).replace(/\/+$/, '');
+const API_CONFIG = resolveApiConfig(import.meta.env?.VITE_API_URL);
+const API = API_CONFIG.baseUrl;
+const API_CONFIGURED = API_CONFIG.configured;
 const getApiAuthHeaders = () => {
   const context = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;
   return {
@@ -307,11 +308,13 @@ function definirContexteApi(session) {
 }
 
 async function ouvrirSessionApi({ loginId, password }) {
+  if (API_CONFIG.error) throw new Error(API_CONFIG.error);
   const response = await axios.post(`${API}/api/auth/login`, { loginId, password });
   return response.data;
 }
 
 async function creerCompteApi({ password, email, demo }) {
+  if (API_CONFIG.error) throw new Error(API_CONFIG.error);
   const response = await axios.post(`${API}/api/auth/signup`, {
     password,
     email,
@@ -327,9 +330,9 @@ function nettoyerDevise(valeur, repli = "EUR") {
 
 function autoriserEcritureGlobale() {
   const apiReadOnly =
-    Boolean(API) &&
+    API_CONFIGURED &&
     (typeof window === 'undefined' || window.MUZIKI_SUBSCRIPTION_READ_ONLY !== false);
-  if (API ? !apiReadOnly : !getEtatEssai().expire) return true;
+  if (API_CONFIGURED ? !apiReadOnly : !getEtatEssai().expire) return true;
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('muziki:ecriture-bloquee'));
   }
@@ -578,11 +581,11 @@ export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
 
-  const [etatEssai, setEtatEssai] = useState(() => API
+  const [etatEssai, setEtatEssai] = useState(() => API_CONFIGURED
     ? { abonne: false, expire: true, enGrace: false, joursRestants: 0, joursGraceRestants: 0 }
     : getEtatEssai());
   const [subscriptionApiError, setSubscriptionApiError] = useState(() =>
-    API ? "Connexion au serveur d’abonnement en cours." : ""
+    API_CONFIG.error || (API_CONFIGURED ? "Connexion au serveur d’abonnement en cours." : "")
   );
   const [muzikiAccessState, setMuzikiAccessState] = useState(null);
   const [subscriptionApiStatus, setSubscriptionApiStatus] = useState(null);
@@ -682,7 +685,7 @@ export default function App() {
       setAdminLoginMsg("");
       setLoginOpen(false);
     } catch (error) {
-      setAdminLoginMsg(error?.response?.data?.error || "Connexion à l’API impossible.");
+      setAdminLoginMsg(error?.response?.data?.error || error.message || "Connexion à l’API impossible.");
     }
   };
   const [membresLocaux, setMembresLocaux] = useState(() => {
@@ -717,7 +720,7 @@ export default function App() {
     const loadProfile = async () => {
       const currentRequest = ++requestId;
       setProfilAssociation({});
-      if (window.MUZIKI_AUTH_CONTEXT?.role !== "president") return;
+      if (API_CONFIG.error || window.MUZIKI_AUTH_CONTEXT?.role !== "president") return;
       try {
         const response = await axios.get(`${API}/api/association/settings`, { headers: getApiAuthHeaders() });
         if (active && currentRequest === requestId) setProfilAssociation({ nom: response.data.name, logo: response.data.logo, email: response.data.accounts.president, piedPage: response.data.receiptFooter });
@@ -868,13 +871,13 @@ export default function App() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       window.MUZIKI_SUBSCRIPTION_READ_ONLY = Boolean(
-        API && !["trialing", "active", "grace_period"].includes(subscriptionApiStatus)
+        API_CONFIGURED && !["trialing", "active", "grace_period"].includes(subscriptionApiStatus)
       );
     }
   }, [subscriptionApiStatus]);
 
   useEffect(() => {
-    if (!API) return undefined;
+    if (!API_CONFIGURED) return undefined;
     let active = true;
     const resetSubscriptionStatus = () => {
       setSubscriptionApiStatus(null);
@@ -887,15 +890,20 @@ export default function App() {
       });
     };
     const interceptorId = axios.interceptors.request.use((config) => {
-      if (config.url && config.url.startsWith(API)) {
+      if (API && config.url && config.url.startsWith(API)) {
         Object.assign(config.headers, getApiAuthHeaders());
       }
       return config;
     });
     const refreshSubscription = async () => {
+      if (API_CONFIG.error) {
+        setSubscriptionApiError(API_CONFIG.error);
+        resetSubscriptionStatus();
+        return;
+      }
       const context = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;
       if (!context?.accessToken || !context?.associationId) {
-        setSubscriptionApiError("API configurée; authentification de l’association non disponible.");
+        setSubscriptionApiError("Connectez-vous pour consulter le statut de votre association.");
         resetSubscriptionStatus();
         return;
       }
@@ -904,6 +912,7 @@ export default function App() {
           headers: getApiAuthHeaders(),
         });
         const result = await response.json();
+        if (response.status === 401 || response.status === 403) throw new Error("Session expirée ou accès refusé. Reconnectez-vous.");
         if (!response.ok) throw new Error(result.error || "État d’abonnement indisponible.");
         if (!active) return;
         const status = result.status;
@@ -990,12 +999,14 @@ export default function App() {
   };
 
   const verifierAccesEcriture = () => {
-    if (API) {
+    if (API_CONFIGURED) {
       if (typeof window !== 'undefined' && window.MUZIKI_SUBSCRIPTION_READ_ONLY === false) return true;
-      showToast('Abonnement en lecture seule : les modifications sont bloquées.');
+      showToast(API_CONFIG.error || (!window.MUZIKI_AUTH_CONTEXT?.accessToken
+        ? 'Connectez-vous pour accéder aux modifications.'
+        : 'Abonnement en lecture seule : les modifications sont bloquées.'));
       return false;
     }
-    const actuel = API ? etatEssai : getEtatEssai();
+    const actuel = getEtatEssai();
     setEtatEssai(actuel);
     if (actuel.expire) {
       showToast('Abonnement expire depuis plus de 7 jours : mode consultation, modifications bloquees.');
@@ -1148,21 +1159,25 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!API) setEtatEssai(getEtatEssai());
+    if (!API_CONFIGURED) setEtatEssai(getEtatEssai());
     chargerDonnees();
+    window.addEventListener("muziki:api-auth-changed", chargerDonnees);
+    return () => window.removeEventListener("muziki:api-auth-changed", chargerDonnees);
   }, [vue, sousPage]);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!API) setEtatEssai(getEtatEssai());
+      if (!API_CONFIGURED) setEtatEssai(getEtatEssai());
     }, 60 * 1000);
     return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
     const signalerEcritureBloquee = () => {
-      setEtatEssai(getEtatEssai());
-      showToast('Abonnement expire depuis plus de 7 jours : mode consultation, modifications bloquees.');
+      if (!API_CONFIGURED) setEtatEssai(getEtatEssai());
+      showToast(API_CONFIG.error || (API_CONFIGURED && !window.MUZIKI_AUTH_CONTEXT?.accessToken
+        ? 'Connectez-vous pour accéder aux modifications.'
+        : 'Abonnement en lecture seule : modifications bloquées.'));
     };
     window.addEventListener('muziki:ecriture-bloquee', signalerEcritureBloquee);
     return () => window.removeEventListener('muziki:ecriture-bloquee', signalerEcritureBloquee);
@@ -1204,7 +1219,7 @@ export default function App() {
           return ov ? { ...m, ...ov } : m;
         });
 
-    if (!API) {
+    if (!API_CONFIGURED) {
       let locauxActuels = [];
       try {
         const rawLoc = localStorage.getItem('muziki_membres_locaux');
@@ -1218,6 +1233,7 @@ export default function App() {
       return;
     }
 
+    if (API_CONFIG.error || !window.MUZIKI_AUTH_CONTEXT?.accessToken || !window.MUZIKI_AUTH_CONTEXT?.associationId) return;
     let rMembres;
     try {
       rMembres = await axios.get(`${API}/api/members`);
@@ -2978,7 +2994,7 @@ export default function App() {
                   : etatEssai.abonne
                   ? 'PRO'
                   : etatEssai.expire
-                  ? 'EXPIRE'
+                  ? API_CONFIG.error ? 'API' : API_CONFIGURED && !apiRole ? 'CONNEXION' : 'EXPIRE'
                   : etatEssai.joursRestants === null ? 'ESSAI' : `ESSAI ${etatEssai.joursRestants}J`}
               </span>
             </div>
@@ -3016,14 +3032,18 @@ export default function App() {
             <span>
               {etatEssai.enGrace
                 ? `Periode de grace : ${etatEssai.joursGraceRestants} jour(s) restant(s). Toutes les fonctions restent disponibles.`
+                : API_CONFIG.error
+                  ? API_CONFIG.error
+                : API_CONFIGURED && !apiRole
+                  ? 'Connectez-vous pour consulter le statut de votre association.'
                 : subscriptionApiError
-                  ? 'Etat du serveur indisponible : consultation seule jusqu’au rétablissement de la connexion sécurisée.'
+                  ? `${subscriptionApiError} Consultation seule.`
                   : 'Abonnement expiré : consultation seule, création et modifications bloquées.'}
             </span>
             <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
-              <button type="button" className="muziki-home-button" onClick={() => setApercuMailRenouvellement(true)}>
+              {!subscriptionApiError && <button type="button" className="muziki-home-button" onClick={() => setApercuMailRenouvellement(true)}>
                 Renouvellement
-              </button>
+              </button>}
               {(etatEssai.expire || etatEssai.enGrace) && (
                 <>
                   <button type="button" className="muziki-home-button" onClick={exporterSnapshotJson}>
@@ -3073,13 +3093,17 @@ export default function App() {
                     Statut du compte
                   </p>
                   <strong style={{ display: 'block', color: etatEssai.expire ? '#b91c1c' : etatEssai.enGrace ? '#c2410c' : '#0f172a', fontSize: '18px' }}>
-                    {etatEssai.abonne ? 'Abonnement actif' : etatEssai.enGrace ? 'Periode de grace' : etatEssai.expire ? 'Mode consultation' : 'Essai gratuit'}
+                    {API_CONFIG.error ? 'Configuration API invalide' : API_CONFIGURED && !apiRole ? 'Connexion requise' : etatEssai.abonne ? 'Abonnement actif' : etatEssai.enGrace ? 'Periode de grace' : etatEssai.expire ? 'Mode consultation' : 'Essai gratuit'}
                   </strong>
                   <span style={{ display: 'block', marginTop: '3px', color: '#475569', fontSize: '13px' }}>
                     {etatEssai.enGrace
                       ? `${etatEssai.joursGraceRestants} jour(s) de grace restant(s)`
                       : etatEssai.expire
-                      ? 'Les donnees restent consultables et exportables.'
+                      ? API_CONFIG.error
+                        ? "La configuration du serveur doit être corrigée."
+                        : API_CONFIGURED && !apiRole
+                          ? "Connectez-vous ou inscrivez-vous pour accéder à votre association."
+                          : 'Les donnees restent consultables et exportables.'
                       : etatEssai.abonne
                       ? etatEssai.joursRestants === null
                         ? 'Votre abonnement est actif.'
@@ -3105,7 +3129,7 @@ export default function App() {
                   <button type="button" className="muziki-home-button" onClick={() => setConfidentialiteOuverte(true)}>
                     Confidentialité
                   </button>
-                  {(etatEssai.enGrace || etatEssai.expire) && (
+                  {!subscriptionApiError && (etatEssai.enGrace || etatEssai.expire) && (
                     <button
                       type="button"
                       className="muziki-home-button"
@@ -7853,6 +7877,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
       event.preventDefault();
       button.disabled = true;
       try {
+        if (API_CONFIG.error) throw new Error(API_CONFIG.error);
         const response = await axios.post(`${API}/api/auth/verify-email`, { token, password: overlay.querySelector("#verification-password").value });
         definirContexteApi(response.data);
         overlay.remove();
@@ -7867,7 +7892,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           window.alert("Votre compte est activé, mais le paiement Stripe est indisponible. Vous pourrez le réessayer dans Paramètres.");
         }
       } catch (error) {
-        overlay.querySelector("#verification-error").textContent = error?.response?.data?.error || "Validation impossible. Vérifiez votre connexion puis réessayez.";
+        overlay.querySelector("#verification-error").textContent = error?.response?.data?.error || error.message || "Validation impossible. Vérifiez votre connexion puis réessayez.";
         button.disabled = false;
       }
     });
