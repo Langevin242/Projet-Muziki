@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+﻿import React, { useMemo, useState } from "react";
 import {
   evaluatePasswordRules,
   createAccessState,
@@ -100,7 +100,7 @@ export function MuzikiSignupForm({ onCreated }) {
         Mot de passe de connexion principale (seul le President peut le reinitialiser)
         <PasswordInput
           value={mainPassword}
-          onChange={(e) => setMainPassword(e.target.value)}
+          onChange={(e) =>setMainPassword(e.target.value)}
           required
         />
       </label>
@@ -302,7 +302,7 @@ export function ModuleAccessGate({
             Mot de passe du module {moduleLabel}
             <PasswordInput
               value={modulePasswordInput}
-              onChange={(e) => setModulePasswordInput(e.target.value)}
+              onChange={(e) =>setModulePasswordInput(e.target.value)}
             />
           </label>
         </div>
@@ -325,7 +325,7 @@ export function ModuleAccessGate({
             Nouveau mot de passe du module {moduleLabel}
             <PasswordInput
               value={newPasswordInput}
-              onChange={(e) => setNewPasswordInput(e.target.value)}
+              onChange={(e) =>setNewPasswordInput(e.target.value)}
               required
             />
           </label>
@@ -340,7 +340,7 @@ export function ModuleAccessGate({
             Nouveau mot de passe de connexion principale (réservé au Président)
             <PasswordInput
               value={newMainPasswordInput}
-              onChange={(e) => setNewMainPasswordInput(e.target.value)}
+              onChange={(e) =>setNewMainPasswordInput(e.target.value)}
               required
             />
           </label>

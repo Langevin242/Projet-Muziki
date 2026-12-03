@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { PAYS_DEVISES, DEVISES } from "../data/paysDevises";
 import { evaluatePasswordRules } from "../auth/passwordRules.js";
 import { PasswordInput } from "../auth/PasswordInput.jsx";
@@ -106,7 +106,7 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
               <small>8 caractères minimum, une majuscule, une minuscule et un chiffre. Laissez le mot de passe vide pour le conserver.</small>
               {roles.map(([role, label]) => <div key={role} style={{ display: "grid", gap: 6 }}><strong>{label}</strong>
                 {role !== "president" && <label>Identifiant / e-mail<input style={field} type="email" value={form.accounts[role].email} onChange={(e) => updateAccount(role, "email", e.target.value)} /></label>}
-                <label>Nouveau mot de passe<PasswordInput style={field} autoComplete="new-password" value={form.accounts[role].password} onChange={(e) => updateAccount(role, "password", e.target.value)} /></label>
+                <label>Nouveau mot de passe<PasswordInput style={field} autoComplete="new-password" value={form.accounts[role].password} onChange={(e) =>updateAccount(role, "password", e.target.value)} /></label>
               </div>)}
             </fieldset>
             <fieldset style={section}><legend>Règles de cotisation</legend>
@@ -129,3 +129,4 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
     </div>
   </div>;
 }
+

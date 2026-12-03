@@ -2848,7 +2848,7 @@ export default function App() {
         <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => setLoginOpen(false)}>Fermer</button></div>
           <label>Identifiant ou adresse e-mail<input type="text" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
-          <label>Mot de passe<PasswordInput required autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label>Mot de passe<PasswordInput required autoComplete="current-password" value={adminPassword} onChange={(e) =>setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
           {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
           <button type="submit">Se connecter</button>
         </form>
@@ -7844,7 +7844,7 @@ function AccesBureauPresident({ accessState, onSave, showToast }) {
           <PasswordInput
             autoComplete="new-password"
             value={valeurs[cle]}
-            onChange={(e) => setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
+            onChange={(e) =>setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
             placeholder="Mot de passe"
             style={{ flex: 1, minWidth: "140px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
           />
@@ -9529,3 +9529,4 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
   }
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
+
