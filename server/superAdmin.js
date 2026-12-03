@@ -291,7 +291,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
     const mode = req.body?.mode === "link" ? "link" : "password";
     try {
       const userRes = await pool.query(
-        "SELECT id, email, login_id, role, association_id, is_active FROM users WHERE id =  LIMIT 1",
+        "SELECT id, email, login_id, role, association_id, is_active FROM users WHERE id = $1 LIMIT 1",
         [targetUserId],
       );
       if (!userRes.rowCount) {
@@ -312,18 +312,18 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
         const rawToken = cryptoNode.randomBytes(32).toString("base64url");
         const tokenHash = cryptoNode.createHash("sha256").update(rawToken).digest("hex");
         await pool.query(
-          INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
-           VALUES (, , NOW() + INTERVAL '1 hour', NOW())
-           ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, created_at = NOW(),
+          `INSERT INTO password_resets (user_id, token_hash, expires_at, created_at)
+           VALUES ($1, $2, NOW() + INTERVAL '1 hour', NOW())
+           ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, created_at = NOW()`,
           [targetUser.id, tokenHash],
         );
-        const resetUrl = ${mail.appUrl || ""}/#reset=;
+        const resetUrl = `${mail.appUrl || ""}/#reset=${rawToken}`;
         if (!mail.preview && mail.transport) {
           await mail.transport.sendMail({
             from: mail.from,
             to: targetUser.email,
             subject: "Muziki — lien de réinitialisation de mot de passe",
-            text: Bonjour,\n\nUn administrateur a généré un lien de réinitialisation pour votre compte Muziki :\n\n\nCe lien expire dans 1 heure.,
+            text: `Bonjour,\n\nUn administrateur a généré un lien de réinitialisation pour votre compte Muziki :\n${resetUrl}\n\nCe lien expire dans 1 heure.`,
           });
         }
         return res.json({
@@ -333,7 +333,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
           resetUrl: mail.preview ? resetUrl : undefined,
           message: mail.preview
             ? "Lien de réinitialisation généré (mode aperçu local, aucun e-mail envoyé)."
-            : Lien de réinitialisation envoyé à .,
+            : `Lien de réinitialisation envoyé à ${targetUser.email}.`,
         });
       }
 
@@ -354,14 +354,14 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
         const iterations = 310000;
         const salt = cryptoNode.randomBytes(16);
         const derived = cryptoNode.pbkdf2Sync(newPassword, salt, iterations, 32, "sha256");
-        passwordHash = pbkdf2-sha256}{iterations}}{salt.toString("base64")}}{derived.toString("base64")};
+        passwordHash = `pbkdf2-sha256${iterations}${salt.toString("base64")}${derived.toString("base64")}`;
       }
 
       const updated = await pool.query(
-        UPDATE users
-         SET password_hash = , session_version = COALESCE(session_version, 0) + 1
-         WHERE id = 
-         RETURNING id, session_version,
+        `UPDATE users
+         SET password_hash = $1, session_version = COALESCE(session_version, 0) + 1
+         WHERE id = $2
+         RETURNING id, session_version`,
         [passwordHash, targetUser.id],
       );
 
