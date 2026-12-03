@@ -1,4 +1,4 @@
-﻿CREATE TABLE IF NOT EXISTS login_events (
+CREATE TABLE IF NOT EXISTS login_events (
   id BIGSERIAL PRIMARY KEY,
   user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   association_id UUID REFERENCES associations(id) ON DELETE SET NULL,
