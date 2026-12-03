@@ -2873,6 +2873,7 @@ export default function App() {
         <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => { setLoginOpen(false); setForgotPasswordOpen(false); setResetRequest({ busy: false, ok: false, msg: "" }); }}>Fermer</button></div>
           <label>Identifiant ou adresse e-mail<input type="text" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+<<<<<<< HEAD
           <label>Mot de passe<PasswordInput required autoComplete="current-password" value={adminPassword} onChange={(e) =>setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, lineHeight: 1.4 }}><input type="checkbox" checked={forgotPasswordOpen} onChange={(e) => setForgotPasswordOpen(e.target.checked)} /> Mot de passe oublié</label>
           {forgotPasswordOpen && <div role="note" style={{ fontSize: 12, lineHeight: 1.5, background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 10px" }}>
@@ -2881,6 +2882,9 @@ export default function App() {
             <button type="button" disabled={resetRequest.busy} onClick={handleForgotPassword}>{resetRequest.busy ? "Envoi…" : "Envoyer le lien"}</button>
             {resetRequest.msg && <p role={resetRequest.ok ? "status" : "alert"} style={{ margin: "6px 0 0", color: resetRequest.ok ? "#166534" : "#b91c1c" }}>{resetRequest.msg}</p>}
           </div>}
+=======
+          <label>Mot de passe<input type="password" required autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
           {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
           <button type="submit">Se connecter</button>
         </form>
@@ -7876,7 +7880,11 @@ function AccesBureauPresident({ accessState, onSave, showToast }) {
           <PasswordInput
             autoComplete="new-password"
             value={valeurs[cle]}
+<<<<<<< HEAD
             onChange={(e) =>setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
+=======
+            onChange={(e) => setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
             placeholder="Mot de passe"
             style={{ flex: 1, minWidth: "140px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
           />
@@ -7901,11 +7909,16 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const overlay = document.createElement("div");
     overlay.id = "muziki-verification-overlay";
     overlay.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:14px;";
+<<<<<<< HEAD
     overlay.innerHTML = "<div role='dialog' aria-modal='true' aria-labelledby='verification-title' style='background:white;color:#0f172a;border-radius:14px;padding:24px;max-width:480px;'><h2 id='verification-title'>Validation de votre adresse e-mail</h2><p>Confirmez votre mot de passe pour activer votre compte Muziki.</p><form id='verification-form'><label>Mot de passe <input id='verification-password' type='password' autocomplete='current-password' required /></label><p id='verification-error' role='alert' style='color:#b91c1c;'></p><button id='verification-confirm' type='submit'>Activer mon compte</button> <button id='verification-close' type='button'>Fermer</button></form></div>";
+=======
+    overlay.innerHTML = "<div role='dialog' aria-modal='true' aria-labelledby='verification-title' style='background:white;color:#0f172a;border-radius:14px;padding:24px;max-width:480px;'><h2 id='verification-title'>Validation de votre adresse e-mail</h2><p>Confirmez votre mot de passe pour activer votre compte Muziki.</p><form id='verification-form'><label>Mot de passe <input id='verification-password' type='password' autocomplete='current-password' required /> <label style='display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer;'><input id='verification-toggle-pwd' type='checkbox' /><span>Afficher le mot de passe</span></label></label><p id='verification-error' role='alert' style='color:#b91c1c;'></p><button id='verification-confirm' type='submit'>Activer mon compte</button> <button id='verification-close' type='button'>Fermer</button></form></div>";
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
     document.body.appendChild(overlay);
     attachPasswordToggles(overlay);
     const button = overlay.querySelector("#verification-confirm");
     overlay.querySelector("#verification-close").addEventListener("click", () => overlay.remove());
+    overlay.querySelector("#verification-toggle-pwd")?.addEventListener("change", (e) => { const inp = overlay.querySelector("#verification-password"); if (inp) inp.type = e.target.checked ? "text" : "password"; });
     overlay.querySelector("#verification-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       button.disabled = true;
@@ -7992,7 +8005,12 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<label style='font-weight:700;'>Adresse e-mail (identifiant de connexion)<input name='email' type='email' required autocomplete='username' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
+<<<<<<< HEAD
             "<label style='font-weight:700;'>Mot de passe<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+=======
+              "<label style='font-weight:700;'>Mot de passe<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+              "<label style='display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:12px;cursor:pointer;'><input id='mc-toggle-pwd' type='checkbox' /><span>Afficher le mot de passe</span></label>" +
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
             "<small>Au moins 8 caractères, une majuscule, une minuscule et un chiffre. Les accès Trésorier et Secrétaire seront créés ensuite dans Paramètres.</small>" +
           "</fieldset>" +
           "<p>Les informations de l'association et du bureau seront à compléter dans Paramètres après activation.</p>" +
@@ -8025,6 +8043,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     document.body.appendChild(overlay);
     attachPasswordToggles(overlay);
     const closeModal = () => overlay.remove();
+    overlay.querySelector("#mc-toggle-pwd")?.addEventListener("change", (e) => { const inp = form.querySelector("input[name='mainPassword']"); if (inp) inp.type = e.target.checked ? "text" : "password"; });
     overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
     const form = overlay.querySelector("#mc-signup-form");
@@ -9603,4 +9622,6 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
   }
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
+
+
 

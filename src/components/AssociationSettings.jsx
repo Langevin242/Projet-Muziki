@@ -9,6 +9,7 @@ const section = { border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, di
 const roles = [["president", "Président"], ["treasurer", "Trésorier"], ["secretaire", "Secrétaire"]];
 
 export default function AssociationSettings({ api, headers, onClose, onSaved }) {
+  const [showRolePasswords, setShowRolePasswords] = useState({});
   const [original, setOriginal] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState("");
@@ -106,7 +107,11 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
               <small>8 caractères minimum, une majuscule, une minuscule et un chiffre. Laissez le mot de passe vide pour le conserver.</small>
               {roles.map(([role, label]) => <div key={role} style={{ display: "grid", gap: 6 }}><strong>{label}</strong>
                 {role !== "president" && <label>Identifiant / e-mail<input style={field} type="email" value={form.accounts[role].email} onChange={(e) => updateAccount(role, "email", e.target.value)} /></label>}
+<<<<<<< HEAD
                 <label>Nouveau mot de passe<PasswordInput style={field} autoComplete="new-password" value={form.accounts[role].password} onChange={(e) =>updateAccount(role, "password", e.target.value)} /></label>
+=======
+                <label>Nouveau mot de passe<input style={field} type={showRolePasswords[role] ? "text" : "password"} autoComplete="new-password" value={form.accounts[role].password} onChange={(e) => updateAccount(role, "password", e.target.value)} /></label><label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, cursor: "pointer" }}><input type="checkbox" checked={Boolean(showRolePasswords[role])} onChange={(e) => setShowRolePasswords((prev) => ({ ...prev, [role]: e.target.checked }))} /><span>Afficher le mot de passe</span></label>
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
               </div>)}
             </fieldset>
             <fieldset style={section}><legend>Règles de cotisation</legend>
@@ -129,4 +134,8 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
     </div>
   </div>;
 }
+
+
+
+
 

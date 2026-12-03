@@ -100,7 +100,11 @@ export function MuzikiSignupForm({ onCreated }) {
         Mot de passe de connexion principale (seul le President peut le reinitialiser)
         <PasswordInput
           value={mainPassword}
+<<<<<<< HEAD
           onChange={(e) =>setMainPassword(e.target.value)}
+=======
+          onChange={(e) => setMainPassword(e.target.value)}
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
           required
         />
       </label>
@@ -302,7 +306,11 @@ export function ModuleAccessGate({
             Mot de passe du module {moduleLabel}
             <PasswordInput
               value={modulePasswordInput}
+<<<<<<< HEAD
               onChange={(e) =>setModulePasswordInput(e.target.value)}
+=======
+              onChange={(e) => setModulePasswordInput(e.target.value)}
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
             />
           </label>
         </div>
@@ -325,7 +333,11 @@ export function ModuleAccessGate({
             Nouveau mot de passe du module {moduleLabel}
             <PasswordInput
               value={newPasswordInput}
+<<<<<<< HEAD
               onChange={(e) =>setNewPasswordInput(e.target.value)}
+=======
+              onChange={(e) => setNewPasswordInput(e.target.value)}
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
               required
             />
           </label>
@@ -340,7 +352,11 @@ export function ModuleAccessGate({
             Nouveau mot de passe de connexion principale (réservé au Président)
             <PasswordInput
               value={newMainPasswordInput}
+<<<<<<< HEAD
               onChange={(e) =>setNewMainPasswordInput(e.target.value)}
+=======
+              onChange={(e) => setNewMainPasswordInput(e.target.value)}
+>>>>>>> 2612a28 (fix(super-admin): repair mainPassword string literal and verify build/tests)
               required
             />
           </label>
@@ -363,3 +379,4 @@ export function ModuleAccessGate({
     </div>
   );
 }
+
