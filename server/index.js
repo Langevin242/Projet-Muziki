@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import pg from "pg";
 import Stripe from "stripe";
+import { createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
 
 const { Pool } = pg;
 const app = express();
@@ -473,6 +474,7 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 app.use(express.json({ limit: "1mb" }));
+app.use("/api/super-admin", createInboundMailRouter(pool));
 
 app.post("/api/auth/signup", async (req, res) => {
   if (!process.env.JWT_SECRET) {
@@ -574,6 +576,7 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
+app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool));
 app.use("/api", requireAssociation, enforceSubscriptionWritePolicy);
 
 function requirePresident(req, res, next) {

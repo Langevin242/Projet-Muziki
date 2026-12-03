@@ -21,6 +21,7 @@ import TresorerieModule from "./components/TresorerieModule";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
 import { PAYS_DEVISES, DEVISES, montantsPourDevise } from "./data/paysDevises";
 import AssociationSettings from "./components/AssociationSettings";
+import SuperAdmin from "./components/SuperAdmin";
 import { canOpenApiModule } from "./auth/moduleAccess";
 
 const API = String(
@@ -596,6 +597,7 @@ export default function App() {
   const [adminPassword, setAdminPassword] = useState("");
   const [adminLoginMsg, setAdminLoginMsg] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [superAdminOpen, setSuperAdminOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [apiRole, setApiRole] = useState(() => window.MUZIKI_AUTH_CONTEXT?.role || null);
   useEffect(() => {
@@ -2837,6 +2839,7 @@ export default function App() {
         </form>
       </div>}
       {settingsOpen && apiRole === "president" && <AssociationSettings api={API} headers={getApiAuthHeaders} onClose={() => setSettingsOpen(false)} onSaved={(form, session) => { definirContexteApi(session); setProfilAssociation({ nom: form.name, logo: form.logo, email: form.accounts.president.email, piedPage: form.receiptFooter }); showToast("Paramètres enregistrés."); }} />}
+      {superAdminOpen && apiRole === "super_admin" && <SuperAdmin api={API} headers={getApiAuthHeaders} onClose={() => setSuperAdminOpen(false)} />}
       {toast.show && (
         <div
           style={{
@@ -2940,6 +2943,7 @@ export default function App() {
             Inscription
           </button>
           <button type="button" onClick={() => setLoginOpen(true)}>Connexion</button>
+          {apiRole === "super_admin" && <button type="button" onClick={() => setSuperAdminOpen(true)}>Super-Admin</button>}
           {apiRole && <button type="button" onClick={() => { sessionStorage.removeItem(API_AUTH_CONTEXT_STORAGE_KEY); delete window.MUZIKI_AUTH_CONTEXT; window.location.reload(); }}>Déconnexion</button>}
           </div>
 

@@ -8,9 +8,13 @@
 !server/index.js
 !server/package.json
 !server/settings.test.js
+!server/superAdmin.js
+!server/superAdmin.test.js
+!.env.example
 !src/
 !src/auth/
 !src/auth/moduleAccess.js
 !src/auth/moduleAccess.test.js
 !src/components/
 !src/components/AssociationSettings.jsx
+!src/components/SuperAdmin.jsx
