@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import pg from "pg";
 import Stripe from "stripe";
-import { createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
+import { createAnnouncementRouter, createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
 import { createRegistration, mailConfig } from "./registration.js";
 import { createPasswordReset } from "./passwordReset.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
@@ -473,6 +473,7 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 app.use(express.json({ limit: "1mb" }));
+app.use("/api", createAnnouncementRouter(pool));
 app.use("/api/super-admin", createInboundMailRouter(pool));
 
 const registration = createRegistration({ pool, hashPassword, verifyPassword, validSignupPassword, createAccessToken });
@@ -509,7 +510,7 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool));
+app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool, { stripe }));
 app.use("/api", requireAssociation, enforceSubscriptionWritePolicy);
 
 function requirePresident(req, res, next) {

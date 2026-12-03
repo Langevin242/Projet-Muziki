@@ -599,6 +599,13 @@ export default function App() {
   const [adminLoginMsg, setAdminLoginMsg] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [superAdminOpen, setSuperAdminOpen] = useState(false);
+  const [annonce, setAnnonce] = useState("");
+  useEffect(() => {
+    if (API_CONFIG.error) return undefined;
+    let actif = true;
+    fetch(`${API}/api/announcement`).then((r) => r.json()).then((d) => { if (actif) setAnnonce(d?.active ? String(d.message || "") : ""); }).catch(() => {});
+    return () => { actif = false; };
+  }, []);
   const [loginOpen, setLoginOpen] = useState(false);
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
   const [resetRequest, setResetRequest] = useState({ busy: false, ok: false, msg: "" });
@@ -2752,6 +2759,7 @@ export default function App() {
 
   return (
     <div style={containerStyle}>
+      {annonce && <div role="status" style={{ background: "#fef3c7", color: "#78350f", borderBottom: "2px solid #f59e0b", padding: "8px 16px", textAlign: "center", fontWeight: 600 }}>{annonce}</div>}
       <style>{`
         @keyframes muzikiDefile {
           0% { transform: translateX(0%); }

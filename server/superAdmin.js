@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import express from "express";
+import { mailConfig } from "./registration.js";
 
 const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -94,7 +95,21 @@ export function createInboundMailRouter(pool) {
   return router;
 }
 
-export function createSuperAdminRouter(pool) {
+export function createAnnouncementRouter(pool) {
+  const router = express.Router();
+  router.get("/announcement", async (_req, res) => {
+    try {
+      const result = await pool.query("SELECT message, active FROM site_announcement WHERE id = 1");
+      const row = result.rows[0];
+      return res.json({ active: Boolean(row?.active && row.message), message: row?.active ? row.message : "" });
+    } catch { return res.json({ active: false, message: "" }); }
+  });
+  return router;
+}
+
+const stripeSubscriptionStatus = (status) => (status === "canceled" || status === "unpaid" || status === "incomplete_expired" ? "read_only" : status === "trialing" || status === "active" ? status : null);
+
+export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = mailConfig } = {}) {
   const router = express.Router();
   router.use((req, res, next) => req.auth.role === "super_admin" ? next() : res.status(403).json({ error: "Accès réservé au Super-Admin." }));
 
@@ -147,16 +162,108 @@ export function createSuperAdminRouter(pool) {
 
   router.get("/overview", async (_req, res, next) => {
     try {
-      const [counts, associations, events] = await Promise.all([
+      const [counts, associations, events, users] = await Promise.all([
         pool.query("SELECT alias, status, COUNT(*)::int AS count FROM inbound_mail_tickets GROUP BY alias, status"),
-        pool.query(`SELECT a.id, a.name, s.status, s.stripe_status, s.current_period_end
+        pool.query(`SELECT a.id, a.name, a.created_at, s.status, s.stripe_status, s.current_period_end
           FROM associations a LEFT JOIN LATERAL
           (SELECT status, stripe_status, current_period_end FROM subscriptions WHERE association_id = a.id ORDER BY updated_at DESC LIMIT 1) s ON TRUE
           ORDER BY a.name LIMIT 200`),
         pool.query(`SELECT e.event, e.created_at, t.subject, t.alias FROM inbound_mail_events e
           JOIN inbound_mail_tickets t ON t.id = e.ticket_id ORDER BY e.created_at DESC LIMIT 100`),
+        pool.query(`SELECT id, association_id, email, login_id, role, is_active, email_verified_at, created_at
+          FROM users ORDER BY (role = 'president') DESC, created_at LIMIT 2000`),
       ]);
-      return res.json({ counts: counts.rows, associations: associations.rows, events: events.rows });
+      const accountsByAssociation = new Map();
+      for (const user of users.rows) {
+        if (!accountsByAssociation.has(user.association_id)) accountsByAssociation.set(user.association_id, []);
+        accountsByAssociation.get(user.association_id).push(user);
+      }
+      const enriched = associations.rows.map((association) => {
+        const accounts = accountsByAssociation.get(association.id) || [];
+        return { ...association, accounts, contact: accounts.find((account) => account.role === "president") || accounts[0] || null };
+      });
+      return res.json({ counts: counts.rows, associations: enriched, events: events.rows });
+    } catch (error) { return next(error); }
+  });
+
+  router.get("/health", async (_req, res) => {
+    const started = Date.now();
+    let database = { status: "error", detail: "Base injoignable." };
+    try {
+      await pool.query("SELECT 1");
+      database = { status: "ok", latencyMs: Date.now() - started, detail: `SELECT 1 en ${Date.now() - started} ms` };
+    } catch { /* détail générique : aucune information d'infrastructure exposée */ }
+    let mail;
+    try {
+      const config = getMailConfig();
+      mail = { status: "ok", detail: config.preview ? "Mode aperçu (aucun envoi réel)." : "Relais e-mail configuré." };
+    } catch (error) { mail = { status: "warn", detail: error.message }; }
+    const hasKey = Boolean(process.env.STRIPE_SECRET_KEY), hasWebhook = Boolean(process.env.STRIPE_WEBHOOK_SECRET);
+    const stripeState = hasKey && hasWebhook
+      ? { status: "ok", detail: "Clé et webhook Stripe configurés." }
+      : { status: "warn", detail: `Non configuré : ${[!hasKey && "clé API", !hasWebhook && "webhook"].filter(Boolean).join(" et ")} manquant(e).` };
+    return res.json({ api: { status: "ok", uptimeSeconds: Math.round(process.uptime()), detail: `Disponible depuis ${Math.round(process.uptime() / 60)} min` }, database, mail, stripe: stripeState });
+  });
+
+  router.post("/mail-test", async (req, res, next) => {
+    let config;
+    try { config = getMailConfig(); } catch (error) {
+      return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: error.message });
+    }
+    try {
+      const user = await pool.query("SELECT email FROM users WHERE id = $1", [req.auth.sub]);
+      const to = user.rows[0]?.email;
+      if (!to) return res.status(400).json({ code: "NO_RECIPIENT", error: "Aucune adresse e-mail sur le compte Super-Admin." });
+      if (config.preview) return res.json({ sent: false, preview: true, detail: "Mode aperçu : aucun e-mail réel envoyé." });
+      await config.transport.sendMail({ from: config.from, to, subject: "Muziki — test du relais e-mail", text: "Ceci est un e-mail de test envoyé depuis la Console Super-Admin." });
+      return res.json({ sent: true, to });
+    } catch (error) {
+      console.error("Super-Admin : test e-mail échoué :", error.message);
+      return res.status(502).json({ code: "MAIL_SEND_FAILED", error: "Envoi du test impossible." });
+    }
+  });
+
+  router.post("/stripe-sync", async (_req, res, next) => {
+    if (!stripe || !process.env.STRIPE_SECRET_KEY) return res.status(503).json({ code: "STRIPE_NOT_CONFIGURED", error: "Stripe n'est pas configuré." });
+    try {
+      const rows = await pool.query("SELECT stripe_subscription_id FROM subscriptions WHERE stripe_subscription_id IS NOT NULL ORDER BY updated_at DESC LIMIT 50");
+      let updated = 0, failed = 0;
+      for (const row of rows.rows) {
+        try {
+          const sub = await stripe.subscriptions.retrieve(row.stripe_subscription_id);
+          await pool.query(
+            `UPDATE subscriptions SET stripe_status = $2, status = COALESCE($3, status),
+               current_period_end = COALESCE(to_timestamp($4::double precision), current_period_end), updated_at = NOW()
+             WHERE stripe_subscription_id = $1`,
+            [row.stripe_subscription_id, sub.status, stripeSubscriptionStatus(sub.status), sub.current_period_end || null],
+          );
+          updated += 1;
+        } catch { failed += 1; }
+      }
+      return res.json({ checked: rows.rows.length, updated, failed });
+    } catch (error) { return next(error); }
+  });
+
+  router.get("/banner", async (_req, res, next) => {
+    try {
+      const result = await pool.query("SELECT message, active, updated_at FROM site_announcement WHERE id = 1");
+      return res.json(result.rows[0] || { message: "", active: false, updated_at: null });
+    } catch (error) { return next(error); }
+  });
+
+  router.put("/banner", async (req, res, next) => {
+    const { message, active } = req.body || {};
+    if (typeof active !== "boolean" || typeof message !== "string" || message.length > 500 || (active && !message.trim())) {
+      return res.status(400).json({ error: "Annonce invalide (message requis, 500 caractères max)." });
+    }
+    try {
+      const result = await pool.query(
+        `INSERT INTO site_announcement (id, message, active, updated_by, updated_at) VALUES (1, $1, $2, $3, NOW())
+         ON CONFLICT (id) DO UPDATE SET message = EXCLUDED.message, active = EXCLUDED.active, updated_by = EXCLUDED.updated_by, updated_at = NOW()
+         RETURNING message, active, updated_at`,
+        [message.trim(), active, req.auth.sub],
+      );
+      return res.json(result.rows[0]);
     } catch (error) { return next(error); }
   });
   return router;

@@ -13,8 +13,51 @@ const badge = (color, solid = false) => ({ display: "inline-block", border: `1px
 const chip = (color, active) => ({ ...badge(color, active), cursor: "pointer", font: "inherit", fontSize: 12, fontWeight: 700 });
 const cellStyle = { padding: "8px 10px", borderBottom: "1px solid #e2e8f0", textAlign: "left", verticalAlign: "top" };
 const formatTime = (value) => new Date(value).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const PRICE = 5.99;
+const DAY = 86400000;
+const healthColors = { ok: "#16a34a", warn: "#d97706", error: "#dc2626" };
+const healthStates = { ok: "OK", warn: "Attention / Non configuré", error: "Erreur" };
+const healthNames = { api: "API Render", database: "Base Neon PostgreSQL", mail: "Relais E-mail", stripe: "Stripe" };
+const accountText = (account) => account ? `${account.email || account.login_id || "—"} · ${account.role}` : "Aucun compte rattaché";
+const csvCell = (value) => {
+  const text = String(value ?? "");
+  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+};
+
+function Sparkline({ values, color }) {
+  const max = Math.max(1, ...values);
+  const points = values.map((value, index) => `${(index / Math.max(1, values.length - 1)) * 100},${28 - (value / max) * 26}`).join(" ");
+  return <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true" style={{ width: "100%", height: 30, display: "block", marginTop: 6 }}>
+    <polyline points={points} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
+// Série sur 30 jours : cumul (croissance) ou nombre par jour.
+function dailySeries(dates, cumulative) {
+  const today = new Date().setHours(0, 0, 0, 0);
+  const buckets = Array(30).fill(0);
+  let before = 0;
+  for (const date of dates) {
+    const time = new Date(date).getTime();
+    if (Number.isNaN(time)) continue;
+    const index = 29 - Math.floor((today - new Date(time).setHours(0, 0, 0, 0)) / DAY);
+    if (index < 0) before += 1; else if (index < 30) buckets[index] += 1;
+  }
+  if (!cumulative) return buckets;
+  let sum = before;
+  return buckets.map((value) => (sum += value));
+}
 
 export default function SuperAdmin({ api, headers, onClose }) {
+  const [health, setHealth] = useState(null);
+  const [healthOpen, setHealthOpen] = useState("");
+  const [banner, setBanner] = useState({ message: "", active: false });
+  const [bannerOpen, setBannerOpen] = useState(false);
+  const [quickBusy, setQuickBusy] = useState("");
+  const [globalQuery, setGlobalQuery] = useState("");
+  const [searchFocus, setSearchFocus] = useState(false);
+  const searchRef = useRef(null);
+  const bannerLoaded = useRef(false);
   const [filters, setFilters] = useState({ alias: "", agent: "", status: "" });
   const [tickets, setTickets] = useState([]);
   const [overview, setOverview] = useState({ counts: [], associations: [], events: [] });
@@ -47,9 +90,16 @@ export default function SuperAdmin({ api, headers, onClose }) {
     const search = new URLSearchParams(Object.entries(filters).filter(([, value]) => value));
     if (!silent) setRefreshing(true);
     try {
-      const [list, summary] = await Promise.all([request(`/tickets?${search}`), request("/overview")]);
+      const started = performance.now();
+      const [list, summary, healthData, bannerData] = await Promise.all([
+        request(`/tickets?${search}`), request("/overview"),
+        request("/health").then((data) => ({ ...data, api: { ...data.api, latencyMs: Math.round(performance.now() - started) } })).catch(() => null),
+        bannerLoaded.current && silent ? null : request("/banner").catch(() => null),
+      ]);
       if (call !== latest.current) return;
-      setTickets(list); setOverview(summary); setLive(true); setLastSync(new Date());
+      setTickets(list); setOverview(summary); setHealth(healthData); setLive(true); setLastSync(new Date());
+      // La saisie de l'annonce n'est initialisée qu'une fois : jamais écrasée par un rafraîchissement.
+      if (bannerData && !bannerLoaded.current) { bannerLoaded.current = true; setBanner({ message: bannerData.message || "", active: Boolean(bannerData.active) }); }
       if (!silent) setError("");
     } catch (err) {
       if (call !== latest.current) return;
@@ -93,9 +143,74 @@ export default function SuperAdmin({ api, headers, onClose }) {
     return overview.associations.filter((item) => {
       if (subFilter === "unconfirmed" ? item.stripe_status : subFilter && item.status !== subFilter) return false;
       if (!needle) return true;
-      return [item.name, item.id, item.status, item.stripe_status].some((value) => String(value || "").toLowerCase().includes(needle));
+      const accounts = (item.accounts || []).flatMap((account) => [account.email, account.login_id, account.role]);
+      return [item.name, item.id, item.status, item.stripe_status, ...accounts].some((value) => String(value || "").toLowerCase().includes(needle));
     });
   }, [overview.associations, query, subFilter]);
+
+  const results = useMemo(() => {
+    const needle = globalQuery.trim().toLowerCase();
+    if (needle.length < 2) return null;
+    const has = (...values) => values.some((value) => String(value || "").toLowerCase().includes(needle));
+    const accounts = overview.associations.flatMap((item) => (item.accounts || []).map((account) => ({ ...account, associationName: item.name?.trim() || "Association sans nom" })));
+    return {
+      associations: overview.associations.filter((item) => has(item.name, item.id)).slice(0, 5),
+      accounts: accounts.filter((account) => has(account.email, account.login_id, account.role)).slice(0, 5),
+      messages: tickets.filter((ticket) => has(ticket.subject, ticket.sender, ticket.summary)).slice(0, 5),
+    };
+  }, [globalQuery, overview.associations, tickets]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
+      else if (event.key === "Escape" && document.activeElement === searchRef.current) { setGlobalQuery(""); searchRef.current.blur(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const pick = (kind, item) => {
+    setGlobalQuery(""); setSearchFocus(false);
+    if (kind === "message") { setTab("messages"); setSelectedId(item.id); return; }
+    setSubFilter(""); setQuery(kind === "account" ? item.email || item.login_id || "" : item.name?.trim() || item.id); setTab("associations");
+  };
+
+  const monitored = useMemo(() => overview.associations.filter((item) => {
+    const soon = item.status === "trialing" && item.current_period_end && new Date(item.current_period_end).getTime() <= Date.now() + 5 * DAY;
+    return soon || !item.stripe_status;
+  }), [overview.associations]);
+  const copyEmail = async (item) => {
+    const email = item.contact?.email;
+    if (!email) { setError("Aucune adresse e-mail pour ce responsable."); return; }
+    try { await navigator.clipboard.writeText(email); setNotice(`E-mail copié : ${email}`); setError(""); } catch { setError("Copie impossible : vérifiez les permissions du navigateur."); }
+  };
+  const quick = async (name, path, options, done) => {
+    setQuickBusy(name); setError(""); setNotice("");
+    try { setNotice(done(await request(path, options))); } catch (err) { setError(err.message); } finally { setQuickBusy(""); }
+  };
+  const testMail = () => quick("mail", "/mail-test", { method: "POST" }, (data) => data.sent ? `E-mail de test envoyé à ${data.to}.` : data.detail);
+  const syncStripe = () => quick("stripe", "/stripe-sync", { method: "POST" }, (data) => `Stripe : ${data.updated}/${data.checked} abonnement(s) synchronisé(s)${data.failed ? `, ${data.failed} en échec` : ""}.`)
+    .then(() => load(false));
+  const saveBanner = () => quick("banner", "/banner", { method: "PUT", body: JSON.stringify(banner) }, (data) => data.active ? "Annonce publiée." : "Annonce désactivée.");
+  const exportCsv = () => {
+    const head = ["Association", "ID", "E-mail responsable", "Identifiant", "Rôle", "Autres comptes", "Abonnement", "Stripe", "Fin de période", "Créée le"];
+    const rows = overview.associations.map((item) => [
+      item.name?.trim() || "Association sans nom", item.id, item.contact?.email, item.contact?.login_id, item.contact?.role,
+      (item.accounts || []).filter((account) => account !== item.contact).map((account) => `${account.email || account.login_id} (${account.role})`).join(" | "),
+      item.status || "sans abonnement", item.stripe_status || "non confirmé",
+      item.current_period_end ? new Date(item.current_period_end).toISOString().slice(0, 10) : "", item.created_at ? new Date(item.created_at).toISOString().slice(0, 10) : "",
+    ]);
+    const blob = new Blob(["\uFEFF", [head, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = `associations-muziki-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    setNotice(`${rows.length} association(s) exportée(s).`);
+  };
+  const activeCount = subCount("active");
+  const mrr = (activeCount * PRICE).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+  const byStatus = (status) => overview.associations.filter((item) => item.status === status).map((item) => item.created_at);
+  const received = overview.events.filter((item) => item.event === "received").map((item) => item.created_at);
+  const alertDates = overview.events.filter((item) => item.event === "security_signal").map((item) => item.created_at);
 
   const tickerItems = overview.events.slice(0, 12).map((event, index) => ({
     key: `${event.created_at}-${index}`,
@@ -104,10 +219,11 @@ export default function SuperAdmin({ api, headers, onClose }) {
   }));
 
   const kpis = [
-    { key: "todo", label: "Messages à traiter", value: count("draft"), color: "#2563eb", onClick: () => { setFilters({ alias: "", agent: "", status: "draft" }); openTab("messages"); } },
-    { key: "active", label: "Associations actives", value: subCount("active"), color: "#16a34a", onClick: () => openTab("associations", "active") },
-    { key: "trial", label: "Essais (trialing)", value: subCount("trialing"), color: "#d97706", onClick: () => openTab("associations", "trialing") },
-    { key: "alerts", label: "Alertes", value: alertCount, color: "#dc2626", onClick: () => openTab("alerts") },
+    { key: "todo", label: "Messages à traiter", value: count("draft"), color: "#2563eb", series: dailySeries(received, false), onClick: () => { setFilters({ alias: "", agent: "", status: "draft" }); openTab("messages"); } },
+    { key: "active", label: "Associations actives", value: activeCount, color: "#16a34a", series: dailySeries(byStatus("active"), true), onClick: () => openTab("associations", "active") },
+    { key: "trial", label: "Essais (trialing)", value: subCount("trialing"), color: "#d97706", series: dailySeries(byStatus("trialing"), true), onClick: () => openTab("associations", "trialing") },
+    { key: "alerts", label: "Alertes", value: alertCount, color: "#dc2626", series: dailySeries(alertDates, false), onClick: () => openTab("alerts") },
+    { key: "mrr", label: "MRR estimé (actives × 5,99 €)", value: mrr, color: "#0f766e", series: dailySeries(byStatus("active"), true).map((value) => value * PRICE), onClick: () => openTab("associations", "active") },
   ];
   const tabs = [
     { key: "messages", label: "Supervision Messages", badge: count("draft") },
@@ -127,6 +243,20 @@ export default function SuperAdmin({ api, headers, onClose }) {
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, maxWidth: 1400, margin: "0 auto", padding: "14px 20px" }}>
         <div><h2 style={{ margin: 0, color: "#f8fafc" }}>Console Super-Admin</h2><p style={{ margin: "6px 0 0", color: "#cbd5e1" }}>Super-Agent · file de supervision — aucun envoi automatique</p></div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          <div style={{ position: "relative" }}>
+            <input ref={searchRef} type="search" aria-label="Recherche globale" placeholder="Recherche globale (Ctrl + K)" value={globalQuery}
+              onChange={(e) => setGlobalQuery(e.target.value)} onFocus={() => setSearchFocus(true)} onBlur={() => setTimeout(() => setSearchFocus(false), 150)}
+              style={{ width: 240, padding: "6px 10px", borderRadius: 8, border: "1px solid #475569", background: "#1e293b", color: "#f8fafc", boxSizing: "border-box" }} />
+            {searchFocus && results && <div role="listbox" aria-label="Résultats" style={{ position: "absolute", right: 0, top: "110%", width: 340, maxHeight: 420, overflow: "auto", background: "#fff", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,.3)", padding: 8, zIndex: 5 }}>
+              {[["Associations", "association", results.associations, (item) => item.name?.trim() || `Association sans nom · ${String(item.id).slice(0, 8)}`],
+                ["Comptes", "account", results.accounts, (item) => `${item.email || item.login_id} · ${item.role} · ${item.associationName}`],
+                ["Messages", "message", results.messages, (item) => `${item.subject} · ${item.sender}`]].map(([title, kind, items, label]) => items.length > 0 && <div key={kind}>
+                <strong style={{ display: "block", fontSize: 11, textTransform: "uppercase", color: "#64748b", margin: "6px 4px 2px" }}>{title}</strong>
+                {items.map((item) => <button key={`${item.id}`} type="button" role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(kind, item)} style={{ display: "block", width: "100%", textAlign: "left", padding: "6px 8px", border: "none", background: "transparent", cursor: "pointer", font: "inherit", fontSize: 13, overflowWrap: "anywhere" }}>{label(item)}</button>)}
+              </div>)}
+              {!results.associations.length && !results.accounts.length && !results.messages.length && <p style={{ margin: 6 }}>Aucun résultat.</p>}
+            </div>}
+          </div>
           <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: "#cbd5e1" }}>
             <span className="sa-dot" aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: live ? "#22c55e" : "#f59e0b", animation: live ? "sa-pulse 2s infinite" : "none" }} />
             {live ? "Temps réel" : "Hors ligne"} · {lastSync ? `synchro ${formatTime(lastSync)}` : "en attente"}
@@ -146,11 +276,56 @@ export default function SuperAdmin({ api, headers, onClose }) {
       </div>
     </header>
     <main style={{ display: "grid", gap: 16, maxWidth: 1400, margin: "0 auto", padding: 20 }}>
+      <section aria-label="Santé des services" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: "8px 12px" }}>
+        <strong style={{ fontSize: 13 }}>Santé</strong>
+        {Object.keys(healthNames).map((key) => {
+          const item = health?.[key];
+          const status = item?.status || "error";
+          const detail = item ? `${item.detail}${item.latencyMs != null ? ` · ${item.latencyMs} ms` : ""}` : "Aucune réponse du serveur.";
+          return <button key={key} type="button" title={detail} aria-expanded={healthOpen === key} onClick={() => setHealthOpen(healthOpen === key ? "" : key)} style={{ ...chip(healthColors[status], false), display: "inline-flex", alignItems: "center", gap: 6, background: "#fff" }}>
+            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: healthColors[status] }} />{healthNames[key]} · {healthStates[status]}{key === "api" && item?.latencyMs != null ? ` · ${item.latencyMs} ms` : ""}{key === "database" && item?.latencyMs != null ? ` · ${item.latencyMs} ms` : ""}
+          </button>;
+        })}
+        {healthOpen && <span role="status" style={{ fontSize: 13, color: "#334155" }}>{healthNames[healthOpen]} : {health?.[healthOpen] ? `${health[healthOpen].detail}${healthOpen === "api" && health.api.uptimeSeconds != null ? ` (uptime ${health.api.uptimeSeconds} s)` : ""}` : "Aucune réponse du serveur."}</span>}
+      </section>
       <section aria-label="Indicateurs" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
         {kpis.map((kpi) => <button key={kpi.key} type="button" onClick={kpi.onClick} style={{ ...panel(kpi.color), textAlign: "left", cursor: "pointer", font: "inherit", color: "inherit" }}>
           <span style={{ display: "block", fontSize: 13, color: "#475569" }}>{kpi.label}</span>
           <strong style={{ fontSize: 30, color: kpi.color }}>{kpi.value}</strong>
+          <Sparkline values={kpi.series} color={kpi.color} />
+          <small style={{ color: "#64748b" }}>30 derniers jours</small>
         </button>)}
+      </section>
+      <section aria-label="Actions rapides" style={{ ...panel("#0f172a"), display: "grid", gap: 10 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <strong>Actions rapides</strong>
+          <button type="button" disabled={Boolean(quickBusy)} onClick={testMail}>{quickBusy === "mail" ? "Envoi…" : "Tester l'envoi d'e-mail"}</button>
+          <button type="button" disabled={Boolean(quickBusy)} onClick={syncStripe}>{quickBusy === "stripe" ? "Synchronisation…" : "Synchroniser / vérifier Stripe"}</button>
+          <button type="button" onClick={exportCsv}>Exporter CSV</button>
+          <button type="button" aria-expanded={bannerOpen} onClick={() => setBannerOpen(!bannerOpen)}>Bannière d'information{banner.active ? " (active)" : ""}</button>
+        </div>
+        {bannerOpen && <div style={{ display: "grid", gap: 8 }}>
+          <label htmlFor="sa-banner">Message d'annonce global (500 caractères max)</label>
+          <textarea id="sa-banner" rows={2} maxLength={500} value={banner.message} onChange={(e) => setBanner({ ...banner, message: e.target.value })} style={{ width: "100%", boxSizing: "border-box" }} />
+          <label><input type="checkbox" checked={banner.active} onChange={(e) => setBanner({ ...banner, active: e.target.checked })} /> Afficher la bannière à tous les utilisateurs</label>
+          <div><button type="button" disabled={quickBusy === "banner" || (banner.active && !banner.message.trim())} onClick={saveBanner}>Enregistrer l'annonce</button></div>
+        </div>}
+      </section>
+      <section aria-label="À surveiller" style={panel("#d97706")}>
+        <h3 style={{ marginTop: 0 }}>Essais proches de l'expiration &amp; Stripe à surveiller ({monitored.length})</h3>
+        {monitored.length === 0 && <p style={{ margin: 0 }}>Rien à surveiller pour le moment.</p>}
+        {monitored.slice(0, 8).map((item) => {
+          const days = item.current_period_end ? Math.ceil((new Date(item.current_period_end).getTime() - Date.now()) / DAY) : null;
+          return <div key={item.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", padding: "6px 0", borderTop: "1px solid #e2e8f0" }}>
+            <strong>{item.name?.trim() || `Association sans nom · ${String(item.id).slice(0, 8)}`}</strong>
+            {item.status === "trialing" && days != null && days <= 5 && <span style={badge("#d97706")}>{days < 0 ? `Essai expiré depuis ${-days} j` : `Essai : ${days} j restant(s)`}</span>}
+            {!item.stripe_status && <span style={badge("#b45309")}>Stripe : non confirmé</span>}
+            <span style={{ color: "#475569", overflowWrap: "anywhere" }}>{accountText(item.contact)}</span>
+            <button type="button" onClick={() => { setSubFilter(""); setQuery(item.name?.trim() || item.id); setTab("associations"); }}>Filtrer</button>
+            <button type="button" onClick={() => copyEmail(item)}>Copier l'e-mail</button>
+          </div>;
+        })}
+        {monitored.length > 8 && <p style={{ margin: "8px 0 0", color: "#475569" }}>… et {monitored.length - 8} autre(s) dans l'onglet Associations.</p>}
       </section>
       <nav role="tablist" aria-label="Sections" style={{ display: "flex", flexWrap: "wrap", gap: 6, borderBottom: "2px solid #cbd5e1" }}>
         {tabs.map((item) => <button key={item.key} role="tab" type="button" aria-selected={tab === item.key} onClick={() => openTab(item.key, item.key === "associations" ? subFilter : "")}
@@ -203,19 +378,27 @@ export default function SuperAdmin({ api, headers, onClose }) {
       {tab === "associations" && <section style={panel("#16a34a")}>
         <h3 style={{ marginTop: 0 }}>Associations et abonnements · 5,99 € / mois</h3>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
-          <input type="search" aria-label="Rechercher une association" placeholder="Rechercher (nom, ID, statut)…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: "1 1 240px", padding: 8, boxSizing: "border-box" }} />
+          <input type="search" aria-label="Rechercher une association" placeholder="Rechercher (nom, e-mail, identifiant, rôle, ID)…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: "1 1 240px", padding: 8, boxSizing: "border-box" }} />
           {[["", "Toutes"], ["active", "active"], ["trialing", "trialing"], ["unconfirmed", "Stripe : non confirmé"]].map(([value, label]) => <button key={value || "all"} type="button" aria-pressed={subFilter === value} onClick={() => setSubFilter(value)} style={chip("#16a34a", subFilter === value)}>{label}</button>)}
         </div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead><tr style={{ background: "#f8fafc" }}>{["Association", "Abonnement", "Stripe", "Fin de période"].map((title) => <th key={title} scope="col" style={{ ...cellStyle, fontSize: 12, textTransform: "uppercase", color: "#475569" }}>{title}</th>)}</tr></thead>
+            <thead><tr style={{ background: "#f8fafc" }}>{["Association", "Contact & comptes", "Abonnement", "Stripe", "Fin de période", "ID"].map((title) => <th key={title} scope="col" style={{ ...cellStyle, fontSize: 12, textTransform: "uppercase", color: "#475569" }}>{title}</th>)}</tr></thead>
             <tbody>
-              {associations.length === 0 && <tr><td colSpan={4} style={cellStyle}>Aucune association ne correspond.</td></tr>}
+              {associations.length === 0 && <tr><td colSpan={6} style={cellStyle}>Aucune association ne correspond.</td></tr>}
               {associations.map((association) => <tr key={association.id}>
-                <td style={cellStyle}>{association.name?.trim() ? <strong>{association.name}</strong> : <><strong style={{ color: "#64748b" }}>Association sans nom</strong><br /><small>ID {String(association.id).slice(0, 8)}</small></>}</td>
+                <td style={cellStyle}>{association.name?.trim() ? <strong>{association.name}</strong> : <strong style={{ color: "#64748b" }}>Association sans nom</strong>}</td>
+                <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>
+                  {association.contact ? <><strong>{association.contact.email || association.contact.login_id}</strong> <span style={badge(association.contact.role === "president" ? "#1d4ed8" : "#7e22ce")}>{association.contact.role}</span>
+                    {association.contact.email && association.contact.login_id && <><br /><small>Identifiant : {association.contact.login_id}</small></>}
+                    {!association.contact.is_active && <> <span style={badge("#b91c1c")}>inactif</span></>}
+                    {association.contact.email_verified_at ? null : <> <span style={badge("#b45309")}>e-mail non validé</span></>}</> : <span style={{ color: "#64748b" }}>Aucun compte rattaché</span>}
+                  {(association.accounts || []).filter((account) => account !== association.contact).map((account) => <div key={account.id}><small>+ {account.email || account.login_id} · {account.role}{account.is_active ? "" : " · inactif"}</small></div>)}
+                </td>
                 <td style={cellStyle}><span style={badge(association.status === "active" ? "#16a34a" : association.status === "trialing" ? "#d97706" : "#64748b", association.status === "active" || association.status === "trialing")}>{association.status || "sans abonnement"}</span></td>
                 <td style={cellStyle}><span style={badge(association.stripe_status ? "#16a34a" : "#b45309")}>{association.stripe_status ? `Stripe : ${association.stripe_status}` : "Stripe : non confirmé"}</span></td>
                 <td style={cellStyle}>{association.current_period_end ? new Date(association.current_period_end).toLocaleDateString("fr-FR") : "—"}</td>
+                <td style={cellStyle}><small title={association.id}>{String(association.id).slice(0, 8)}</small></td>
               </tr>)}
             </tbody>
           </table>
