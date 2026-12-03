@@ -105,3 +105,18 @@ export async function recordLoginEvent(pool, req, payload = {}) {
     console.error('[loginHistory] Échec écriture login_events:', err.message);
   }
 }
+
+export async function queryLoginHistory(pool, options = {}) {
+  const { limit = 50, offset = 0, loginIdentifier = null, success = null, userId = null } = options;
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const safeOffset = Math.max(Number(offset) || 0, 0);
+  const conditions = []; const params = [];
+  if (userId) { params.push(userId); conditions.push('user_id = $' + params.length); }
+  if (loginIdentifier) { params.push('%' + String(loginIdentifier).trim().toLowerCase() + '%'); conditions.push('LOWER(COALESCE(login_identifier, '''')) LIKE $' + params.length); }
+  if (typeof success === 'boolean') { params.push(success); conditions.push('success = $' + params.length); }
+  const whereClause = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
+  params.push(safeLimit, safeOffset);
+  const sql = 'SELECT id, user_id, login_identifier, role, success, failure_reason, ip_masked, location_label, device_summary, created_at FROM public.login_events ' + whereClause + ' ORDER BY created_at DESC LIMIT $' + (params.length - 1) + ' OFFSET $' + params.length;
+  const { rows } = await pool.query(sql, params);
+  return rows;
+}
