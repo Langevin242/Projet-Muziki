@@ -7,6 +7,7 @@ import pg from "pg";
 import Stripe from "stripe";
 import { createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
 import { createRegistration, mailConfig } from "./registration.js";
+import { createPasswordReset } from "./passwordReset.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
 
 const { Pool } = pg;
@@ -476,6 +477,7 @@ app.use("/api/super-admin", createInboundMailRouter(pool));
 
 const registration = createRegistration({ pool, hashPassword, verifyPassword, validSignupPassword, createAccessToken });
 app.use("/api/auth", registration.router);
+app.use("/api/auth", createPasswordReset({ pool, hashPassword, validSignupPassword }).router);
 
 app.post("/api/auth/login", async (req, res) => {
   if (!process.env.JWT_SECRET) {
