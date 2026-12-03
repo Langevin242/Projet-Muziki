@@ -5,7 +5,7 @@ export function PasswordInput({ style, ...props }) {
   return (
     <>
       <input {...props} style={style} type={visible ? "text" : "password"} />
-      <span style={{ display: "block", fontSize: 12, fontWeight: 400, marginTop: 4 }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 400, lineHeight: 1.4, marginTop: 10 }}>
         <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Afficher le mot de passe
       </span>
     </>
