@@ -1,5 +1,3 @@
-import crypto from 'node:crypto';
-
 function maskIp(rawIp = '') {
   const ip = String(rawIp || '').replace(/^::ffff:/, '').trim();
   if (!ip) return null;
@@ -70,11 +68,13 @@ export async function recordLoginEvent(pool, reqOrPayload, maybePayload = {}) {
   const {
     loginIdentifier = null,
     userId = null,
+    associationId = null,
     role = null,
     success = false,
     failureReason = null,
   } = payload;
 
+  const resolvedAssocId = associationId ?? payload.association_id ?? null;
   const rawIp = extractClientIp(req);
   const ipMasked = maskIp(rawIp);
   const locationLabel = extractLocationLabel(req);
@@ -83,8 +83,8 @@ export async function recordLoginEvent(pool, reqOrPayload, maybePayload = {}) {
   try {
     await pool.query(
       `INSERT INTO public.login_events (
-         id,
          user_id,
+         association_id,
          login_identifier,
          role,
          success,
@@ -96,8 +96,8 @@ export async function recordLoginEvent(pool, reqOrPayload, maybePayload = {}) {
        )
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())`,
       [
-        crypto.randomUUID(),
         userId,
+        resolvedAssocId,
         loginIdentifier,
         role,
         Boolean(success),
@@ -119,6 +119,7 @@ export async function queryLoginHistory(pool, options = {}) {
     loginIdentifier = null,
     success = null,
     userId = null,
+    associationId = null,
   } = options || {};
 
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
@@ -130,6 +131,10 @@ export async function queryLoginHistory(pool, options = {}) {
   if (userId) {
     params.push(userId);
     conditions.push(`user_id = $${params.length}`);
+  }
+  if (associationId) {
+    params.push(associationId);
+    conditions.push(`association_id = $${params.length}`);
   }
   if (loginIdentifier) {
     params.push(`%${String(loginIdentifier).trim().toLowerCase()}%`);
@@ -147,6 +152,7 @@ export async function queryLoginHistory(pool, options = {}) {
     SELECT
       id,
       user_id,
+      association_id,
       login_identifier,
       role,
       success,
