@@ -7,3 +7,7 @@
 !server/
 !server/index.js
 !server/package.json
+!server/settings.test.js
+!src/
+!src/components/
+!src/components/AssociationSettings.jsx

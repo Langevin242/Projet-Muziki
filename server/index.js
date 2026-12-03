@@ -97,6 +97,7 @@ function createAccessToken(user) {
       sub: user.id,
       association_id: user.association_id,
       role: user.role,
+      credential_version: crypto.createHash("sha256").update(user.password_hash).digest("hex"),
       iat: Math.floor(Date.now() / 1000),
       exp: expiresAt,
     }),
@@ -179,23 +180,27 @@ async function requireAssociation(req, res, next) {
 
   try {
     const membership = await pool.query(
-      `SELECT a.id AS association_id
+      `SELECT a.id AS association_id, u.role, u.password_hash
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
+    const credentialVersion = crypto.createHash("sha256").update(membership.rows[0].password_hash).digest("hex");
+    if (claims.credential_version !== credentialVersion) {
+      return res.status(401).json({ error: "Session expirée. Reconnectez-vous." });
+    }
 
     const subscriptionResult = await pool.query(
-      `SELECT id, status, trial_ends_at, grace_ends_at, current_period_end
+      `SELECT id, status, stripe_status, trial_ends_at, grace_ends_at, current_period_end
        FROM subscriptions
        WHERE association_id = $1
        ORDER BY updated_at DESC
        LIMIT 1`,
       [associationId],
     );
-    req.auth = claims;
+    req.auth = { ...claims, role: membership.rows[0].role };
     req.associationId = associationId;
     req.subscription = subscriptionResult.rows[0] || null;
 
@@ -213,7 +218,7 @@ async function requireAssociation(req, res, next) {
              grace_ends_at = trial_ends_at + INTERVAL '7 days',
              updated_at = NOW()
          WHERE id = $1
-         RETURNING id, status, trial_ends_at, grace_ends_at, current_period_end`,
+         RETURNING id, status, stripe_status, trial_ends_at, grace_ends_at, current_period_end`,
         [req.subscription.id],
       );
       req.subscription = updated.rows[0];
@@ -228,7 +233,7 @@ async function requireAssociation(req, res, next) {
         `UPDATE subscriptions
          SET status = 'read_only', updated_at = NOW()
          WHERE id = $1
-         RETURNING id, status, trial_ends_at, grace_ends_at, current_period_end`,
+         RETURNING id, status, stripe_status, trial_ends_at, grace_ends_at, current_period_end`,
         [req.subscription.id],
       );
       req.subscription = updated.rows[0];
@@ -475,10 +480,14 @@ app.post("/api/auth/signup", async (req, res) => {
   }
 
   const body = req.body || {};
-  const loginId = String(body.loginId || "").trim().toLowerCase();
   const password = String(body.password || "");
   const email = String(body.email || "").trim().toLowerCase();
+  const loginId = email;
   const associationName = String(body.associationName || "").trim();
+  const presidentName = String(body.presidentName || "").trim();
+  const country = String(body.country || "").trim();
+  const currency = String(body.currency || "").trim().toUpperCase();
+  const contribution = Number(body.contribution);
   if (
     !loginId ||
     loginId.length > 120 ||
@@ -486,6 +495,11 @@ app.post("/api/auth/signup", async (req, res) => {
     email.length > 254 ||
     associationName.length < 2 ||
     associationName.length > 200 ||
+    !presidentName || presidentName.length > 200 ||
+    !country || country.length > 100 ||
+    !/^[A-Z]{3}$/.test(currency) ||
+    !Number.isFinite(contribution) || contribution < 0 || contribution > 100000000 ||
+    password.length > 1024 ||
     !validSignupPassword(password)
   ) {
     return res.status(400).json({ error: "Les informations d’inscription sont invalides." });
@@ -497,14 +511,14 @@ app.post("/api/auth/signup", async (req, res) => {
     client = await pool.connect();
     await client.query("BEGIN");
     const associationResult = await client.query(
-      "INSERT INTO associations (name) VALUES ($1) RETURNING id",
-      [associationName],
+      "INSERT INTO associations (name, settings) VALUES ($1, $2::jsonb) RETURNING id",
+      [associationName, JSON.stringify({ presidentName, country, currency, contribution })],
     );
     const associationId = associationResult.rows[0].id;
     const userResult = await client.query(
       `INSERT INTO users (association_id, email, login_id, password_hash, role)
        VALUES ($1, $2, $3, $4, 'president')
-       RETURNING id, association_id, role`,
+       RETURNING id, association_id, role, password_hash`,
       [associationId, email, loginId, passwordHash],
     );
     await client.query(
@@ -561,6 +575,149 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.use("/api", requireAssociation, enforceSubscriptionWritePolicy);
+
+function requirePresident(req, res, next) {
+  if (req.auth.role !== "president") {
+    return res.status(403).json({ error: "Accès réservé au président." });
+  }
+  return next();
+}
+
+app.get("/api/association/settings", requirePresident, async (req, res, next) => {
+  try {
+    const association = await pool.query(
+      "SELECT name, settings FROM associations WHERE id = $1", [req.associationId],
+    );
+    const users = await pool.query(
+      "SELECT role, email FROM users WHERE association_id = $1 AND is_active = TRUE AND role IN ('president', 'treasurer', 'secretaire')",
+      [req.associationId],
+    );
+    const accounts = Object.fromEntries(users.rows.map((user) => [user.role, user.email]));
+    return res.json({
+      name: association.rows[0].name,
+      ...association.rows[0].settings,
+      accounts,
+      subscription: req.subscription,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.put("/api/association/settings", requirePresident, async (req, res, next) => {
+  const body = req.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ error: "Paramètres invalides." });
+  }
+  const text = (value) => typeof value === "string" ? value.trim() : "";
+  const name = text(body.name);
+  const settings = {
+    presidentName: text(body.presidentName),
+    logo: text(body.logo),
+    motto: text(body.motto),
+    address: text(body.address),
+    phone: text(body.phone),
+    country: text(body.country),
+    currency: text(body.currency).toUpperCase(),
+    contribution: Number(body.contribution),
+    receiptFooter: text(body.receiptFooter),
+  };
+  const accounts = body.accounts;
+  if (name.length < 2 || name.length > 200 || !settings.presidentName ||
+      settings.presidentName.length > 200 || !settings.country || settings.country.length > 100 ||
+      !/^[A-Z]{3}$/.test(settings.currency) ||
+      !Number.isFinite(settings.contribution) || settings.contribution < 0 || settings.contribution > 100000000 ||
+      settings.motto.length > 120 || settings.address.length > 500 || settings.phone.length > 100 ||
+      settings.receiptFooter.length > 1000 || settings.logo.length > 500000 ||
+      (settings.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(settings.logo)) ||
+      !accounts || typeof accounts !== "object") {
+    return res.status(400).json({ error: "Paramètres invalides." });
+  }
+  const changes = [];
+  for (const role of ["president", "treasurer", "secretaire"]) {
+    const account = accounts[role];
+    if (!account || typeof account !== "object") return res.status(400).json({ error: "Accès du bureau invalides." });
+    const email = text(account.email).toLowerCase();
+    const password = typeof account.password === "string" ? account.password : "";
+    if ((role === "president" && !email) ||
+        (email && (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) ||
+        (password && (password.length > 1024 || !validSignupPassword(password))) ||
+        (!email && password)) {
+      return res.status(400).json({ error: "Adresse e-mail ou mot de passe invalide." });
+    }
+    changes.push({ role, email, password });
+  }
+  let client;
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    await client.query("SELECT id FROM associations WHERE id = $1 FOR UPDATE", [req.associationId]);
+    await client.query("UPDATE associations SET name = $1, settings = $2::jsonb, updated_at = NOW() WHERE id = $3",
+      [name, JSON.stringify(settings), req.associationId]);
+    for (const account of changes) {
+      const current = await client.query(
+        "SELECT id, is_active FROM users WHERE association_id = $1 AND role = $2 FOR UPDATE",
+        [req.associationId, account.role],
+      );
+      if (current.rowCount > 1) throw new Error("Plusieurs comptes actifs pour un même rôle.");
+      if (!current.rowCount && !account.email) continue;
+      if ((!current.rowCount || !current.rows[0].is_active) && !account.password && account.email) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Un mot de passe est nécessaire pour créer un accès." });
+      }
+      if (current.rowCount && !account.email) {
+        await client.query("UPDATE users SET is_active = FALSE WHERE id = $1 AND association_id = $2", [current.rows[0].id, req.associationId]);
+        continue;
+      }
+      const passwordHash = account.password ? await hashPassword(account.password) : null;
+      if (current.rowCount) {
+        await client.query(
+          "UPDATE users SET email = $1, login_id = $1, password_hash = COALESCE($2, password_hash), is_active = TRUE WHERE id = $3 AND association_id = $4",
+          [account.email, passwordHash, current.rows[0].id, req.associationId],
+        );
+      } else {
+        await client.query(
+          "INSERT INTO users (association_id, email, login_id, password_hash, role) VALUES ($1, $2, $2, $3, $4)",
+          [req.associationId, account.email, passwordHash, account.role],
+        );
+      }
+    }
+    const president = await client.query(
+      "SELECT id, association_id, role, password_hash FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE",
+      [req.auth.sub, req.associationId],
+    );
+    await client.query("COMMIT");
+    return res.json({ ok: true, session: createAccessToken(president.rows[0]) });
+  } catch (error) {
+    if (client) {
+      try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Settings rollback failed:", rollbackError.message); }
+    }
+    if (error.code === "23505") return res.status(409).json({ error: "Cet e-mail est déjà utilisé." });
+    return next(error);
+  } finally {
+    client?.release();
+  }
+});
+
+app.get("/api/association/export.csv", requirePresident, async (req, res, next) => {
+  try {
+    const rows = [];
+    const association = await pool.query("SELECT name, settings FROM associations WHERE id = $1", [req.associationId]);
+    rows.push(["association", JSON.stringify(association.rows[0])]);
+    const accounts = await pool.query("SELECT role, email, is_active, created_at FROM users WHERE association_id = $1", [req.associationId]);
+    for (const account of accounts.rows) rows.push(["compte", JSON.stringify(account)]);
+    for (const table of ["members", "contributions", "transactions", "minutes"]) {
+      const result = await pool.query(`SELECT * FROM ${table} WHERE association_id = $1`, [req.associationId]);
+      for (const row of result.rows) rows.push([table, JSON.stringify(row)]);
+    }
+    const escape = (value) => `"${String(value).replace(/"/g, '""')}"`;
+    const csv = [["type", "donnees_json"], ...rows].map((row) => row.map(escape).join(",")).join("\r\n");
+    res.setHeader("Content-Disposition", 'attachment; filename="muziki-export.csv"');
+    return res.type("text/csv").send("\uFEFF" + csv);
+  } catch (error) {
+    return next(error);
+  }
+});
 
 function memberFromRow(row) {
   const details = row.details && typeof row.details === "object" ? row.details : {};
@@ -703,7 +860,7 @@ app.get("/api/stripe/pricing", (_req, res) => {
   res.json({ amountCents: SUBSCRIPTION_AMOUNT_CENTS, currency: SUBSCRIPTION_CURRENCY, interval: "month" });
 });
 
-app.post("/api/stripe/checkout-session", async (req, res) => {
+app.post("/api/stripe/checkout-session", requirePresident, async (req, res) => {
   const publicAppUrl = String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "");
   if (!stripe || !publicAppUrl) {
     return res.status(503).json({ error: "Stripe checkout is not configured." });
@@ -831,12 +988,16 @@ async function runMigrations() {
   }
 }
 
-const port = Number(process.env.PORT) || 8000;
-try {
-  await runMigrations();
-} catch (error) {
-  console.error("[DB] Échec des migrations:", error.message);
+export { app, pool };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT) || 8000;
+  try {
+    await runMigrations();
+  } catch (error) {
+    console.error("[DB] Échec des migrations:", error.message);
+  }
+  app.listen(port, () => {
+    console.log(`Muziki API listening on port ${port}`);
+  });
 }
-app.listen(port, () => {
-  console.log(`Muziki API listening on port ${port}`);
-});

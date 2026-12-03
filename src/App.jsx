@@ -20,6 +20,7 @@ import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
 import { PAYS_DEVISES, DEVISES, montantsPourDevise } from "./data/paysDevises";
+import AssociationSettings from "./components/AssociationSettings";
 
 const API = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || ''
@@ -291,6 +292,7 @@ function definirContexteApi(session) {
     accessToken: session.accessToken,
     associationId: session.associationId,
     expiresAt: session.expiresAt,
+    role: session.role,
   };
   window.MUZIKI_AUTH_CONTEXT = context;
   try {
@@ -306,38 +308,17 @@ async function ouvrirSessionApi({ loginId, password }) {
   return response.data;
 }
 
-async function creerCompteApi({ loginId, password, email, associationName }) {
+async function creerCompteApi({ password, email, associationName, presidentName, country, currency, contribution }) {
   const response = await axios.post(`${API}/api/auth/signup`, {
-    loginId,
     password,
     email,
     associationName,
+    presidentName,
+    country,
+    currency,
+    contribution,
   });
   return response.data;
-}
-
-async function ouvrirOuCreerSessionApi({
-  loginId,
-  password,
-  localAccessState,
-  associationName,
-}) {
-  try {
-    return await ouvrirSessionApi({ loginId, password });
-  } catch (error) {
-    if (error?.response?.status !== 401 || !localAccessState) throw error;
-    try {
-      return await creerCompteApi({
-        loginId,
-        password,
-        email: localAccessState.presidentEmail,
-        associationName,
-      });
-    } catch (signupError) {
-      if (signupError?.response?.status !== 409) throw signupError;
-      return ouvrirSessionApi({ loginId, password });
-    }
-  }
 }
 
 function nettoyerDevise(valeur, repli = "EUR") {
@@ -613,6 +594,14 @@ export default function App() {
   const [adminLoginId, setAdminLoginId] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminLoginMsg, setAdminLoginMsg] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [apiRole, setApiRole] = useState(() => window.MUZIKI_AUTH_CONTEXT?.role || null);
+  useEffect(() => {
+    const update = () => setApiRole(window.MUZIKI_AUTH_CONTEXT?.role || null);
+    window.addEventListener("muziki:api-auth-changed", update);
+    return () => window.removeEventListener("muziki:api-auth-changed", update);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -680,51 +669,21 @@ export default function App() {
 
   const handleAdminOrBureauLogin = async (e) => {
     e.preventDefault();
-    const res = await authenticateMainLogin({
-      state: muzikiAccessState,
-      loginId: adminLoginId,
-      password: adminPassword,
-    });
-    let apiSession = null;
-    if (API) {
-      try {
-        apiSession = res.authenticated
-          ? await ouvrirOuCreerSessionApi({
-              loginId: adminLoginId,
-              password: adminPassword,
-              localAccessState: muzikiAccessState,
-              associationName: lireProfilAssociation().nom,
-            })
-          : await ouvrirSessionApi({ loginId: adminLoginId, password: adminPassword });
-        definirContexteApi(apiSession);
-      } catch (error) {
-        setAdminLoginMsg(
-          error?.response?.data?.error ||
-            "Connexion à l’API impossible. Vérifiez le compte et la configuration du serveur.",
-        );
-        return;
-      }
-    }
-    if (!res.authenticated) {
-      if (!apiSession) {
-        setAdminLoginMsg("Identifiant ou mot de passe incorrect.");
-        return;
-      }
+    try {
+      const apiSession = await ouvrirSessionApi({ loginId: adminLoginId, password: adminPassword });
+      definirContexteApi(apiSession);
       setMuzikiSession({
         authenticated: true,
         isAdmin: false,
-        role: apiSession.role || "president",
+        role: apiSession.role,
         mode: "API_AUTH",
       });
-      setAdminLoginMsg("Session bureau ouverte.");
-      return;
+      setAdminPassword("");
+      setAdminLoginMsg("");
+      setLoginOpen(false);
+    } catch (error) {
+      setAdminLoginMsg(error?.response?.data?.error || "Connexion à l’API impossible.");
     }
-    setMuzikiSession(res);
-    setAdminLoginMsg(
-      res.isAdmin
-        ? "Session admin active (connexion automatique sur ce poste ou via identifiants admin)."
-        : "Session bureau ouverte avec les identifiants transmis par le President."
-    );
   };
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
@@ -751,7 +710,25 @@ export default function App() {
   const [prets, setPrets] = useState([]);
   const [absences, setAbsences] = useState([]);
   const [logoValide, setLogoValide] = useState(true);
-  const [profilAssociation, setProfilAssociation] = useState(() => lireProfilAssociation());
+  const [profilAssociation, setProfilAssociation] = useState({});
+  useEffect(() => {
+    let active = true;
+    let requestId = 0;
+    const loadProfile = async () => {
+      const currentRequest = ++requestId;
+      setProfilAssociation({});
+      if (window.MUZIKI_AUTH_CONTEXT?.role !== "president") return;
+      try {
+        const response = await axios.get(`${API}/api/association/settings`, { headers: getApiAuthHeaders() });
+        if (active && currentRequest === requestId) setProfilAssociation({ nom: response.data.name, logo: response.data.logo, email: response.data.accounts.president, piedPage: response.data.receiptFooter });
+      } catch (error) {
+        console.error("Chargement du profil de l'association impossible :", error);
+      }
+    };
+    window.addEventListener("muziki:api-auth-changed", loadProfile);
+    loadProfile();
+    return () => { active = false; window.removeEventListener("muziki:api-auth-changed", loadProfile); };
+  }, []);
 
   const [membresRetires, setMembresRetires] = useState(() => chargerArchivesDepuisStorage());
   const [motifRetraitChoisi, setMotifRetraitChoisi] = useState('demission');
@@ -1060,6 +1037,7 @@ export default function App() {
   };
 
   const demanderAccesModule = (cible) => {
+    if (window.MUZIKI_AUTH_CONTEXT?.accessToken) return false;
     const moduleKeys = {
       president: "president",
       tresorier: "treasurer",
@@ -1176,15 +1154,6 @@ export default function App() {
     };
     window.addEventListener('muziki:ecriture-bloquee', signalerEcritureBloquee);
     return () => window.removeEventListener('muziki:ecriture-bloquee', signalerEcritureBloquee);
-  }, []);
-
-  useEffect(() => {
-    const actualiserProfilAssociation = () => {
-      setProfilAssociation(lireProfilAssociation());
-      setLogoValide(true);
-    };
-    window.addEventListener('muziki:installation-updated', actualiserProfilAssociation);
-    return () => window.removeEventListener('muziki:installation-updated', actualiserProfilAssociation);
   }, []);
 
   useEffect(() => {
@@ -1991,6 +1960,7 @@ export default function App() {
       `*DETAIL COTISATIONS PAR MEMBRE*`,
       ...(lignesMembres.length > 0 ? lignesMembres : ['Aucun membre enregistre']),
       ...(noteReunion.trim() ? ['', `*NOTES*`, noteReunion.trim()] : []),
+      ...(profilAssociation.piedPage ? ['', profilAssociation.piedPage] : []),
     ].join('\n');
   };
 
@@ -2845,6 +2815,16 @@ export default function App() {
         }
       `}</style>
 
+      {loginOpen && <div role="dialog" aria-modal="true" aria-label="Connexion" style={{ position: "fixed", inset: 0, zIndex: 99999, background: "rgba(15,23,42,.58)", display: "flex", justifyContent: "center", alignItems: "center", padding: 14 }}>
+        <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
+          <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => setLoginOpen(false)}>Fermer</button></div>
+          <label>Adresse e-mail<input type="email" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label>Mot de passe<input type="password" required autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
+          <button type="submit">Se connecter</button>
+        </form>
+      </div>}
+      {settingsOpen && apiRole === "president" && <AssociationSettings api={API} headers={getApiAuthHeaders} onClose={() => setSettingsOpen(false)} onSaved={(form, session) => { definirContexteApi(session); setProfilAssociation({ nom: form.name, logo: form.logo, email: form.accounts.president.email, piedPage: form.receiptFooter }); showToast("Paramètres enregistrés."); }} />}
       {toast.show && (
         <div
           style={{
@@ -2947,6 +2927,8 @@ export default function App() {
           >
             Inscription
           </button>
+          <button type="button" onClick={() => setLoginOpen(true)}>Connexion</button>
+          {apiRole && <button type="button" onClick={() => { sessionStorage.removeItem(API_AUTH_CONTEXT_STORAGE_KEY); delete window.MUZIKI_AUTH_CONTEXT; window.location.reload(); }}>Déconnexion</button>}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -3323,28 +3305,8 @@ export default function App() {
               >
                 ODJ &amp; PV
               </button>
-              <button
-                onClick={() => naviguer('president', 'acces_bureau')}
-                style={{
-                  ...btnPrimary('#0f766e'),
-                  flex: 1,
-                  marginBottom: 0,
-                  opacity: sousPage === 'acces_bureau' ? 1 : 0.65,
-                  fontSize: '12px',
-                  padding: '10px 8px',
-                }}
-              >
-                Accès bureau
-              </button>
+              {apiRole === "president" && <button type="button" title="Paramètres de l'Association" aria-label="Paramètres de l'Association" onClick={() => setSettingsOpen(true)} style={{ ...btnPrimary('#0f766e'), width: 44, marginBottom: 0 }}>⚙️</button>}
             </div>
-
-            {sousPage === 'acces_bureau' && (
-              <AccesBureauPresident
-                accessState={muzikiAccessState}
-                onSave={sauvegarderMuzikiAccessState}
-                showToast={showToast}
-              />
-            )}
 
             {sousPage === 'dashboard' && (
               <>
@@ -7865,7 +7827,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
       document.getElementById("muziki-connexion-modal-overlay") ||
       document.getElementById("muziki-installation-modal-overlay")
     ) return;
-    const savedRaw = (() => { try { return JSON.parse(localStorage.getItem("muziki_config_installation") || "{}"); } catch (_) { return {}; } })();
+    const savedRaw = {};
     const escapeAttribute = (value) => String(value || "").replace(/[&<>"']/g, (character) => ({
       "&": "&amp;",
       "<": "&lt;",
@@ -7893,18 +7855,11 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         "</div>" +
         "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
           "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escapeAttribute(savedRaw.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Logo<input id='mc-logo-file' type='file' accept='image/*' style='display:block;width:100%;margin-top:4px;font-size:12px;' /></label>" +
-                    "<img id='mc-logo-preview' alt='' style='display:" + (String(savedRaw.logo || "").startsWith("data:") ? "block" : "none") + ";max-height:64px;max-width:100%;object-fit:contain;align-self:flex-start;' src='" + (String(savedRaw.logo || "").startsWith("data:") ? escapeAttribute(savedRaw.logo) : "") + "' />" +
-          "<label style='font-weight:700;'>Devise de l'association (mot d'ordre)<input name='deviseAssociation' type='text' maxlength='120' value='" + escapeAttribute(savedRaw.deviseAssociation) + "' placeholder='ex. : Unité – Travail – Progrès' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse du siege<input name='adresseSiege' type='text' required value='" + escapeAttribute(savedRaw.adresseSiege) + "' placeholder='N°, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Numéro de téléphone<input name='telephone' type='tel' required value='" + escapeAttribute(savedRaw.telephone) + "' placeholder='+33 6 ... / +242 ...' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Adresse e-mail<input name='email' type='email' required value='" + escapeAttribute(savedRaw.email) + "' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-                    "<label style='font-weight:700;'>Prénom et nom<input name='presidentNom' type='text' required value='" + escapeAttribute(savedRaw.presidentNom) + "' placeholder='Prenom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Prénom et nom du Président<input name='presidentNom' type='text' required placeholder='Prénom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
+          "<label style='font-weight:700;'>Adresse e-mail (identifiant de connexion)<input name='email' type='email' required autocomplete='username' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
-            "<label style='font-weight:700;'>Identifiant / E-mail de connexion<input name='loginId' type='text' required autocomplete='username' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<label style='font-weight:700;'>Mot de passe principal (Président)<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
-            "<label style='font-weight:700;'>Mot de passe initial — Président<input name='passwordPresident' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les accès Trésorier et Secrétaire seront créés ensuite depuis le module Président.</small>" +
           "</fieldset>" +
           "<div style='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;'>" +
@@ -7917,7 +7872,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
             "<div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px;display:grid;gap:4px;'>" +
               "<strong>Récapitulatif avant validation</strong>" +
               "<span>Abonnement Muziki : <strong>5,99 € / mois</strong> (5.99 EUR)</span>" +
-              "<span>Accès à ton espace confirmé immédiatement après le paiement.</span>" +
+              "<span>La confirmation dépend du retour sécurisé de Stripe.</span>" +
             "</div>" +
             "<ul style='margin:0;padding-left:18px;display:grid;gap:3px;'>" +
               "<li>Paiement par carte bancaire 100 % sécurisé via Stripe, avec chiffrement des données.</li>" +
@@ -7938,28 +7893,6 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const closeModal = () => overlay.remove();
     overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
-    let logoJoint = String(savedRaw.logo || "").startsWith("data:") ? savedRaw.logo : "";
-    const logoPreview = overlay.querySelector("#mc-logo-preview");
-    overlay.querySelector("#mc-logo-file").addEventListener("change", (e) => {
-      const fichier = e.target.files && e.target.files[0];
-      if (!fichier) return;
-      const lecteur = new FileReader();
-      lecteur.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const ratio = Math.min(1, 256 / Math.max(img.width, img.height));
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(img.width * ratio));
-          canvas.height = Math.max(1, Math.round(img.height * ratio));
-          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-          logoJoint = canvas.toDataURL("image/png");
-          logoPreview.src = logoJoint;
-          logoPreview.style.display = "block";
-        };
-        img.src = String(lecteur.result);
-      };
-      lecteur.readAsDataURL(fichier);
-    });
     const selPays = overlay.querySelector("#mc-pays");
     const selDevise = overlay.querySelector("#mc-devise");
     const selCotisation = overlay.querySelector("#mc-cotisation");
@@ -7977,16 +7910,13 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     selDevise.addEventListener("change", () => remplirCotisations(selDevise.value));
     overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      if (!autoriserEcritureGlobale()) return;
       const fd = new FormData(ev.currentTarget);
+      const submit = overlay.querySelector("#mc-submit");
+      submit.disabled = true;
       const data = {
         nom: String(fd.get("nom") || "").trim(),
-        logo: logoJoint || String(savedRaw.logo || ""),
-        adresseSiege: String(fd.get("adresseSiege") || "").trim(),
-        telephone: String(fd.get("telephone") || "").trim(),
         email: String(fd.get("email") || "").trim(),
         presidentNom: String(fd.get("presidentNom") || "").trim(),
-        deviseAssociation: String(fd.get("deviseAssociation") || "").trim(),
         pays: String(fd.get("pays") || "").trim(),
         devise: String(fd.get("devise") || "").trim(),
         paiementCb: { accepte: fd.get("cbAccepte") === "on" },
@@ -7995,40 +7925,35 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         updatedAt: new Date().toISOString()
       };
       try {
-        const loginId = String(fd.get("loginId") || "").trim();
         const mainPassword = String(fd.get("mainPassword") || "");
-        const { state: accessState } = await createAccessState({
-          loginId,
-          mainPassword,
-          presidentEmail: data.email,
-          modulePasswords: {
-            president: fd.get("passwordPresident"),
-          },
-        });
         if (!data.paiementCb.accepte) {
           throw new Error("Tu dois accepter le récapitulatif de paiement (5,99 €) pour continuer.");
         }
-        if (API) {
-          const apiSession = await creerCompteApi({
-            loginId,
-            password: mainPassword,
-            email: data.email,
-            associationName: data.nom,
-          });
-          definirContexteApi(apiSession);
-        }
-        localStorage.setItem("muziki_config_installation", JSON.stringify(data));
-        localStorage.setItem("muziki_inscription_complete", "true");
-        localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(accessState));
-        window.dispatchEvent(new CustomEvent("muziki:access-state-updated", { detail: accessState }));
-        window.dispatchEvent(new Event("muziki:installation-updated"));
+        const apiSession = await creerCompteApi({
+          password: mainPassword,
+          email: data.email,
+          associationName: data.nom,
+          presidentName: data.presidentNom,
+          country: data.pays,
+          currency: data.devise,
+          contribution: data.cotisationMensuelle,
+        });
+        definirContexteApi(apiSession);
         closeModal();
+        try {
+          const checkout = await axios.post(`${API}/api/stripe/checkout-session`, { email: data.email }, { headers: getApiAuthHeaders() });
+          window.location.assign(checkout.data.url);
+        } catch (error) {
+          window.alert("Compte créé, mais le paiement Stripe n'a pas pu être ouvert. Reconnectez-vous pour réessayer.");
+        }
       } catch (error) {
         window.alert(
           error?.response?.data?.error ||
             error.message ||
             "Impossible de protéger les mots de passe pour cette inscription.",
         );
+      } finally {
+        submit.disabled = false;
       }
     });
   });
