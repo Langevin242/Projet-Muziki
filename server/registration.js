@@ -1,11 +1,15 @@
-import crypto from "node:crypto";
+﻿import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import nodemailer from "nodemailer";
 
 const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "logo.png");
-const notice = `NOTICE MUZIKI — LES MODULES
+const notice = `NOTICE COMPLETE DES MODULES MUZIKI (charte logo-m.png : bleu cobalt #2B58C3 et bleu-sarcelle #257A8C) :
+- President : pilotage global de l'association, consultation des tableaux de bord, suivi des orientations et gestion des roles/acces du bureau dans Parametres.
+- Tresorerie : suivi des cotisations des membres, enregistrement des recettes et depenses, pilotage de la situation financiere et preparation des recus ou justificatifs.
+- Secretariat : gestion des adherents, organisation des informations, comptes rendus, courriers et documents de la vie associative.
+- Demarrage & Parametres : apres connexion, ouvrez Parametres dans le menu President pour completer l'identite de l'association, les coordonnees et les acces du bureau. Support : langevincom+support@gmail.com | Relation client : langevincom+relation@gmail.com.
 
 Président : pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans Paramètres.
 Trésorerie : suivez les cotisations, recettes et dépenses et préparez les reçus.
@@ -101,8 +105,8 @@ function verificationMessage(from, to, appUrl, token) {
 function welcomeMessage(from, to) {
   return {
     from, to, subject: "Bienvenue sur Muziki",
-    text: "Bienvenue sur Muziki !\n\nMuziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans Paramètres.\n\nLa notice des modules est jointe.\nSupport : langevincom+support@gmail.com\nRelation client : langevincom+relation@gmail.com\n\nL'équipe Muziki",
-    html: `<p><img src="cid:muziki-logo" alt="Muziki" width="160"></p><p>Bienvenue sur Muziki !</p><p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p><p>La notice des modules est jointe.</p><p>Support : langevincom+support@gmail.com<br>Relation client : langevincom+relation@gmail.com</p><p>L'équipe Muziki</p>`,
+    text: "Bienvenue sur Muziki !\n\nMuziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans Paramètres.\n\nRetrouvez ci-dessous la notice complete et detaillee des modules Muziki.\nSupport : langevincom+support@gmail.com\nRelation client : langevincom+relation@gmail.com\n\nL'équipe Muziki",
+    html: `<p><img src="cid:muziki-logo" alt="Muziki" width="160"></p><p>Bienvenue sur Muziki !</p><p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p><p>Retrouvez ci-dessous la notice complete et detaillee des modules Muziki.</p><p>Support : langevincom+support@gmail.com<br>Relation client : langevincom+relation@gmail.com</p><p>L'équipe Muziki</p>`,
     attachments: [
       { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
       { filename: "notice-modules-muziki.txt", content: notice, contentType: "text/plain; charset=utf-8" },
@@ -340,3 +344,4 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
   }
   return { router, sendPendingWelcome };
 }
+

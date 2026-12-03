@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+﻿import React, { useMemo, useState } from "react";
 import {
   evaluatePasswordRules,
   createAccessState,
@@ -100,7 +100,7 @@ export function MuzikiSignupForm({ onCreated }) {
         <input
           type="password"
           value={mainPassword}
-          onChange={(e) => setMainPassword(e.target.value)}
+          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setMainPassword(e.target.value)}
           required
         />
       </label>
@@ -138,7 +138,7 @@ export function MuzikiSignupForm({ onCreated }) {
         <input
           type="password"
           value={modulePasswords.president}
-          onChange={(e) =>
+          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label>
             setModulePasswords((prev) => ({ ...prev, president: e.target.value }))
           }
           required
@@ -151,7 +151,7 @@ export function MuzikiSignupForm({ onCreated }) {
         <input
           type="password"
           value={modulePasswords.treasurer}
-          onChange={(e) =>
+          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label>
             setModulePasswords((prev) => ({ ...prev, treasurer: e.target.value }))
           }
           required
@@ -164,7 +164,7 @@ export function MuzikiSignupForm({ onCreated }) {
         <input
           type="password"
           value={modulePasswords.secretaire}
-          onChange={(e) =>
+          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label>
             setModulePasswords((prev) => ({ ...prev, secretaire: e.target.value }))
           }
           required
@@ -306,7 +306,7 @@ export function ModuleAccessGate({
             <input
               type="password"
               value={modulePasswordInput}
-              onChange={(e) => setModulePasswordInput(e.target.value)}
+              onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setModulePasswordInput(e.target.value)}
             />
           </label>
         </div>
@@ -330,7 +330,7 @@ export function ModuleAccessGate({
             <input
               type="password"
               value={newPasswordInput}
-              onChange={(e) => setNewPasswordInput(e.target.value)}
+              onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setNewPasswordInput(e.target.value)}
               required
             />
           </label>
@@ -346,7 +346,7 @@ export function ModuleAccessGate({
             <input
               type="password"
               value={newMainPasswordInput}
-              onChange={(e) => setNewMainPasswordInput(e.target.value)}
+              onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setNewMainPasswordInput(e.target.value)}
               required
             />
           </label>

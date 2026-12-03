@@ -2847,7 +2847,7 @@ export default function App() {
         <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
           <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => setLoginOpen(false)}>Fermer</button></div>
           <label>Identifiant ou adresse e-mail<input type="text" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
-          <label>Mot de passe<input type="password" required autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label>Mot de passe<input type="password" required autoComplete="current-password" value={adminPassword} onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
           {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
           <button type="submit">Se connecter</button>
         </form>
@@ -7844,7 +7844,7 @@ function AccesBureauPresident({ accessState, onSave, showToast }) {
             type="password"
             autoComplete="new-password"
             value={valeurs[cle]}
-            onChange={(e) => setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
+            onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setValeurs((v) => ({ ...v, [cle]: e.target.value }))}
             placeholder="Mot de passe"
             style={{ flex: 1, minWidth: "140px", padding: "8px", borderRadius: "8px", border: "1px solid #cbd5e1" }}
           />
@@ -7869,7 +7869,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const overlay = document.createElement("div");
     overlay.id = "muziki-verification-overlay";
     overlay.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:14px;";
-    overlay.innerHTML = "<div role='dialog' aria-modal='true' aria-labelledby='verification-title' style='background:white;color:#0f172a;border-radius:14px;padding:24px;max-width:480px;'><h2 id='verification-title'>Validation de votre adresse e-mail</h2><p>Confirmez votre mot de passe pour activer votre compte Muziki.</p><form id='verification-form'><label>Mot de passe <input id='verification-password' type='password' autocomplete='current-password' required /></label><p id='verification-error' role='alert' style='color:#b91c1c;'></p><button id='verification-confirm' type='submit'>Activer mon compte</button> <button id='verification-close' type='button'>Fermer</button></form></div>";
+    overlay.innerHTML = "<div role='dialog' aria-modal='true' aria-labelledby='verification-title' style='background:white;color:#0f172a;border-radius:14px;padding:24px;max-width:480px;'><h2 id='verification-title'>Validation de votre adresse e-mail</h2><p>Confirmez votre mot de passe pour activer votre compte Muziki.</p><form id='verification-form'><label>Mot de passe <input id='verification-password' type='password' autocomplete='current-password' required />`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label></label><p id='verification-error' role='alert' style='color:#b91c1c;'></p><button id='verification-confirm' type='submit'>Activer mon compte</button> <button id='verification-close' type='button'>Fermer</button></form></div>";
     document.body.appendChild(overlay);
     const button = overlay.querySelector("#verification-confirm");
     overlay.querySelector("#verification-close").addEventListener("click", () => overlay.remove());
@@ -7917,7 +7917,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<label style='font-weight:700;'>Adresse e-mail (identifiant de connexion)<input name='email' type='email' required autocomplete='username' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
-            "<label style='font-weight:700;'>Mot de passe<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
+            "<label style='font-weight:700;'>Mot de passe<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' />`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label></label>" +
             "<small>Au moins 8 caractères, une majuscule, une minuscule et un chiffre. Les accès Trésorier et Secrétaire seront créés ensuite dans Paramètres.</small>" +
           "</fieldset>" +
           "<p>Les informations de l'association et du bureau seront à compléter dans Paramètres après activation.</p>" +
@@ -9527,3 +9527,4 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
   }
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
+
