@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS site_announcement (
+  id SMALLINT PRIMARY KEY CHECK (id = 1),
+  message TEXT NOT NULL DEFAULT '',
+  active BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_by UUID,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
