@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   evaluatePasswordRules,
   createAccessState,
@@ -7,6 +7,7 @@ import {
   resetModulePassword,
   resetMainPassword,
 } from "./muzikiAuth";
+import { PasswordInput } from "./PasswordInput.jsx";
 
 export function PasswordRulesChecklist({ password = "" }) {
   const { rules } = useMemo(() => evaluatePasswordRules(password), [password]);
@@ -97,10 +98,9 @@ export function MuzikiSignupForm({ onCreated }) {
 
       <label>
         Mot de passe de connexion principale (seul le President peut le reinitialiser)
-        <input
-          type="password"
+        <PasswordInput
           value={mainPassword}
-          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setMainPassword(e.target.value)}
+          onChange={(e) => setMainPassword(e.target.value)}
           required
         />
       </label>
@@ -135,10 +135,9 @@ export function MuzikiSignupForm({ onCreated }) {
 
       <label>
         Mot de passe initial — Module President
-        <input
-          type="password"
+        <PasswordInput
           value={modulePasswords.president}
-          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label>
+          onChange={(e) =>
             setModulePasswords((prev) => ({ ...prev, president: e.target.value }))
           }
           required
@@ -148,10 +147,9 @@ export function MuzikiSignupForm({ onCreated }) {
 
       <label>
         Mot de passe initial — Module Tresorier
-        <input
-          type="password"
+        <PasswordInput
           value={modulePasswords.treasurer}
-          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label>
+          onChange={(e) =>
             setModulePasswords((prev) => ({ ...prev, treasurer: e.target.value }))
           }
           required
@@ -161,10 +159,9 @@ export function MuzikiSignupForm({ onCreated }) {
 
       <label>
         Mot de passe initial — Module Secretaire
-        <input
-          type="password"
+        <PasswordInput
           value={modulePasswords.secretaire}
-          onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label>
+          onChange={(e) =>
             setModulePasswords((prev) => ({ ...prev, secretaire: e.target.value }))
           }
           required
@@ -303,10 +300,9 @@ export function ModuleAccessGate({
           </label>
           <label>
             Mot de passe du module {moduleLabel}
-            <input
-              type="password"
+            <PasswordInput
               value={modulePasswordInput}
-              onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setModulePasswordInput(e.target.value)}
+              onChange={(e) => setModulePasswordInput(e.target.value)}
             />
           </label>
         </div>
@@ -327,10 +323,9 @@ export function ModuleAccessGate({
         <form onSubmit={handleSaveModulePassword} style={{ marginTop: "10px" }}>
           <label>
             Nouveau mot de passe du module {moduleLabel}
-            <input
-              type="password"
+            <PasswordInput
               value={newPasswordInput}
-              onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setNewPasswordInput(e.target.value)}
+              onChange={(e) => setNewPasswordInput(e.target.value)}
               required
             />
           </label>
@@ -343,10 +338,9 @@ export function ModuleAccessGate({
         <form onSubmit={handleSaveMainPassword} style={{ marginTop: "12px" }}>
           <label>
             Nouveau mot de passe de connexion principale (réservé au Président)
-            <input
-              type="password"
+            <PasswordInput
               value={newMainPasswordInput}
-              onChange={(e) =>`r`n<label><input type="checkbox" onChange={(e) => { const inp = e.target.closest("form")?.querySelector("input[name*=password i], input[type=password], input[type=text]"); if (inp) inp.type = e.target.checked ? "text" : "password"; }} /> Afficher le mot de passe</label> setNewMainPasswordInput(e.target.value)}
+              onChange={(e) => setNewMainPasswordInput(e.target.value)}
               required
             />
           </label>
