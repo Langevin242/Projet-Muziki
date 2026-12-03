@@ -7883,7 +7883,8 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
             "<label style='font-weight:700;'>Monnaie<select name='devise' id='mc-devise' style='" + selectStyle + "'>" + optionsDevise + "</select></label>" +
             "<label style='font-weight:700;'>Cotisation mensuelle<select name='cotisationMensuelle' id='mc-cotisation' style='" + selectStyle + "'></select></label>" +
           "</div>" +
-          "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
+          "<label style='font-weight:700;'><input id='mc-demo' name='demo' type='checkbox' /> Version démo (essai gratuit)</label>" +
+          "<fieldset id='mc-paiement' style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Paiement par CB</legend>" +
             "<div style='background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:10px;display:grid;gap:4px;'>" +
               "<strong>Récapitulatif avant validation</strong>" +
@@ -7909,6 +7910,15 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     const closeModal = () => overlay.remove();
     overlay.querySelector("#mc-close-top").addEventListener("click", closeModal);
     overlay.querySelector("#mc-cancel").addEventListener("click", closeModal);
+    const form = overlay.querySelector("#mc-signup-form");
+    const demo = overlay.querySelector("#mc-demo");
+    const paiement = overlay.querySelector("#mc-paiement");
+    const actualiserPaiement = () => {
+      paiement.disabled = demo.checked;
+      paiement.style.opacity = demo.checked ? "0.5" : "1";
+    };
+    demo.addEventListener("change", actualiserPaiement);
+    form.addEventListener("reset", () => setTimeout(actualiserPaiement, 0));
     const selPays = overlay.querySelector("#mc-pays");
     const selDevise = overlay.querySelector("#mc-devise");
     const selCotisation = overlay.querySelector("#mc-cotisation");
@@ -7942,7 +7952,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
       };
       try {
         const mainPassword = String(fd.get("mainPassword") || "");
-        if (!data.paiementCb.accepte) {
+        if (!demo.checked && !data.paiementCb.accepte) {
           throw new Error("Tu dois accepter le récapitulatif de paiement (5,99 €) pour continuer.");
         }
         const apiSession = await creerCompteApi({
@@ -7956,6 +7966,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
         });
         definirContexteApi(apiSession);
         closeModal();
+        if (demo.checked) return;
         try {
           const checkout = await axios.post(`${API}/api/stripe/checkout-session`, { email: data.email }, { headers: getApiAuthHeaders() });
           window.location.assign(checkout.data.url);

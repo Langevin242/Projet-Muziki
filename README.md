@@ -58,3 +58,102 @@ La console est réservée au rôle serveur `super_admin`. Une réponse est copi�
 et envoyée manuellement après validation ; modifier une réponse approuvée la
 repasse en brouillon. `sent` signifie uniquement qu'un opérateur l'a marqué
 comme envoyé.
+
+### Configuration et recette du relais
+
+Variables API Render : `DATABASE_URL`, `JWT_SECRET`, `MUZIKI_SUPPORT_ALIAS`,
+`MUZIKI_RELATION_ALIAS`, `MUZIKI_INBOUND_WEBHOOK_SECRET`. Pour Stripe :
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` et `MUZIKI_PUBLIC_APP_URL`.
+`CORS_ALLOWED_ORIGINS` définit les origines frontend autorisées et `PORT` est
+fourni par l'hébergeur. `VITE_API_URL` est défini au build du frontend. Ne
+jamais exposer les secrets dans le frontend ou dans le dépôt.
+
+Les migrations sont exécutées au démarrage ; vérifier le journal
+`[DB] Migrations à jour`. `006_inbound_mail.sql` crée les tickets et leurs
+événements ; `subscriptions` conserve l'état Stripe et les montants.
+L'inscription crée directement un compte d'essai : aucun jeton de validation
+par e-mail ni e-mail de bienvenue n'est actuellement implémenté.
+
+Pour vérifier puis attribuer le rôle, identifier le compte exact et examiner
+le résultat avant l'UPDATE. La promotion remplace son rôle ; utiliser un compte
+dédié. Exécuter dans une transaction et ne valider que si une ligne est visée :
+
+```sql
+SELECT id, email, role, is_active FROM users WHERE lower(email) = lower('ADRESSE_DU_COMPTE');
+BEGIN;
+UPDATE users SET role = 'super_admin'
+WHERE id = 'UUID_DU_COMPTE' AND is_active = TRUE
+RETURNING id, email, role;
+-- Vérifier le résultat avant COMMIT ; sinon ROLLBACK.
+COMMIT;
+SELECT id, email, role, is_active FROM users WHERE id = 'UUID_DU_COMPTE';
+```
+
+Dans Make, configurer **Gmail > Watch emails** pour le compte autorisé et le
+libellé ciblé. Ajouter un filtre ne laissant passer que les deux adresses
+complètes, sans tenir compte de la casse ; si plusieurs destinataires sont
+présents, examiner chaque adresse séparément. Éviter les tests de sous-chaîne.
+Puis ajouter **HTTP > Make a request** : POST, URL indiquée ci-dessus, corps
+`Raw` en `application/json`, avec `X-Muziki-Webhook-Secret`. Mapper les valeurs
+du message Gmail dans les champs JSON suivants :
+
+| JSON | Donnée Gmail |
+| --- | --- |
+| `to` ou `deliveredTo` | adresse(s) destinataire(s), préférer Delivered-To si disponible |
+| `from` | adresse From |
+| `subject` | sujet |
+| `bodyText` | corps texte ; utiliser `html` si seul le HTML est disponible |
+| `messageId` | identifiant Gmail stable |
+| `receivedAt` | date de réception au format ISO 8601 |
+
+Utiliser le constructeur JSON de Make pour échapper les caractères. Les noms
+des champs et la disponibilité de Delivered-To dépendent du module Gmail :
+contrôler un bundle d'essai et le filtre avant d'activer le scénario. La
+réponse doit être 201 à la première livraison et 200 avec `duplicate: true`
+au rejeu. Le webhook répond 400 hors périmètre et 401 sans secret.
+
+Ce test crée **un ticket réel** sur l'environnement ciblé. Utiliser de
+préférence une base de test. Renseigner le secret uniquement dans la session
+PowerShell locale, jamais dans l'historique partagé :
+
+```powershell
+$base = 'http://127.0.0.1:8000' # Ou https://muziki-api-k69m.onrender.com
+$secret = Read-Host 'Secret webhook' -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+try {
+  $token = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+  $url = "$base/api/super-admin/inbound-mail"
+  $payload = @{
+    deliveredTo = 'langevincom+support@gmail.com'
+    from = 'recette@example.org'
+    subject = 'Test du relais'
+    bodyText = 'Message de recette'
+    messageId = "recette-$([guid]::NewGuid())"
+    receivedAt = (Get-Date).ToUniversalTime().ToString('o')
+  }
+  function Invoke-Relay($data, $headers) {
+    try {
+      $r = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Post `
+        -ContentType 'application/json' -Headers $headers `
+        -Body (ConvertTo-Json $data -Compress) -ErrorAction Stop
+      return "$($r.StatusCode) $($r.Content)"
+    } catch {
+      if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode }
+      throw
+    }
+  }
+  Write-Host "Sans secret (attendu 401) : $(Invoke-Relay $payload @{})"
+  $headers = @{ 'X-Muziki-Webhook-Secret' = $token }
+  $outside = $payload.Clone(); $outside.deliveredTo = 'hors-perimetre@example.org'
+  Write-Host "Hors périmètre (attendu 400) : $(Invoke-Relay $outside $headers)"
+  Write-Host "Création (attendu 201) : $(Invoke-Relay $payload $headers)"
+  Write-Host "Rejeu (attendu 200 duplicate true) : $(Invoke-Relay $payload $headers)"
+} finally {
+  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+  Remove-Variable token -ErrorAction SilentlyContinue
+}
+```
+
+Vérifier ensuite le statut `draft` dans la console Super-Admin ; le webhook ne
+retourne pas le contenu du ticket. Les essais locaux exigent une API démarrée
+avec PostgreSQL et les variables ci-dessus.
