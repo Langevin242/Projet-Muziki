@@ -1,0 +1,206 @@
+import crypto from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import nodemailer from "nodemailer";
+
+const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "logo.png");
+const notice = `NOTICE MUZIKI — LES MODULES
+
+Président : pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans Paramètres.
+Trésorerie : suivez les cotisations, recettes et dépenses et préparez les reçus.
+Secrétariat : organisez les informations et documents de la vie associative.
+
+Après connexion, ouvrez Paramètres dans le menu Président pour compléter l'identité de l'association et les accès du bureau.
+Support : langevincom+support@gmail.com
+Relation client : langevincom+relation@gmail.com`;
+const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
+const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i;
+
+function mailConfig() {
+  const { MUZIKI_SMTP_HOST: host, MUZIKI_SMTP_USER: user, MUZIKI_SMTP_PASSWORD: pass } = process.env;
+  const from = process.env.MUZIKI_MAIL_FROM || "langevincom+relation@gmail.com";
+  const port = Number(process.env.MUZIKI_SMTP_PORT || 587);
+  const appUrl = new URL(process.env.MUZIKI_PUBLIC_APP_URL || "");
+  if ((!["https:", "http:"].includes(appUrl.protocol)) ||
+      (appUrl.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname)) ||
+      appUrl.username || appUrl.password || appUrl.search || appUrl.hash ||
+      !host || !user || !pass || !Number.isInteger(port) || port < 1 || port > 65535 ||
+      !emailPattern.test(from)) {
+    throw new Error("Configuration SMTP ou URL publique invalide.");
+  }
+  const transport = nodemailer.createTransport({
+    host, port, secure: port === 465, requireTLS: port !== 465,
+    auth: { user, pass }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
+  });
+  return { transport, from, appUrl: appUrl.href.replace(/\/+$/, "") };
+}
+
+function verificationMessage(from, to, appUrl, token) {
+  const url = `${appUrl}/#verification=${token}`;
+  return {
+    from, to, subject: "Muziki — validez votre adresse e-mail",
+    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nL'équipe Muziki`,
+  };
+}
+
+function welcomeMessage(from, to) {
+  return {
+    from, to, subject: "Bienvenue sur Muziki",
+    text: "Bienvenue sur Muziki !\n\nMuziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans Paramètres.\n\nLa notice des modules est jointe.\nSupport : langevincom+support@gmail.com\nRelation client : langevincom+relation@gmail.com\n\nL'équipe Muziki",
+    html: `<p><img src="cid:muziki-logo" alt="Muziki" width="160"></p><p>Bienvenue sur Muziki !</p><p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p><p>La notice des modules est jointe.</p><p>Support : langevincom+support@gmail.com<br>Relation client : langevincom+relation@gmail.com</p><p>L'équipe Muziki</p>`,
+    attachments: [
+      { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
+      { filename: "notice-modules-muziki.txt", content: notice, contentType: "text/plain; charset=utf-8" },
+    ],
+  };
+}
+
+export function createRegistration({ pool, hashPassword, verifyPassword, validSignupPassword, createAccessToken, getMailConfig = mailConfig }) {
+  const router = express.Router();
+
+  router.post("/signup", async (req, res) => {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const password = typeof req.body?.password === "string" ? req.body.password : "";
+    const demo = req.body?.demo;
+    if (!email || email.length > 120 || !emailPattern.test(email) ||
+        password.length > 1024 || !validSignupPassword(password) || typeof demo !== "boolean") {
+      return res.status(400).json({ error: "Adresse e-mail ou mot de passe invalide." });
+    }
+    if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
+    let mail;
+    try { mail = getMailConfig(); } catch {
+      return res.status(503).json({ error: "L'envoi des e-mails n'est pas configuré." });
+    }
+    let client;
+    let committed = false;
+    const token = crypto.randomBytes(32).toString("base64url");
+    try {
+      const passwordHash = await hashPassword(password);
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const existing = await client.query(
+        "SELECT id, password_hash, email_verified_at FROM users WHERE LOWER(login_id) = $1 FOR UPDATE", [email],
+      );
+      let userId;
+      if (existing.rowCount) {
+        const user = existing.rows[0];
+        if (user.email_verified_at) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
+        }
+        userId = user.id;
+        await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
+      } else {
+        const association = await client.query("INSERT INTO associations (name) VALUES ('') RETURNING id");
+        const user = await client.query(
+          `INSERT INTO users (association_id, email, login_id, password_hash, role, is_active, email_verified_at)
+           VALUES ($1, $2, $2, $3, 'president', FALSE, NULL) RETURNING id`,
+          [association.rows[0].id, email, passwordHash],
+        );
+        userId = user.rows[0].id;
+      }
+      await client.query(
+        `INSERT INTO signup_verifications (user_id, token_hash, expires_at, demo)
+         VALUES ($1, $2, NOW() + INTERVAL '24 hours', $3)
+         ON CONFLICT (user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash,
+           expires_at = EXCLUDED.expires_at, demo = EXCLUDED.demo, created_at = NOW()`,
+        [userId, hashToken(token), demo],
+      );
+      await client.query("COMMIT");
+      committed = true;
+      await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token));
+      return res.status(201).json({ message: "Vérifiez votre messagerie pour activer votre compte." });
+    } catch (error) {
+      if (client && !committed) {
+        try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Signup rollback failed:", rollbackError.message); }
+      }
+      if (error.code === "23505") return res.status(409).json({ error: "Cet identifiant est déjà utilisé. Réessayez pour recevoir un nouveau lien." });
+      console.error("Signup failed:", error.message);
+      return res.status(committed ? 502 : 500).json({
+        error: committed
+          ? "L'e-mail n'a pas pu être envoyé. Réessayez l'inscription pour recevoir un nouveau lien."
+          : "Impossible de créer le compte.",
+      });
+    } finally { client?.release(); }
+  });
+
+  router.post("/verify-email", async (req, res) => {
+    const token = req.body?.token;
+    const password = req.body?.password;
+    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
+        typeof password !== "string" || !password || password.length > 1024) {
+      return res.status(400).json({ error: "Lien de validation invalide ou expiré." });
+    }
+    if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const verification = await client.query(
+        `SELECT v.user_id, v.demo, u.association_id, u.password_hash FROM signup_verifications v
+         JOIN users u ON u.id = v.user_id
+         WHERE v.token_hash = $1 AND v.expires_at > NOW() AND u.email_verified_at IS NULL AND u.is_active = FALSE
+         FOR UPDATE OF v, u`, [hashToken(token)],
+      );
+      if (!verification.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Lien de validation invalide ou expiré. Réinscrivez-vous pour recevoir un nouveau lien." });
+      }
+      const record = verification.rows[0];
+      if (!(await verifyPassword(password, record.password_hash))) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Mot de passe incorrect." });
+      }
+      const user = await client.query(
+        `UPDATE users SET is_active = TRUE, email_verified_at = NOW()
+         WHERE id = $1 RETURNING id, association_id, role, session_version`, [record.user_id],
+      );
+      await client.query("DELETE FROM signup_verifications WHERE user_id = $1", [record.user_id]);
+      await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [record.association_id]);
+      await client.query("INSERT INTO welcome_mail_queue (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [record.user_id]);
+      await client.query("COMMIT");
+      const session = createAccessToken(user.rows[0]);
+      return res.json({ ...session, demo: record.demo });
+    } catch (error) {
+      if (client) {
+        try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Verification rollback failed:", rollbackError.message); }
+      }
+      console.error("Email verification failed:", error.message);
+      return res.status(500).json({ error: "Validation impossible. Réessayez." });
+    } finally { client?.release(); }
+  });
+
+  async function sendPendingWelcome() {
+    let client;
+    try {
+      const mail = getMailConfig();
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const job = await client.query(
+        `SELECT q.user_id, u.email FROM welcome_mail_queue q JOIN users u ON u.id = q.user_id
+         WHERE q.sent_at IS NULL AND q.next_attempt_at <= NOW()
+         ORDER BY q.next_attempt_at FOR UPDATE OF q SKIP LOCKED LIMIT 1`,
+      );
+      if (job.rowCount) {
+        try {
+          await mail.transport.sendMail(welcomeMessage(mail.from, job.rows[0].email));
+          await client.query("UPDATE welcome_mail_queue SET sent_at = NOW(), last_error = NULL WHERE user_id = $1", [job.rows[0].user_id]);
+        } catch (error) {
+          console.error("Welcome mail delivery failed:", error.message);
+          await client.query(
+            `UPDATE welcome_mail_queue SET attempts = attempts + 1, next_attempt_at = NOW() + INTERVAL '5 minutes',
+             last_error = 'SMTP delivery failed' WHERE user_id = $1`, [job.rows[0].user_id],
+          );
+        }
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      if (client) {
+        try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Welcome queue rollback failed:", rollbackError.message); }
+      }
+      console.error("Welcome queue failed:", error.message);
+    } finally { client?.release(); }
+  }
+  return { router, sendPendingWelcome };
+}

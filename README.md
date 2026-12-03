@@ -16,9 +16,45 @@ Le paiement nécessite la configuration Stripe et le webhook serveur ; l'état
 affiché provient de la base après traitement des événements Stripe. L'export CSV
 couvre les données enregistrées en base, pas les données historiques du navigateur.
 
+## Inscription et e-mails transactionnels
+
+L'API utilise Node.js 20 ou plus. Configurer `MUZIKI_PUBLIC_APP_URL` avec l'URL
+HTTPS du frontend et, sur l'API uniquement, `MUZIKI_SMTP_HOST`
+(`smtp-relay.brevo.com`), `MUZIKI_SMTP_PORT` (587 avec STARTTLS ou 465 avec
+TLS), `MUZIKI_SMTP_USER`, `MUZIKI_SMTP_PASSWORD` (clé SMTP Brevo, pas clé API)
+et `MUZIKI_MAIL_FROM` (par défaut `langevincom+relation@gmail.com`). Ne jamais
+placer les identifiants dans le dépôt ou le frontend. Activer l'envoi
+transactionnel et vérifier l'expéditeur dans Brevo avant utilisation ; aucun
+accès direct de l'application à la boîte Gmail n'est requis.
+
+Brevo peut remplacer l'adresse d'expédition des domaines gratuits tels que
+gmail.com pour assurer la délivrabilité ; un domaine personnel authentifié
+est recommandé pour conserver une adresse d'expédition maîtrisée
+([documentation Brevo](https://help.brevo.com/hc/en-us/articles/14925263522578-Comply-with-Gmail-Yahoo-and-Microsoft-s-requirements-for-email-senders)).
+
+Un compte reste en attente jusqu'à confirmation du lien envoyé par e-mail,
+valable 24 heures et utilisable une fois. Le lien ouvre une page de confirmation
+du mot de passe, sans activer le compte lors de la simple ouverture par un filtre
+de messagerie. En cas d'expiration, d'oubli du mot de passe ou d'erreur
+d'envoi, refaire l'inscription avec le même e-mail pour recevoir un nouveau lien :
+cela invalide le précédent et remplace le mot de passe du compte en attente.
+Après activation, l'option payante ouvre Stripe ; en cas d'échec,
+le paiement reste accessible dans Paramètres. Aucun paiement n'est confirmé
+avant le webhook Stripe. Les informations associatives sont à compléter dans
+Paramètres après connexion.
+
+La migration `007_email_verification.sql` conserve les comptes existants
+vérifiés, les nouveaux jetons sous forme de hash et une file d'e-mails de
+bienvenue. L'API retente les envois échoués ; surveiller les logs et la table
+`welcome_mail_queue`. Une interruption entre l'acceptation SMTP et la mise à
+jour en base peut produire un doublon. Les migrations doivent réussir avant le
+démarrage de l'API. Faire une sauvegarde et tester les migrations avant
+déploiement.
+
 ## Relais Make et console Super-Admin
 
-L'application ne se connecte pas à Gmail et n'envoie aucun e-mail. Le routage
+L'application ne se connecte pas à Gmail ; les réponses aux messages entrants
+restent envoyées manuellement. Le routage
 des agents est déterministe : Super-Agent coordonne Help Desk / Bugs &
 Correctifs pour Support, Mails / Finance & Facturation pour Relation Client,
 et signale les mots-clés Sécurité. Les résumés et réponses sont des modèles à
@@ -71,8 +107,7 @@ jamais exposer les secrets dans le frontend ou dans le dépôt.
 Les migrations sont exécutées au démarrage ; vérifier le journal
 `[DB] Migrations à jour`. `006_inbound_mail.sql` crée les tickets et leurs
 événements ; `subscriptions` conserve l'état Stripe et les montants.
-L'inscription crée directement un compte d'essai : aucun jeton de validation
-par e-mail ni e-mail de bienvenue n'est actuellement implémenté.
+L'inscription attend la confirmation par e-mail avant d'activer le compte.
 
 Pour vérifier puis attribuer le rôle, identifier le compte exact et examiner
 le résultat avant l'UPDATE. La promotion remplace son rôle ; utiliser un compte

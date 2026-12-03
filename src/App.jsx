@@ -19,7 +19,6 @@ const membreSelectionne = null;
 import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
-import { PAYS_DEVISES, DEVISES, montantsPourDevise } from "./data/paysDevises";
 import AssociationSettings from "./components/AssociationSettings";
 import SuperAdmin from "./components/SuperAdmin";
 import { canOpenApiModule } from "./auth/moduleAccess";
@@ -310,15 +309,11 @@ async function ouvrirSessionApi({ loginId, password }) {
   return response.data;
 }
 
-async function creerCompteApi({ password, email, associationName, presidentName, country, currency, contribution }) {
+async function creerCompteApi({ password, email, demo }) {
   const response = await axios.post(`${API}/api/auth/signup`, {
     password,
     email,
-    associationName,
-    presidentName,
-    country,
-    currency,
-    contribution,
+    demo,
   });
   return response.data;
 }
@@ -7838,30 +7833,51 @@ function AccesBureauPresident({ accessState, onSave, showToast }) {
 
 if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
   window.__MUZIKI_CONNEXION_BOUND__ = true;
+  const ouvrirValidationEmail = () => {
+    const verificationMatch = window.location.hash.match(/^#verification=([A-Za-z0-9_-]{43})$/);
+    if (!verificationMatch) return;
+    const token = verificationMatch[1];
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    document.getElementById("muziki-verification-overlay")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "muziki-verification-overlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:14px;";
+    overlay.innerHTML = "<div role='dialog' aria-modal='true' aria-labelledby='verification-title' style='background:white;color:#0f172a;border-radius:14px;padding:24px;max-width:480px;'><h2 id='verification-title'>Validation de votre adresse e-mail</h2><p>Confirmez votre mot de passe pour activer votre compte Muziki.</p><form id='verification-form'><label>Mot de passe <input id='verification-password' type='password' autocomplete='current-password' required /></label><p id='verification-error' role='alert' style='color:#b91c1c;'></p><button id='verification-confirm' type='submit'>Activer mon compte</button> <button id='verification-close' type='button'>Fermer</button></form></div>";
+    document.body.appendChild(overlay);
+    const button = overlay.querySelector("#verification-confirm");
+    overlay.querySelector("#verification-close").addEventListener("click", () => overlay.remove());
+    overlay.querySelector("#verification-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        const response = await axios.post(`${API}/api/auth/verify-email`, { token, password: overlay.querySelector("#verification-password").value });
+        definirContexteApi(response.data);
+        overlay.remove();
+        if (response.data.demo) {
+          window.alert("Votre compte est activé. Complétez les informations de votre association dans Paramètres.");
+          return;
+        }
+        try {
+          const checkout = await axios.post(`${API}/api/stripe/checkout-session`, {}, { headers: getApiAuthHeaders() });
+          window.location.assign(checkout.data.url);
+        } catch {
+          window.alert("Votre compte est activé, mais le paiement Stripe est indisponible. Vous pourrez le réessayer dans Paramètres.");
+        }
+      } catch (error) {
+        overlay.querySelector("#verification-error").textContent = error?.response?.data?.error || "Validation impossible. Vérifiez votre connexion puis réessayez.";
+        button.disabled = false;
+      }
+    });
+  };
+  window.addEventListener("hashchange", ouvrirValidationEmail);
+  ouvrirValidationEmail();
   window.addEventListener("muziki:open-signup", () => {
     if (
       document.getElementById("muziki-connexion-modal-overlay") ||
       document.getElementById("muziki-installation-modal-overlay")
     ) return;
-    const savedRaw = {};
-    const escapeAttribute = (value) => String(value || "").replace(/[&<>"']/g, (character) => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;",
-    })[character]);
     const overlay = document.createElement("div");
     overlay.id = "muziki-connexion-modal-overlay";
-    const selectStyle = "display:block;width:100%;margin-top:3px;padding:5px 4px;font-size:12px;border-radius:6px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;";
-    const optionsPour = (valeurs, courante) => valeurs.map((v) => "<option value='" + escapeAttribute(v) + "'" + (String(v) === String(courante) ? " selected" : "") + ">" + escapeAttribute(v) + "</option>").join("");
-    const savedCotisationTexte = String(savedRaw.cotisation || "");
-    const paysInitial = PAYS_DEVISES.some((p) => p[0] === savedRaw.pays) ? savedRaw.pays : "France";
-    const deviseInitiale = DEVISES.includes(savedRaw.devise)
-      ? savedRaw.devise
-      : (DEVISES.find((d) => savedCotisationTexte.toUpperCase().includes(d)) || PAYS_DEVISES.find((p) => p[0] === paysInitial)[1]);
-    const optionsPays = optionsPour(PAYS_DEVISES.map((p) => p[0]), paysInitial);
-    const optionsDevise = optionsPour(DEVISES, deviseInitiale);
     overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,0.58);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;";
     overlay.innerHTML =
       "<div style='width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;background:#ffffff;color:#0f172a;border-radius:14px;padding:18px;box-shadow:0 20px 45px rgba(15,23,42,0.3);box-sizing:border-box;font-family:inherit;'>" +
@@ -7870,19 +7886,13 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           "<button type='button' id='mc-close-top' style='border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer;'>Fermer</button>" +
         "</div>" +
         "<form id='mc-signup-form' style='display:flex;flex-direction:column;gap:10px;font-size:13px;'>" +
-          "<label style='font-weight:700;'>Nom de l'association<input name='nom' type='text' required value='" + escapeAttribute(savedRaw.nom) + "' placeholder='Ex. : Association Muziki' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
-          "<label style='font-weight:700;'>Prénom et nom du Président<input name='presidentNom' type='text' required placeholder='Prénom et nom' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<label style='font-weight:700;'>Adresse e-mail (identifiant de connexion)<input name='email' type='email' required autocomplete='username' placeholder='president@association.org' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;box-sizing:border-box;' /></label>" +
           "<fieldset style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Accès et mots de passe du bureau</legend>" +
             "<label style='font-weight:700;'>Mot de passe principal (Président)<input name='mainPassword' type='password' required autocomplete='new-password' style='display:block;width:100%;margin-top:4px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;box-sizing:border-box;' /></label>" +
             "<small>Chaque mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial. Les accès Trésorier et Secrétaire seront créés ensuite depuis le module Président.</small>" +
           "</fieldset>" +
-          "<div style='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;'>" +
-            "<label style='font-weight:700;'>Pays<select name='pays' id='mc-pays' style='" + selectStyle + "'>" + optionsPays + "</select></label>" +
-            "<label style='font-weight:700;'>Monnaie<select name='devise' id='mc-devise' style='" + selectStyle + "'>" + optionsDevise + "</select></label>" +
-            "<label style='font-weight:700;'>Cotisation mensuelle<select name='cotisationMensuelle' id='mc-cotisation' style='" + selectStyle + "'></select></label>" +
-          "</div>" +
+          "<p>Les informations de l'association et du bureau seront à compléter dans Paramètres après activation.</p>" +
           "<label style='font-weight:700;'><input id='mc-demo' name='demo' type='checkbox' /> Version démo (essai gratuit)</label>" +
           "<fieldset id='mc-paiement' style='border:1px solid #cbd5e1;border-radius:10px;padding:12px;display:grid;gap:8px;'>" +
             "<legend style='font-weight:800;padding:0 5px;'>Paiement par CB</legend>" +
@@ -7896,7 +7906,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
               "<li>Aucune donnée de carte n'est stockée sur nos serveurs : la saisie se fait uniquement sur la page Stripe.</li>" +
               "<li>Tu revois le récapitulatif et le montant (5,99 €) avant de confirmer.</li>" +
             "</ul>" +
-            "<label style='font-weight:700;display:flex;gap:8px;align-items:flex-start;'><input name='cbAccepte' type='checkbox' required style='margin-top:3px;' /> J'ai lu le récapitulatif et j'accepte le paiement de 5,99 € par carte bancaire via Stripe.</label>" +
+            "<span>Le paiement sera proposé après validation de votre adresse e-mail.</span>" +
           "</fieldset>" +
           "<style>#mc-actions button{flex:1 1 0;min-width:0;white-space:nowrap;padding:6px 8px;font-size:12px;font-weight:700;border-radius:8px;border:1px solid transparent;color:#fff;cursor:pointer;transition:background .15s,box-shadow .15s,transform .05s}#mc-actions button:focus-visible{outline:2px solid #0f172a;outline-offset:2px}#mc-actions button:active{transform:translateY(1px)}#mc-actions button:disabled{opacity:.5;cursor:not-allowed}#mc-cancel{background:#64748b}#mc-cancel:hover{background:#475569}#mc-reset{background:#d97706}#mc-reset:hover{background:#b45309}#mc-submit{background:#0f766e}#mc-submit:hover{background:#115e59}</style>" +
           "<div id='mc-actions' style='display:flex;flex-wrap:nowrap;gap:6px;margin-top:8px;'>" +
@@ -7919,60 +7929,23 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
     };
     demo.addEventListener("change", actualiserPaiement);
     form.addEventListener("reset", () => setTimeout(actualiserPaiement, 0));
-    const selPays = overlay.querySelector("#mc-pays");
-    const selDevise = overlay.querySelector("#mc-devise");
-    const selCotisation = overlay.querySelector("#mc-cotisation");
-    const remplirCotisations = (devise, souhaitee) => {
-      const montants = montantsPourDevise(devise);
-      const choix = montants.includes(Number(souhaitee)) ? Number(souhaitee) : montants[1];
-      selCotisation.innerHTML = montants.map((m) => "<option value='" + m + "'" + (m === choix ? " selected" : "") + ">" + m + " " + devise + "</option>").join("");
-    };
-    remplirCotisations(selDevise.value, savedRaw.cotisationMensuelle || parseFloat(savedCotisationTexte));
-    selPays.addEventListener("change", () => {
-      const ligne = PAYS_DEVISES.find((p) => p[0] === selPays.value);
-      if (ligne) selDevise.value = ligne[1];
-      remplirCotisations(selDevise.value);
-    });
-    selDevise.addEventListener("change", () => remplirCotisations(selDevise.value));
     overlay.querySelector("#mc-signup-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const fd = new FormData(ev.currentTarget);
       const submit = overlay.querySelector("#mc-submit");
       submit.disabled = true;
-      const data = {
-        nom: String(fd.get("nom") || "").trim(),
-        email: String(fd.get("email") || "").trim(),
-        presidentNom: String(fd.get("presidentNom") || "").trim(),
-        pays: String(fd.get("pays") || "").trim(),
-        devise: String(fd.get("devise") || "").trim(),
-        paiementCb: { accepte: fd.get("cbAccepte") === "on" },
-        cotisationMensuelle: Number(fd.get("cotisationMensuelle")) || 0,
-        cotisation: String(fd.get("cotisationMensuelle") || "").trim() + " " + String(fd.get("devise") || "").trim(),
-        updatedAt: new Date().toISOString()
-      };
       try {
         const mainPassword = String(fd.get("mainPassword") || "");
-        if (!demo.checked && !data.paiementCb.accepte) {
-          throw new Error("Tu dois accepter le récapitulatif de paiement (5,99 €) pour continuer.");
+        if (mainPassword.length < 7 || !/[A-Z]/.test(mainPassword) || !/\d/.test(mainPassword) || !/[^A-Za-z0-9]/.test(mainPassword)) {
+          throw new Error("Le mot de passe doit comporter au moins 7 caractères, une majuscule, un chiffre et un caractère spécial.");
         }
-        const apiSession = await creerCompteApi({
+        await creerCompteApi({
           password: mainPassword,
-          email: data.email,
-          associationName: data.nom,
-          presidentName: data.presidentNom,
-          country: data.pays,
-          currency: data.devise,
-          contribution: data.cotisationMensuelle,
+          email: String(fd.get("email") || "").trim(),
+          demo: demo.checked,
         });
-        definirContexteApi(apiSession);
         closeModal();
-        if (demo.checked) return;
-        try {
-          const checkout = await axios.post(`${API}/api/stripe/checkout-session`, { email: data.email }, { headers: getApiAuthHeaders() });
-          window.location.assign(checkout.data.url);
-        } catch (error) {
-          window.alert("Compte créé, mais le paiement Stripe n'a pas pu être ouvert. Reconnectez-vous pour réessayer.");
-        }
+        window.alert("Vérifiez votre messagerie et confirmez votre adresse e-mail pour activer votre compte. Pour recevoir un nouveau lien, recommencez l'inscription.");
       } catch (error) {
         window.alert(
           error?.response?.data?.error ||

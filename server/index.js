@@ -6,6 +6,7 @@ import express from "express";
 import pg from "pg";
 import Stripe from "stripe";
 import { createInboundMailRouter, createSuperAdminRouter } from "./superAdmin.js";
+import { createRegistration } from "./registration.js";
 
 const { Pool } = pg;
 const app = express();
@@ -184,7 +185,7 @@ async function requireAssociation(req, res, next) {
       `SELECT a.id AS association_id, u.role, u.session_version
        FROM users u
        JOIN associations a ON a.id = u.association_id
-       WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE`,
+       WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE AND u.email_verified_at IS NOT NULL`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
@@ -476,76 +477,8 @@ app.get("/api/health", async (_req, res) => {
 app.use(express.json({ limit: "1mb" }));
 app.use("/api/super-admin", createInboundMailRouter(pool));
 
-app.post("/api/auth/signup", async (req, res) => {
-  if (!process.env.JWT_SECRET) {
-    return res.status(503).json({ error: "Authentication is not configured." });
-  }
-
-  const body = req.body || {};
-  const password = String(body.password || "");
-  const email = String(body.email || "").trim().toLowerCase();
-  const loginId = email;
-  const associationName = String(body.associationName || "").trim();
-  const presidentName = String(body.presidentName || "").trim();
-  const country = String(body.country || "").trim();
-  const currency = String(body.currency || "").trim().toUpperCase();
-  const contribution = Number(body.contribution);
-  if (
-    !loginId ||
-    loginId.length > 120 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    email.length > 254 ||
-    associationName.length < 2 ||
-    associationName.length > 200 ||
-    !presidentName || presidentName.length > 200 ||
-    !country || country.length > 100 ||
-    !/^[A-Z]{3}$/.test(currency) ||
-    !Number.isFinite(contribution) || contribution < 0 || contribution > 100000000 ||
-    password.length > 1024 ||
-    !validSignupPassword(password)
-  ) {
-    return res.status(400).json({ error: "Les informations d’inscription sont invalides." });
-  }
-
-  let client;
-  try {
-    const passwordHash = await hashPassword(password);
-    client = await pool.connect();
-    await client.query("BEGIN");
-    const associationResult = await client.query(
-      "INSERT INTO associations (name, settings) VALUES ($1, $2::jsonb) RETURNING id",
-      [associationName, JSON.stringify({ presidentName, country, currency, contribution })],
-    );
-    const associationId = associationResult.rows[0].id;
-    const userResult = await client.query(
-      `INSERT INTO users (association_id, email, login_id, password_hash, role)
-       VALUES ($1, $2, $3, $4, 'president')
-       RETURNING id, association_id, role, session_version`,
-      [associationId, email, loginId, passwordHash],
-    );
-    await client.query(
-      "INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')",
-      [associationId],
-    );
-    await client.query("COMMIT");
-    return res.status(201).json(createAccessToken(userResult.rows[0]));
-  } catch (error) {
-    if (client) {
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackError) {
-        console.error("Authentication signup rollback failed:", rollbackError.message);
-      }
-    }
-    if (error.code === "23505") {
-      return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
-    }
-    console.error("Authentication signup failed:", error.message);
-    return res.status(500).json({ error: "Impossible de créer le compte." });
-  } finally {
-    client?.release();
-  }
-});
+const registration = createRegistration({ pool, hashPassword, verifyPassword, validSignupPassword, createAccessToken });
+app.use("/api/auth", registration.router);
 
 app.post("/api/auth/login", async (req, res) => {
   if (!process.env.JWT_SECRET) {
@@ -561,7 +494,7 @@ app.post("/api/auth/login", async (req, res) => {
     const result = await pool.query(
       `SELECT id, association_id, role, password_hash, session_version
        FROM users
-       WHERE LOWER(login_id) = LOWER($1) AND is_active = TRUE
+       WHERE LOWER(login_id) = LOWER($1) AND is_active = TRUE AND email_verified_at IS NOT NULL
        LIMIT 1`,
       [loginId],
     );
@@ -999,8 +932,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     await runMigrations();
   } catch (error) {
     console.error("[DB] Échec des migrations:", error.message);
+    process.exitCode = 1;
+    await pool.end();
+    throw error;
   }
   app.listen(port, () => {
     console.log(`Muziki API listening on port ${port}`);
+    void registration.sendPendingWelcome();
+    setInterval(() => { void registration.sendPendingWelcome(); }, 60000).unref();
   });
 }

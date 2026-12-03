@@ -8,6 +8,10 @@
 !server/index.js
 !server/package.json
 !server/settings.test.js
+!server/registration.js
+!server/registration.test.js
+!server/registration.integration.test.js
+!server/package-lock.json
 !server/superAdmin.js
 !server/superAdmin.test.js
 !.env.example
