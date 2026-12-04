@@ -9607,67 +9607,67 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
 
-/* === MUZIKI_RADICAL_HEADER_LOCK_START === */
-if (typeof window !== "undefined" && !window.__muzikiRadicalHeaderLocked) {
-  window.__muzikiRadicalHeaderLocked = true;
+/* === MUZIKI_FINAL_HEADER_LOCK_START === */
+if (typeof window !== "undefined" && !window.__muzikiFinalHeaderLock) {
+  window.__muzikiFinalHeaderLock = true;
 
-  const styleId = "muziki-radical-header-style";
-  if (!document.getElementById(styleId)) {
-    const st = document.createElement("style");
-    st.id = styleId;
-    st.textContent = `
-      [data-muziki-header-row="1"] {
-        display: flex !important;
-        flex-direction: row !important;
-        flex-wrap: nowrap !important;
-        align-items: center !important;
-        gap: 8px !important;
-        overflow-x: auto !important;
-        scrollbar-width: thin;
-      }
-      [data-muziki-header-btn="1"] {
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin: 0 !important;
-        white-space: nowrap !important;
-        flex: 0 0 auto !important;
-        vertical-align: middle !important;
-      }
-    `;
-    document.head.appendChild(st);
-  }
+  const styleEl = document.createElement("style");
+  styleEl.id = "muziki-final-header-style";
+  styleEl.textContent = `
+    [data-muziki-nav-group="1"] {
+      display: flex !important;
+      flex-direction: row !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      gap: 8px !important;
+      overflow-x: auto !important;
+    }
+    [data-muziki-nav-group="1"] > button,
+    [data-muziki-nav-group="1"] > a,
+    [data-muziki-nav-btn="1"] {
+      display: inline-flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      margin: 0 !important;
+      white-space: nowrap !important;
+      flex: 0 0 auto !important;
+      vertical-align: middle !important;
+    }
+  `;
+  document.head.appendChild(styleEl);
 
-  const enforceMuzikiHeader = () => {
-    // Purge physique de tout badge ESSAI / GRACE
+  const lockHeader = () => {
     document.querySelectorAll("span, div, button, a, small, strong, b, label").forEach((el) => {
-      if (el.children.length > 0) return;
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (/^(ESSAI(\s*\d+J)?|GRACE(\s*\d+J)?)$/i.test(txt)) {
+      if (el.children.length === 0 && /^(ESSAI(\s*\d+J)?|GRACE(\s*\d+J)?)$/i.test(txt)) {
         el.remove();
       }
     });
 
-    // Verrouillage de la ligne de boutons (Arriere, Avant, Accueil, Inscription, Connexion, Super-Admin, Deconnexion)
-    const btns = Array.from(document.querySelectorAll("button, a")).filter((el) => {
+    const navBtns = Array.from(document.querySelectorAll("button, a")).filter((el) => {
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
       return /^(<-?\s*Arriere|Avant\s*->?|Accueil|Inscription|Connexion|Super-Admin|D[ée]connexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 90;
     });
 
-    if (btns.length) {
-      const row = btns[0].parentElement;
-      if (row) row.setAttribute("data-muziki-header-row", "1");
-      btns.forEach((b) => b.setAttribute("data-muziki-header-btn", "1"));
+    if (navBtns.length) {
+      const commonParent = navBtns[0].parentElement;
+      if (commonParent) commonParent.setAttribute("data-muziki-nav-group", "1");
+      navBtns.forEach((b) => {
+        b.setAttribute("data-muziki-nav-btn", "1");
+        if (commonParent && b.parentElement !== commonParent) {
+          commonParent.appendChild(b);
+        }
+      });
     }
   };
 
-  const obs = new MutationObserver(() => enforceMuzikiHeader());
-  const boot = () => {
-    enforceMuzikiHeader();
-    if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  const mo = new MutationObserver(() => lockHeader());
+  const init = () => {
+    lockHeader();
+    if (document.body) mo.observe(document.body, { childList: true, subtree: true, characterData: true });
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
-  else boot();
-  window.addEventListener("resize", enforceMuzikiHeader);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+  else init();
+  window.addEventListener("resize", lockHeader);
 }
-/* === MUZIKI_RADICAL_HEADER_LOCK_END === */
+/* === MUZIKI_FINAL_HEADER_LOCK_END === */
