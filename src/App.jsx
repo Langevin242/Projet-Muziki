@@ -2019,8 +2019,8 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
   const membresFiltresTresorerie = membresVisibles.filter((m) => {
     const matchNom = (m?.nom || '').toLowerCase().includes(recherche.toLowerCase());
     if (!matchNom) return false;
-    if (filtreStatut === 'paye') return m?.statut === 'paye';
-    if (filtreStatut === 'retard') return m?.statut !== 'paye';
+    if (filtreStatut === 'paye') return typeof estMembreAJour === "function" ? estMembreAJour(m, idx) : m?.statut === 'paye';
+    if (filtreStatut === 'retard') return typeof estMembreAJour === "function" ? !estMembreAJour(m, idx) : m?.statut !== 'paye';
     return true;
   });
   const membresSecretaireFiltres = membresVisibles.filter((m) =>
@@ -4568,12 +4568,12 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
                               <p
                                 style={{
                                   fontSize: '12px',
-                                  color: m?.statut === 'paye' ? '#059669' : '#ea580c',
+                                  color: (typeof estMembreAJour === "function" ? estMembreAJour(m, idx) : m?.statut === 'paye') ? '#059669' : '#ea580c',
                                   fontWeight: '600',
                                   margin: '2px 0 0 0',
                                 }}
                               >
-                                {m?.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}
+                                {(typeof estMembreAJour === "function" ? estMembreAJour(m, idx) : m?.statut === 'paye') ? 'A JOUR' : 'NON A JOUR'}
                                 {detteM > 0 ? ` • Dette : ${detteM.toLocaleString()} ${deviseDefaut}` : ''}
                               </p>
                               {(m?.telephone || m?.email) && (
