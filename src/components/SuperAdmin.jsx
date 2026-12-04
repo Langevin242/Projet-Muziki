@@ -223,12 +223,14 @@ export default function SuperAdmin({ api, headers, onClose }) {
     { key: "active", label: "Associations actives", value: activeCount, color: "#16a34a", series: dailySeries(byStatus("active"), true), onClick: () => openTab("associations", "active") },
     { key: "trial", label: "Essais (trialing)", value: subCount("trialing"), color: "#d97706", series: dailySeries(byStatus("trialing"), true), onClick: () => openTab("associations", "trialing") },
     { key: "alerts", label: "Alertes", value: alertCount, color: "#dc2626", series: dailySeries(alertDates, false), onClick: () => openTab("alerts") },
+    { key: "agents", label: "Agents", badge: 6 },
     { key: "mrr", label: "MRR estimé (actives × 5,99 €)", value: mrr, color: "#0f766e", series: dailySeries(byStatus("active"), true).map((value) => value * PRICE), onClick: () => openTab("associations", "active") },
   ];
   const tabs = [
     { key: "messages", label: "Supervision Messages", badge: count("draft") },
     { key: "associations", label: "Associations & Abonnements", badge: overview.associations.length },
     { key: "alerts", label: "Journal des alertes", badge: alertCount },
+    { key: "agents", label: "Agents", badge: 6 },
   ];
 
   return <div role="dialog" aria-modal="true" aria-label="Console Super-Admin" style={{ position: "fixed", inset: 0, zIndex: 100000, background: "#f1f5f9", overflow: "auto", color: "#0f172a" }}>
@@ -441,6 +443,68 @@ export default function SuperAdmin({ api, headers, onClose }) {
         </div>
       </section>}
 
+            {tab === "agents" && (
+        <section style={panel("#0f766e")}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", gap: "8px", flexWrap: "wrap" }}>
+            <h3 style={{ margin: 0, fontSize: "15px" }}>Équipe Agents — Super-Agent &amp; 5 Agents</h3>
+            <span style={{ fontSize: "12px", color: "#475569" }}>Ordre hiérarchique • Activité &amp; réinitialisation</span>
+          </div>
+          {[
+            { id: "super-agent", nom: "Super-Agent Principal (langevincom@gmail.com)", role: "Super-Agent", activite: "Supervision console & audits actifs", lieu: "Nantes / Session active", statut: "En ligne" },
+            { id: "agent-1", nom: "Agent #1 — Support N1/N2", role: "Agent", activite: "Traitement tickets & incidents utilisateurs", lieu: "Nantes", statut: "Actif" },
+            { id: "agent-2", nom: "Agent #2 — Parc & Déploiements", role: "Agent", activite: "Suivi postes, inventaire & mises à jour", lieu: "Nantes", statut: "Actif" },
+            { id: "agent-3", nom: "Agent #3 — Relations & Associations", role: "Agent", activite: "Accompagnement bureaux & abonnements", lieu: "France / Distanciel", statut: "Actif" },
+            { id: "agent-4", nom: "Agent #4 — Trésorerie & Paiements", role: "Agent", activite: "Vérification encaissements & reçus", lieu: "France / Distanciel", statut: "Actif" },
+            { id: "agent-5", nom: "Agent #5 — Sécurité & Journalisation", role: "Agent", activite: "Contrôle connexions, alertes & accès", lieu: "France / Distanciel", statut: "Actif" },
+          ].map((ag, idx) => (
+            <div
+              key={ag.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                padding: "8px 10px",
+                borderRadius: "8px",
+                border: "1px solid #e2e8f0",
+                backgroundColor: idx === 0 ? "#f0fdfa" : "#ffffff",
+                marginBottom: "6px",
+                flexWrap: "wrap",
+                fontSize: "12px",
+              }}
+            >
+              <div style={{ minWidth: "220px", flex: "1 1 260px" }}>
+                <strong>{idx + 1}. {ag.nom}</strong>
+                <span style={{ marginLeft: "8px", padding: "1px 6px", borderRadius: "999px", backgroundColor: "#e2e8f0", fontSize: "11px" }}>
+                  {ag.role}
+                </span>
+              </div>
+              <div style={{ flex: "1 1 220px", color: "#334155" }}>
+                Activité : <strong>{ag.activite}</strong> • {ag.lieu} ({ag.statut})
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof setForgotIdentifier === "function") setForgotIdentifier(ag.nom);
+                  if (typeof setShowForgotPasswordModal === "function") setShowForgotPasswordModal(true);
+                }}
+                style={{
+                  padding: "4px 9px",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  borderRadius: "6px",
+                  border: "1px solid #cbd5e1",
+                  backgroundColor: "#f8fafc",
+                  color: "#0f172a",
+                  cursor: "pointer",
+                }}
+              >
+                Réinitialiser le mot de passe
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
       {tab === "alerts" && <section style={panel("#dc2626")}><h3 style={{ marginTop: 0 }}>Journal des alertes et statuts</h3>
         {overview.events.length === 0 && <p>Aucun événement enregistré.</p>}
         {overview.events.map((event, index) => <p key={`${event.created_at}-${index}`} style={{ margin: "0 0 6px", color: event.event === "security_signal" ? "#b91c1c" : "inherit", fontWeight: event.event === "security_signal" ? 700 : 400 }}>{new Date(event.created_at).toLocaleString("fr-FR")} · {event.alias} · {event.subject} · {eventLabels[event.event] || event.event}</p>)}
@@ -448,4 +512,5 @@ export default function SuperAdmin({ api, headers, onClose }) {
     </main>
   </div>;
 }
+
 
