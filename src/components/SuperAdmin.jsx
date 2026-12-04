@@ -95,7 +95,7 @@ function AgentsTab({ tickets, overview, alertCount }) {
 }
 
 const tabColors = { messages: "#2563eb", associations: "#16a34a", alerts: "#dc2626", agents: "#7c3aed" };
-const smallBtn = { padding: "2px 8px", fontSize: 11, lineHeight: 1.3, cursor: "pointer" };
+const smallBtn = { padding: "1px 6px", fontSize: 11, lineHeight: 1.3, cursor: "pointer", whiteSpace: "nowrap" };
 
 export default function SuperAdmin({ api, headers, onClose }) {
   const [health, setHealth] = useState(null);
@@ -476,7 +476,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
                 <td style={cellStyle}><span style={badge(association.stripe_status ? "#16a34a" : "#b45309")}>{association.stripe_status ? `Stripe : ${association.stripe_status}` : "Stripe : non confirmé"}</span></td>
                 <td style={cellStyle}>{association.current_period_end ? new Date(association.current_period_end).toLocaleDateString("fr-FR") : "—"}</td>
                 <td style={cellStyle}><small title={association.id}>{String(association.id).slice(0, 8)}</small></td>
-                <td style={cellStyle}><button type="button" disabled={!association.contact?.id || quickBusy === `reset-${association.contact?.id}`} onClick={() => resetPassword(association.contact)} style={smallBtn}>Réinitialiser le mot de passe</button></td>
+                <td style={cellStyle}><button type="button" disabled={!association.contact?.id || quickBusy === `reset-${association.contact?.id}`} onClick={() => resetPassword(association.contact)} style={smallBtn} title="Réinitialiser le mot de passe">Réinitialiser</button></td>
               </tr>)}
             </tbody>
           </table>
