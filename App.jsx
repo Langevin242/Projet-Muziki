@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import axios from 'axios';
 
 const API =
@@ -1116,12 +1116,12 @@ export default function App() {
     position: 'sticky',
     top: 0,
     zIndex: 10,
-    width: '100%',
+    width: 'auto',
   };
   const mainStyle = {
     padding: '16px',
     maxWidth: '460px',
-    width: '100%',
+    width: 'auto',
     boxSizing: 'border-box',
   };
   const cardStyle = {
@@ -1133,7 +1133,7 @@ export default function App() {
     boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
   };
   const inputStyle = {
-    width: '100%',
+    width: 'auto',
     padding: '10px 12px',
     borderRadius: '8px',
     border: '1px solid #cbd5e1',
@@ -1144,13 +1144,13 @@ export default function App() {
     backgroundColor: '#ffffff',
   };
   const btnPrimary = (color) => ({
-    width: '100%',
+    width: 'auto',
     backgroundColor: color,
     color: 'white',
     border: 'none',
-    padding: '11px',
+    padding: '6px 12px',
     borderRadius: '10px',
-    fontSize: '13px',
+    fontSize: '12px',
     fontWeight: '700',
     cursor: 'pointer',
     marginBottom: '8px',
@@ -1213,7 +1213,7 @@ export default function App() {
             padding: '11px 20px',
             borderRadius: '30px',
             fontWeight: '500',
-            fontSize: '13px',
+            fontSize: '12px',
             zIndex: 120,
             width: '88%',
             maxWidth: '380px',
@@ -1648,7 +1648,7 @@ export default function App() {
                 </h3>
                 {ordresDuJour.length === 0 ? (
                   <div style={cardStyle}>
-                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun ordre du jour publie.</p>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun ordre du jour publie.</p>
                   </div>
                 ) : (
                   ordresDuJour.map((odj) => (
@@ -1661,7 +1661,7 @@ export default function App() {
                           Date : {odj.date_evenement}
                         </p>
                       )}
-                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                      <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#334155', whiteSpace: 'pre-line' }}>
                         {odj.contenu}
                       </p>
                       <button
@@ -1688,7 +1688,7 @@ export default function App() {
                 </h3>
                 {comptesRendus.length === 0 ? (
                   <div style={cardStyle}>
-                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun proces-verbal publie.</p>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun proces-verbal publie.</p>
                   </div>
                 ) : (
                   comptesRendus.map((pv) => (
@@ -1701,7 +1701,7 @@ export default function App() {
                           Date : {pv.date_evenement}
                         </p>
                       )}
-                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                      <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#334155', whiteSpace: 'pre-line' }}>
                         {pv.contenu}
                       </p>
                       <button
@@ -1809,7 +1809,7 @@ export default function App() {
                       SCORE {scoreSanteFinanciere}/100
                     </span>
                   </div>
-                  <p style={{ margin: 0, fontSize: '13px', fontWeight: '700' }}>
+                  <p style={{ margin: 0, fontSize: '12px', fontWeight: '700' }}>
                     Solde estime a 30 jours : {projection30j.toLocaleString()} CDF
                   </p>
                   <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
@@ -1819,7 +1819,7 @@ export default function App() {
 
                 {/* SIMULATEUR WHAT-IF */}
                 <div style={cardStyle}>
-                  <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '13px', color: '#1e293b' }}>
+                  <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '12px', color: '#1e293b' }}>
                     Simulateur What-If (Scenario de caisse)
                   </p>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#475569', marginBottom: '4px' }}>
@@ -1832,14 +1832,14 @@ export default function App() {
                     max="100"
                     value={simRecouvrementPct}
                     onChange={(e) => setSimRecouvrementPct(Number(e.target.value))}
-                    style={{ width: '100%', marginBottom: '8px' }}
+                    style={{ width: 'auto', marginBottom: '8px' }}
                   />
                   <input
                     type="number"
                     placeholder="Ajustement ponctuel (+/- CDF)"
                     value={simAjustementCaisse}
                     onChange={(e) => setSimAjustementCaisse(e.target.value)}
-                    style={{ ...inputStyle, marginBottom: '8px', fontSize: '13px', padding: '8px 10px' }}
+                    style={{ ...inputStyle, marginBottom: '8px', fontSize: '12px', padding: '8px 10px' }}
                   />
                   <p style={{ margin: 0, fontSize: '12px', fontWeight: '800', color: '#047857' }}>
                     Scenario simule a 30j : {projectionSimulee30j.toLocaleString()} CDF
@@ -1859,11 +1859,11 @@ export default function App() {
                     <span style={{ fontSize: '12px', fontWeight: '800', color: '#065f46' }}>
                       RECOUVREMENT TEMPS REEL
                     </span>
-                    <span style={{ fontSize: '13px', fontWeight: '800', color: '#047857' }}>
+                    <span style={{ fontSize: '12px', fontWeight: '800', color: '#047857' }}>
                       {tauxRecouvrementPct}% ({membresAJour.length}/{membres.length})
                     </span>
                   </div>
-                  <div style={{ width: '100%', height: '8px', backgroundColor: '#d1fae5', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div style={{ width: 'auto', height: '8px', backgroundColor: '#d1fae5', borderRadius: '999px', overflow: 'hidden' }}>
                     <div
                       style={{
                         width: `${Math.min(100, Math.max(0, tauxRecouvrementPct))}%`,
@@ -2143,7 +2143,7 @@ export default function App() {
                     Tableau dynamique des cotisations
                   </p>
                   <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                    <table style={{ width: 'auto', borderCollapse: 'collapse', fontSize: '12px' }}>
                       <thead>
                         <tr style={{ backgroundColor: '#f1f5f9', color: '#334155', textAlign: 'left' }}>
                           <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Membre</th>
@@ -2225,7 +2225,7 @@ export default function App() {
                     </select>
                   </div>
                   <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                    <table style={{ width: 'auto', borderCollapse: 'collapse', fontSize: '11px' }}>
                       <thead>
                         <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
                           <th style={{ padding: '6px', textAlign: 'left', position: 'sticky', left: 0, backgroundColor: '#0f172a' }}>
@@ -2266,7 +2266,7 @@ export default function App() {
                                       type="button"
                                       onClick={() => basculerMoisMembre(m, mois, idx)}
                                       style={{
-                                        width: '100%',
+                                        width: 'auto',
                                         minWidth: '28px',
                                         padding: '4px',
                                         borderRadius: '5px',
@@ -2417,7 +2417,7 @@ export default function App() {
                 </h3>
                 {prets.length === 0 ? (
                   <div style={cardStyle}>
-                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucune dette ni pret en cours.</p>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucune dette ni pret en cours.</p>
                   </div>
                 ) : (
                   prets.map((p) => (
@@ -2493,8 +2493,8 @@ export default function App() {
                 {depenses.map((d) => (
                   <div key={d.id} style={{ ...cardStyle, padding: '12px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '13px', fontWeight: '600' }}>{d.motif}</span>
-                      <span style={{ fontSize: '13px', fontWeight: '700', color: '#dc2626' }}>
+                      <span style={{ fontSize: '12px', fontWeight: '600' }}>{d.motif}</span>
+                      <span style={{ fontSize: '12px', fontWeight: '700', color: '#dc2626' }}>
                         -{Number(d.montant).toLocaleString()} CDF
                       </span>
                     </div>
@@ -2708,7 +2708,7 @@ export default function App() {
                 </h3>
                 {ordresDuJour.length === 0 ? (
                   <div style={cardStyle}>
-                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun ordre du jour enregistre.</p>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun ordre du jour enregistre.</p>
                   </div>
                 ) : (
                   ordresDuJour.map((odj) => (
@@ -2721,7 +2721,7 @@ export default function App() {
                           Date : {odj.date_evenement}
                         </p>
                       )}
-                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                      <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#334155', whiteSpace: 'pre-line' }}>
                         {odj.contenu}
                       </p>
                       <button
@@ -2748,7 +2748,7 @@ export default function App() {
                 </h3>
                 {comptesRendus.length === 0 ? (
                   <div style={cardStyle}>
-                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun proces-verbal anterieur.</p>
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun proces-verbal anterieur.</p>
                   </div>
                 ) : (
                   comptesRendus.map((pv) => (
@@ -2761,7 +2761,7 @@ export default function App() {
                           Reunion du : {pv.date_evenement}
                         </p>
                       )}
-                      <p style={{ margin: '0 0 10px 0', fontSize: '13px', color: '#334155', whiteSpace: 'pre-line' }}>
+                      <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#334155', whiteSpace: 'pre-line' }}>
                         {pv.contenu}
                       </p>
                       <button
@@ -2955,7 +2955,7 @@ export default function App() {
 
                   {membresRetires.length > 0 && (
                     <div style={{ ...cardStyle, borderLeft: '4px solid #dc2626' }}>
-                      <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '13px', color: '#991b1b' }}>
+                      <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '12px', color: '#991b1b' }}>
                         Archives ex-membres (2 ans) ({membresRetires.length})
                       </p>
                       {membresRetires.map((r, i) => (
@@ -2985,17 +2985,17 @@ export default function App() {
                     ID Pass Numérique : {genererBadgeNumerique(membreSelectionne)}
                   </p>
                   {membreSelectionne.telephone && (
-                    <p style={{ fontSize: '13px', color: '#475569', margin: '8px 0 0 0' }}>
+                    <p style={{ fontSize: '12px', color: '#475569', margin: '8px 0 0 0' }}>
                       Tel : {membreSelectionne.telephone}
                     </p>
                   )}
                   {membreSelectionne.email && (
-                    <p style={{ fontSize: '13px', color: '#475569', margin: '4px 0 0 0' }}>
+                    <p style={{ fontSize: '12px', color: '#475569', margin: '4px 0 0 0' }}>
                       Email : {membreSelectionne.email}
                     </p>
                   )}
                   {membreSelectionne.adresse && (
-                    <p style={{ fontSize: '13px', color: '#475569', margin: '4px 0 0 0' }}>
+                    <p style={{ fontSize: '12px', color: '#475569', margin: '4px 0 0 0' }}>
                       Adresse : {membreSelectionne.adresse}
                     </p>
                   )}
@@ -3038,8 +3038,8 @@ export default function App() {
                       type="button"
                       onClick={(e) => ouvrirModaleRetrait(membreSelectionne, e)}
                       style={{
-                        width: '100%',
-                        padding: '11px',
+                        width: 'auto',
+                        padding: '6px 12px',
                         borderRadius: '8px',
                         backgroundColor: '#fef2f2',
                         color: '#dc2626',
@@ -3111,7 +3111,7 @@ export default function App() {
                         Date : {d.date_evenement}
                       </p>
                     )}
-                    <p style={{ fontSize: '13px', color: '#475569', margin: '0 0 10px 0' }}>{d.contenu}</p>
+                    <p style={{ fontSize: '12px', color: '#475569', margin: '0 0 10px 0' }}>{d.contenu}</p>
                     <button
                       onClick={() => imprimerDocument(d)}
                       style={{
@@ -3158,7 +3158,7 @@ export default function App() {
               backgroundColor: 'white',
               borderRadius: '16px',
               padding: '20px',
-              width: '100%',
+              width: 'auto',
               maxWidth: '400px',
               maxHeight: '88vh',
               overflowY: 'auto',
@@ -3226,7 +3226,7 @@ export default function App() {
               type="button"
               onClick={() => setMembreAEditer(null)}
               style={{
-                width: '100%',
+                width: 'auto',
                 background: 'transparent',
                 border: 'none',
                 padding: '8px',
@@ -3263,7 +3263,7 @@ export default function App() {
               backgroundColor: 'white',
               borderRadius: '16px',
               padding: '20px',
-              width: '100%',
+              width: 'auto',
               maxWidth: '400px',
               maxHeight: '88vh',
               overflowY: 'auto',
@@ -3386,14 +3386,14 @@ export default function App() {
               }
               style={{
                 display: 'block',
-                width: '100%',
+                width: 'auto',
                 boxSizing: 'border-box',
                 backgroundColor: '#16a34a',
                 color: '#ffffff',
                 textAlign: 'center',
-                padding: '11px',
+                padding: '6px 12px',
                 borderRadius: '10px',
-                fontSize: '13px',
+                fontSize: '12px',
                 fontWeight: '700',
                 textDecoration: 'none',
                 marginBottom: '8px',
@@ -3406,7 +3406,7 @@ export default function App() {
               type="button"
               onClick={() => setMembreAContacter(null)}
               style={{
-                width: '100%',
+                width: 'auto',
                 background: '#f1f5f9',
                 border: '1px solid #cbd5e1',
                 borderRadius: '10px',
@@ -3444,7 +3444,7 @@ export default function App() {
               backgroundColor: 'white',
               borderRadius: '14px',
               padding: '20px',
-              width: '100%',
+              width: 'auto',
               maxWidth: '420px',
               maxHeight: '85vh',
               overflowY: 'auto',
@@ -3516,7 +3516,7 @@ export default function App() {
               backgroundColor: 'white',
               borderRadius: '18px',
               padding: '18px',
-              width: '100%',
+              width: 'auto',
               maxWidth: '420px',
               maxHeight: '86vh',
               display: 'flex',
@@ -3670,7 +3670,7 @@ export default function App() {
                           maxWidth: '84%',
                           padding: '9px 12px',
                           borderRadius: '12px',
-                          fontSize: '13px',
+                          fontSize: '12px',
                           lineHeight: 1.4,
                           backgroundColor: msg.auteur === 'user' ? '#1e293b' : '#ffffff',
                           color: msg.auteur === 'user' ? '#ffffff' : '#1e293b',
@@ -3698,7 +3698,7 @@ export default function App() {
                       borderRadius: '8px',
                       padding: '0 14px',
                       fontWeight: '700',
-                      fontSize: '13px',
+                      fontSize: '12px',
                       cursor: 'pointer',
                     }}
                   >
@@ -3773,12 +3773,12 @@ export default function App() {
                         type="button"
                         onClick={() => setFaqOuverte(ouvert ? -1 : index)}
                         style={{
-                          width: '100%',
+                          width: 'auto',
                           textAlign: 'left',
                           background: 'transparent',
                           border: 'none',
                           padding: '10px 12px',
-                          fontSize: '13px',
+                          fontSize: '12px',
                           fontWeight: '700',
                           color: '#1e293b',
                           cursor: 'pointer',
@@ -3822,7 +3822,7 @@ export default function App() {
             padding: '16px',
           }}
         >
-          <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: '100%', maxWidth: '380px' }}>
+          <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: 'auto', maxWidth: '380px' }}>
             <h2 style={{ margin: '0 0 6px 0', fontSize: '18px' }}>Muziki — Etat financier</h2>
             <p style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '700' }}>{etatFinancierMembre.nom}</p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
@@ -3883,7 +3883,7 @@ export default function App() {
             padding: '16px',
           }}
         >
-          <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: '100%', maxWidth: '380px' }}>
+          <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: 'auto', maxWidth: '380px' }}>
             <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#64748b' }}>
               MUZIKI — {(docApercuImpression.type_doc || '').toUpperCase()}
             </p>
@@ -3893,7 +3893,7 @@ export default function App() {
                 Date : {docApercuImpression.date_evenement}
               </p>
             )}
-            <p style={{ margin: '0 0 16px 0', fontSize: '13px', whiteSpace: 'pre-line' }}>
+            <p style={{ margin: '0 0 16px 0', fontSize: '12px', whiteSpace: 'pre-line' }}>
               {docApercuImpression.contenu}
             </p>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -3937,7 +3937,7 @@ export default function App() {
         >
           <form
             onSubmit={confirmerRetraitMembre}
-            style={{ backgroundColor: 'white', borderRadius: '16px', padding: '22px', width: '100%', maxWidth: '380px' }}
+            style={{ backgroundColor: 'white', borderRadius: '16px', padding: '22px', width: 'auto', maxWidth: '380px' }}
           >
             <h2 style={{ fontSize: '18px', margin: '0 0 6px 0', color: '#1e293b' }}>
               Retirer {actionMotif.nom}
@@ -4023,7 +4023,7 @@ export default function App() {
                 setAlerteDetteConfirmee(false);
               }}
               style={{
-                width: '100%',
+                width: 'auto',
                 background: 'transparent',
                 border: 'none',
                 padding: '10px',
@@ -4072,3 +4072,4 @@ export default function App() {
     </div>
   );
 }
+

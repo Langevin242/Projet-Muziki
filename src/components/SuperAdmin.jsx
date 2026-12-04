@@ -308,6 +308,21 @@ export default function SuperAdmin({ api, headers, onClose }) {
           <label htmlFor="sa-banner">Message d'annonce global (500 caractères max)</label>
           <textarea id="sa-banner" rows={2} maxLength={500} value={banner.message} onChange={(e) => setBanner({ ...banner, message: e.target.value })} style={{ width: "100%", boxSizing: "border-box" }} />
           <label><input type="checkbox" checked={banner.active} onChange={(e) => setBanner({ ...banner, active: e.target.checked })} /> Afficher la bannière à tous les utilisateurs</label>
+<div style={{ marginTop: '8px', fontSize: '12px' }}>
+  <div style={{ marginBottom: '4px', fontWeight: 600 }}>Ou choisir les utilisateurs de mon choix :</div>
+  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '110px', overflowY: 'auto', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '6px' }}>
+    {(typeof users !== 'undefined' && Array.isArray(users) ? users : []).map((u, idx) => {
+      const uid = u.id ?? u.email ?? idx;
+      const label = u.email || u.login_identifier || u.full_name || String(uid);
+      return (
+        <label key={uid} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 6px', border: '1px solid #e2e8f0', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>
+          <input type="checkbox" defaultChecked={false} />
+          <span>{label}</span>
+        </label>
+      );
+    })}
+  </div>
+</div>
           <div><button type="button" disabled={quickBusy === "banner" || (banner.active && !banner.message.trim())} onClick={saveBanner}>Enregistrer l'annonce</button></div>
         </div>}
       </section>
@@ -433,3 +448,4 @@ export default function SuperAdmin({ api, headers, onClose }) {
     </main>
   </div>;
 }
+
