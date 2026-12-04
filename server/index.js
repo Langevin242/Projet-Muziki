@@ -718,6 +718,7 @@ app.get("/api/members", async (req, res) => {
 });
 
 app.post("/api/members/bulk", async (req, res) => {
+  if (req.auth?.role !== "super_admin") return res.status(403).json({ error: "Réservé au super administrateur." });
   const raw = Array.isArray(req.body) ? req.body : req.body?.members;
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 500) {
     return res.status(400).json({ error: "A list of 1 to 500 members is required." });

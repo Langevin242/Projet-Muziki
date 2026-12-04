@@ -1730,6 +1730,7 @@ export default function App() {
   ];
 
   const chargerListeMembresInitiale = async () => {
+    if (apiRole !== 'super_admin') return;
     if (!verifierAccesEcriture()) return;
     try {
       const response = await axios.post(`${API}/api/members/bulk`, { members: MEMBRES_INITIAUX });
@@ -4695,13 +4696,15 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
             {sousPage === 'membres' &&
               (!membreSelectionne ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={chargerListeMembresInitiale}
-                    style={{ ...btnPrimary(colors.secretaire.primary), marginBottom: '10px' }}
-                  >
-                    Charger la liste des 13 membres
-                  </button>
+                  {apiRole === 'super_admin' && (
+                    <button
+                      type="button"
+                      onClick={chargerListeMembresInitiale}
+                      style={{ ...btnPrimary(colors.secretaire.primary), marginBottom: '10px' }}
+                    >
+                      Charger la liste des 13 membres
+                    </button>
+                  )}
                   <form onSubmit={ajouterMembre} style={cardStyle}>
                     <p style={{ fontWeight: '700', marginBottom: '12px', color: colors.secretaire.text }}>
                       Ajouter un membre
