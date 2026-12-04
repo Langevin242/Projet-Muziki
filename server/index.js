@@ -989,6 +989,12 @@ app.get("/api/dashboard", async (req, res) => {
     depensesTotal: totalDepenses,
     tauxRecouvrement: 0,
     membres: [],
+    cotisations: [],
+    historiqueCotisations: [],
+    documents: __muzikiMemoryStore.documents,
+    depenses: __muzikiMemoryStore.depenses,
+    prets: __muzikiMemoryStore.prets,
+    absences: __muzikiMemoryStore.absences,
   });
 });
 
@@ -1031,3 +1037,4 @@ app.post("/api/absences", async (req, res) => {
   __muzikiMemoryStore.absences.unshift(item);
   return res.status(201).json(item);
 });
+

@@ -175,7 +175,7 @@ const notifierErreurApi = (err, messageHttpParDefaut, showToast) => {
 
 function calculerAbsencesRepetees(listeAbsences) {
   const compteur = {};
-  for (const a of listeAbsences || []) {
+  for (const a of (Array.isArray(listeAbsences) ? listeAbsences : [])) {
     const cle = (a.nom_membre || '').trim();
     if (!cle) continue;
     compteur[cle] = (compteur[cle] || 0) + 1;
@@ -493,10 +493,10 @@ export default function App() {
 
       setMembres(membresActifs);
       setDashboard(rDash.data || null);
-      setDocs(rDocs.data || []);
-      setDepenses(rDep.data || []);
-      setPrets(rPrets.data || []);
-      setAbsences(rAbs.data || []);
+      setDocs(Array.isArray(rDocs.data) ? rDocs.data : []);
+      setDepenses(Array.isArray(rDep.data) ? rDep.data : []);
+      setPrets(Array.isArray(rPrets.data) ? rPrets.data : []);
+      setAbsences(Array.isArray(rAbs.data) ? rAbs.data : []);
 
       setMoisParMembre((prev) => {
         const next = { ...prev };
@@ -4072,4 +4072,5 @@ export default function App() {
     </div>
   );
 }
+
 
