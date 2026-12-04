@@ -1986,6 +1986,130 @@ export default function App() {
 
   const membresAJour = membres.filter((m, idx) => estMembreAJour(m, idx));
   const membresNonAJour = membres.filter((m, idx) => !estMembreAJour(m, idx));
+  const getInfosPret3Mois = (pret) => {
+    const rawDate =
+      pret?.dateCredit ||
+      pret?.datePret ||
+      pret?.date_pret ||
+      pret?.date ||
+      pret?.createdAt ||
+      pret?.created_at ||
+      null;
+
+    const dateDebut = rawDate ? new Date(rawDate) : null;
+    if (!dateDebut || Number.isNaN(dateDebut.getTime())) {
+      return {
+        dateCreditLabel: "Non renseignée",
+        echeanceLabel: "Échéance +3 mois : —",
+        decompteLabel: "Décompte indisponible",
+        badgeStyle: {
+          backgroundColor: "#f1f5f9",
+          color: "#475569",
+          border: "1px solid #cbd5e1",
+        },
+      };
+    }
+
+    const debutJour = new Date(dateDebut.getFullYear(), dateDebut.getMonth(), dateDebut.getDate());
+    const moisCible = debutJour.getMonth() + 3;
+    const dernierJourMois = new Date(debutJour.getFullYear(), moisCible + 1, 0).getDate();
+    const echeanceJour = new Date(
+      debutJour.getFullYear(),
+      moisCible,
+      Math.min(debutJour.getDate(), dernierJourMois)
+    );
+
+    const now = new Date();
+    const aujourdHuiJour = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const msParJour = 1000 * 60 * 60 * 24;
+    const joursRestants = Math.round((echeanceJour - aujourdHuiJour) / msParJour);
+    const fmt = (d) => d.toLocaleDateString("fr-FR");
+
+    if (pret?.rembourse || pret?.statut === "rembourse" || Number(pret?.soldeRestant) === 0) {
+      return {
+        dateCreditLabel: fmt(debutJour),
+        echeanceLabel: `Échéance : ${fmt(echeanceJour)}`,
+        decompteLabel: "Soldé",
+        badgeStyle: {
+          backgroundColor: "#f0fdf4",
+          color: "#15803d",
+          border: "1px solid #bbf7d0",
+        },
+      };
+    }
+
+    if (joursRestants < 0) {
+      const retard = Math.abs(joursRestants);
+      return {
+        dateCreditLabel: fmt(debutJour),
+        echeanceLabel: `Échéance : ${fmt(echeanceJour)}`,
+        decompteLabel: `Retard ${retard} j`,
+        badgeStyle: {
+          backgroundColor: "#fef2f2",
+          color: "#dc2626",
+          border: "1px solid #fecaca",
+        },
+      };
+    }
+
+    if (joursRestants === 0) {
+      return {
+        dateCreditLabel: fmt(debutJour),
+        echeanceLabel: `Échéance : ${fmt(echeanceJour)}`,
+        decompteLabel: "Échéance aujourd'hui (0 j)",
+        badgeStyle: {
+          backgroundColor: "#fffbeb",
+          color: "#b45309",
+          border: "1px solid #fde68a",
+        },
+      };
+    }
+
+    return {
+      dateCreditLabel: fmt(debutJour),
+      echeanceLabel: `Échéance : ${fmt(echeanceJour)}`,
+      decompteLabel: `${joursRestants} j restants`,
+      badgeStyle:
+        joursRestants <= 15
+          ? { backgroundColor: "#fffbeb", color: "#b45309", border: "1px solid #fde68a" }
+          : { backgroundColor: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe" },
+    };
+  };
+
+  const renderInfosPret3Mois = (pret) => {
+    const infos = getInfosPret3Mois(pret);
+    return (
+      <div
+        data-pret-echeance-3m="true"
+        style={{
+          marginTop: "6px",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "8px",
+          fontSize: "12px",
+          color: "#475569",
+        }}
+      >
+        <span>
+          <strong>Date du crédit :</strong> {infos.dateCreditLabel}
+        </span>
+        <span>•</span>
+        <span>{infos.echeanceLabel}</span>
+        <span
+          style={{
+            ...infos.badgeStyle,
+            padding: "2px 8px",
+            borderRadius: "999px",
+            fontWeight: "700",
+            fontSize: "11px",
+          }}
+        >
+          {infos.decompteLabel}
+        </span>
+      </div>
+    );
+  };
   const getEtatPastilleMembre = (m, idx) => {
     const aJour = typeof estMembreAJour === "function" ? Boolean(estMembreAJour(m, idx)) : false;
     if (!aJour) {
