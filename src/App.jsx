@@ -6602,7 +6602,7 @@ export default function App() {
           norm === "tresorerie" || norm === "trésorerie" ||
           norm === "secretaire" || norm === "secrétaire";
 
-        if (isRole && el.children.length <= 2) {
+        if (isRole && el.children.length <= 2 && !(el.closest && el.closest('[aria-label="Console Super-Admin"]'))) {
           el.setAttribute("data-m-role", "1");
           el.style.setProperty("background", "#ffffff", "important");
           el.style.setProperty("color", "#0f172a", "important");
