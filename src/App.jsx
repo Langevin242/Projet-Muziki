@@ -1930,19 +1930,29 @@ export default function App() {
   })();
 
   const estMembreAJour = (m, idx) => {
-    if (m?.statut === 'paye' || m?.status === 'paye') return true;
+    if (!m) return false;
+    if (m?.statut === 'paye' || m?.status === 'paye' || m?.a_jour === true || m?.ajour === true) return true;
+    if (typeof getMoisMembre === "function" && Array.isArray(getMoisMembre(m, idx)) && getMoisMembre(m, idx).length > 0) {
+      return true;
+    }
     if (typeof getTotalCotiseMembre === "function" && (Number(getTotalCotiseMembre(m, idx)) || 0) > 0) {
       return true;
     }
+    const memberIdStr = String(m?.id ?? m?.member_id ?? "").trim();
     const labels = [m?.name, m?.full_name, m?.nom, [m?.prenom, m?.nom].filter(Boolean).join(" ")]
       .map((s) => String(s || "").trim().toLowerCase())
       .filter(Boolean);
-    if (labels.length === 0) return false;
-    return encaissementsPourStatut.some((enc) => {
+    const poolEnc = [
+      ...(Array.isArray(encaissementsPourStatut) ? encaissementsPourStatut : []),
+      ...(Array.isArray(historiqueCotisations) ? historiqueCotisations : []),
+    ];
+    return poolEnc.some((enc) => {
       const amt = Number(enc?.amount ?? enc?.montant) || 0;
       if (amt <= 0) return false;
-      const cible = String(enc?.member || enc?.membre || enc?.member_name || "").trim().toLowerCase();
-      if (!cible) return false;
+      const encId = String(enc?.member_id ?? enc?.membreId ?? enc?.memberId ?? "").trim();
+      if (memberIdStr && encId && memberIdStr === encId) return true;
+      const cible = String(enc?.member || enc?.membre || enc?.member_name || enc?.membreNom || "").trim().toLowerCase();
+      if (!cible || labels.length === 0) return false;
       return labels.some((lbl) => lbl === cible || lbl.includes(cible) || cible.includes(lbl));
     });
   };
