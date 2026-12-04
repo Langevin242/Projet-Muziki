@@ -778,6 +778,9 @@ export default function App() {
 
   // Vote flash en réunion (ODJ & PV)
   const [motionVote, setMotionVote] = useState('Adoption du budget mensuel');
+  const [dragAdminActif, setDragAdminActif] = useState(false);
+  const [dragSourceKey, setDragSourceKey] = useState(null);
+  const [ordreCartesTreso, setOrdreCartesTreso] = useState(["cotisations", "virement", "stats", "membres"]);
   const [votesPour, setVotesPour] = useState(0);
   const [votesContre, setVotesContre] = useState(0);
   const [votesAbstention, setVotesAbstention] = useState(0);
