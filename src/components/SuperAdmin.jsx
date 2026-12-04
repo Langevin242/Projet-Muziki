@@ -134,7 +134,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
   const count = (status) => overview.counts.filter((item) => item.status === status).reduce((sum, item) => sum + item.count, 0);
   const countAlias = (alias) => overview.counts.filter((item) => item.alias === alias).reduce((sum, item) => sum + item.count, 0);
   const subCount = (status) => overview.associations.filter((item) => item.status === status).length;
-  const alertCount = overview.events.filter((item) => item.event === "security_signal").length;
+  const alertCount = (Array.isArray(overview?.events) ? overview.events : []).filter((item) => item.event === "security_signal").length;
   const toggleFilter = (key, value) => setFilters((current) => ({ ...current, [key]: current[key] === value ? "" : value }));
   const openTab = (name, sub = "") => { setTab(name); setSubFilter(sub); };
 
@@ -209,8 +209,8 @@ export default function SuperAdmin({ api, headers, onClose }) {
   const activeCount = subCount("active");
   const mrr = (activeCount * PRICE).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   const byStatus = (status) => overview.associations.filter((item) => item.status === status).map((item) => item.created_at);
-  const received = overview.events.filter((item) => item.event === "received").map((item) => item.created_at);
-  const alertDates = overview.events.filter((item) => item.event === "security_signal").map((item) => item.created_at);
+  const received = (Array.isArray(overview?.events) ? overview.events : []).filter((item) => item.event === "received").map((item) => item.created_at);
+  const alertDates = (Array.isArray(overview?.events) ? overview.events : []).filter((item) => item.event === "security_signal").map((item) => item.created_at);
 
   const tickerItems = overview.events.slice(0, 12).map((event, index) => ({
     key: `${event.created_at}-${index}`,
@@ -506,11 +506,12 @@ export default function SuperAdmin({ api, headers, onClose }) {
         </section>
       )}
       {tab === "alerts" && <section style={panel("#dc2626")}><h3 style={{ marginTop: 0 }}>Journal des alertes et statuts</h3>
-        {overview.events.length === 0 && <p>Aucun événement enregistré.</p>}
-        {overview.events.map((event, index) => <p key={`${event.created_at}-${index}`} style={{ margin: "0 0 6px", color: event.event === "security_signal" ? "#b91c1c" : "inherit", fontWeight: event.event === "security_signal" ? 700 : 400 }}>{new Date(event.created_at).toLocaleString("fr-FR")} · {event.alias} · {event.subject} · {eventLabels[event.event] || event.event}</p>)}
+        {(Array.isArray(overview?.events) ? overview.events.length : 0) === 0 && <p>Aucun événement enregistré.</p>}
+        {(Array.isArray(overview?.events) ? overview.events : []).map((event, index) => <p key={`${event.created_at}-${index}`} style={{ margin: "0 0 6px", color: event.event === "security_signal" ? "#b91c1c" : "inherit", fontWeight: event.event === "security_signal" ? 700 : 400 }}>{new Date(event.created_at).toLocaleString("fr-FR")} · {event.alias} · {event.subject} · {eventLabels[event.event] || event.event}</p>)}
       </section>}
     </main>
   </div>;
 }
+
 
 
