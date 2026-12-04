@@ -2016,7 +2016,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
   };
   const membresVisibles = membres.filter(estMembreVisible);
 
-  const membresFiltresTresorerie = membresVisibles.filter((m) => {
+  const membresFiltresTresorerie = membresVisibles.filter((m, idx) => {
     const matchNom = (m?.nom || '').toLowerCase().includes(recherche.toLowerCase());
     if (!matchNom) return false;
     if (filtreStatut === 'paye') return typeof estMembreAJour === "function" ? estMembreAJour(m, idx) : m?.statut === 'paye';
