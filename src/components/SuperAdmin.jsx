@@ -73,7 +73,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
   const [live, setLive] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0);
-  const selected = tickets.find((ticket) => ticket.id === selectedId);
+  const selected = (Array.isArray(tickets) ? tickets : []).find((ticket) => ticket?.id === selectedId);
 
   const request = async (path, options = {}) => {
     const response = await fetch(`${api}/api/super-admin${path}`, {
@@ -93,11 +93,11 @@ export default function SuperAdmin({ api, headers, onClose }) {
       const started = performance.now();
       const [list, summary, healthData, bannerData] = await Promise.all([
         request(`/tickets?${search}`), request("/overview"),
-        request("/health").then((data) => ({ ...data, api: { ...data.api, latencyMs: Math.round(performance.now() - started) } })).catch(() => null),
+        request("/health").then((data) => ({ ...(data || {}), api: { ...(data?.api || {}), latencyMs: Math.round(performance.now() - started) } })).catch(() => null),
         bannerLoaded.current && silent ? null : request("/banner").catch(() => null),
       ]);
       if (call !== latest.current) return;
-      setTickets(list); setOverview(summary); setHealth(healthData); setLive(true); setLastSync(new Date());
+      setTickets(Array.isArray(list) ? list : (Array.isArray(list?.tickets) ? list.tickets : [])); setOverview(summary && typeof summary === "object" ? summary : { counts: [], associations: [], events: [] }); setHealth(healthData); setLive(true); setLastSync(new Date());
       // La saisie de l'annonce n'est initialisée qu'une fois : jamais écrasée par un rafraîchissement.
       if (bannerData && !bannerLoaded.current) { bannerLoaded.current = true; setBanner({ message: bannerData.message || "", active: Boolean(bannerData.active) }); }
       if (!silent) setError("");
@@ -377,7 +377,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
             {!selected ? <p>Sélectionnez un message.</p> : <>
               <div style={{ background: "#eff6ff", borderRadius: 8, padding: 12 }}><strong>Résumé</strong><p style={{ whiteSpace: "pre-wrap" }}>{selected.summary}</p></div>
               <p>Association : {selected.association_name || "Non identifiée"} · Expéditeur : {selected.sender}</p>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{selected.agents.map((agent) => <span key={agent} style={badge(agent === "security" ? "#b91c1c" : "#334155")}>{agentLabels[agent] || agent}</span>)}</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{(Array.isArray(selected.agents) ? selected.agents : []).map((agent) => <span key={agent} style={badge(agent === "security" ? "#b91c1c" : "#334155")}>{agentLabels[agent] || agent}</span>)}</div>
               <h4>Message original</h4><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{selected.body_text}</p>
               <label htmlFor="super-admin-draft">Brouillon de réponse</label><textarea id="super-admin-draft" value={draft} disabled={!["draft", "approved"].includes(selected.status)} onChange={(e) => setDraft(e.target.value)} rows={8} style={{ width: "100%", boxSizing: "border-box", marginTop: 6 }} />
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
