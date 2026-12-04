@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+﻿import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -966,3 +966,68 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     setInterval(() => { void registration.sendPendingWelcome(); }, 60000).unref();
   });
 }
+
+
+// --- Endpoints modulaires Muziki (dashboard, documents, depenses, prets, absences) ---
+const __muzikiMemoryStore = globalThis.__muzikiMemoryStore || {
+  documents: [],
+  depenses: [],
+  prets: [],
+  absences: [],
+};
+globalThis.__muzikiMemoryStore = __muzikiMemoryStore;
+
+app.get("/api/dashboard", async (req, res) => {
+  const assocId = req.header("X-Association-ID") || req.auth?.association_id || null;
+  const totalDepenses = __muzikiMemoryStore.depenses.reduce((s, d) => s + (Number(d.montant) || 0), 0);
+  const totalPrets = __muzikiMemoryStore.prets.reduce((s, p) => s + (Number(p.montant) || 0), 0);
+  return res.json({
+    association_id: assocId,
+    tresorerie: 0,
+    solde: 0,
+    pretsEnCours: totalPrets,
+    depensesTotal: totalDepenses,
+    tauxRecouvrement: 0,
+    membres: [],
+  });
+});
+
+app.get("/api/documents", async (_req, res) => {
+  return res.json(__muzikiMemoryStore.documents);
+});
+
+app.post("/api/documents", async (req, res) => {
+  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
+  __muzikiMemoryStore.documents.unshift(item);
+  return res.status(201).json(item);
+});
+
+app.get("/api/depenses", async (_req, res) => {
+  return res.json(__muzikiMemoryStore.depenses);
+});
+
+app.post("/api/depenses", async (req, res) => {
+  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
+  __muzikiMemoryStore.depenses.unshift(item);
+  return res.status(201).json(item);
+});
+
+app.get("/api/prets", async (_req, res) => {
+  return res.json(__muzikiMemoryStore.prets);
+});
+
+app.post("/api/prets", async (req, res) => {
+  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
+  __muzikiMemoryStore.prets.unshift(item);
+  return res.status(201).json(item);
+});
+
+app.get("/api/absences", async (_req, res) => {
+  return res.json(__muzikiMemoryStore.absences);
+});
+
+app.post("/api/absences", async (req, res) => {
+  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
+  __muzikiMemoryStore.absences.unshift(item);
+  return res.status(201).json(item);
+});
