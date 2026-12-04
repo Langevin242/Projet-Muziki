@@ -1492,10 +1492,28 @@ export default function App() {
     }
   };
 
-  const validerPaiement = async (id, nomMembre, modePaiement) => {
+  const validerPaiement = async (id, nomMembre, modePaiement, montantOverride = null) => {
     if (!verifierAccesEcriture()) return;
+    const montantValide = Number(montantOverride) > 0 ? Number(montantOverride) : Number(COTISATION_MENSUELLE) || 0;
+    const assocIdActuel =
+      window.MUZIKI_AUTH_CONTEXT?.associationId ||
+      profilAssociation?.id ||
+      null;
     try {
-      await axios.post(`${API}/api/payer/${id}?mode=${encodeURIComponent(modePaiement)}`);
+      if (API_CONFIGURED && assocIdActuel && montantValide > 0) {
+        await axios.post(`${API}/api/transactions`, {
+          association_id: assocIdActuel,
+          member_id: id || null,
+          kind: "income",
+          category: "cotisation",
+          description: `Cotisation (${modePaiement || "especes"}) - ${nomMembre || "Membre"}`,
+          amount: montantValide,
+          currency: deviseDefaut || "EUR",
+          occurred_at: new Date().toISOString(),
+        });
+      } else if (API_CONFIGURED && id) {
+        await axios.post(`${API}/api/payer/${id}?mode=${encodeURIComponent(modePaiement || "especes")}`);
+      }
       const moisCourant = MOIS_LISTE[new Date().getMonth()];
       setMoisParMembre((prev) => {
         const actuels = prev[id] || [];
@@ -1504,14 +1522,23 @@ export default function App() {
           [id]: actuels.includes(moisCourant) ? actuels : [...actuels, moisCourant],
         };
       });
+      setMembres((prev) =>
+        Array.isArray(prev)
+          ? prev.map((m) =>
+              String(m?.id) === String(id) || (nomMembre && String(m?.nom || "").trim().toLowerCase() === String(nomMembre).trim().toLowerCase())
+                ? { ...m, statut: "paye", status: "paye", a_jour: true }
+                : m
+            )
+          : prev
+      );
       tracerAudit('PAIEMENT', `${nomMembre} : cotisation validée (${modePaiement})`);
       showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Mouvement +${formaterMontant(COTISATION_MENSUELLE, deviseDefaut)} (${modePaiement}) : ${nomMembre}`
+          `Mouvement +${formaterMontant(montantValide || COTISATION_MENSUELLE, deviseDefaut)} (${modePaiement}) : ${nomMembre}`
         );
       }
-      chargerDonnees();
+      await chargerDonnees();
     } catch (e) {
       notifierErreurApi(e, 'Erreur lors de la validation du paiement', showToast);
     }
