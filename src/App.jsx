@@ -1,4 +1,4 @@
-import {
+﻿import {
   ACCESS_STATE_STORAGE_KEY,
   evaluatePasswordRules,
   isFirstTrialMonthActive,
@@ -457,7 +457,7 @@ function getMoisCotisesPourMembre(membre, indexMembre) {
     const nb = Math.min(12, Math.max(1, (indexMembre % 6) + 1));
     return MOIS_LISTE.slice(0, nb);
   }
-  return indexMembre % 2 === 0 ? ['Jan'] : [];
+  return [];
 }
 
 function genererBadgeNumerique(membre) {
@@ -1316,9 +1316,7 @@ export default function App() {
     setMoisParMembre((prev) => {
       const next = { ...prev };
       membresActifs.forEach((m, idx) => {
-        if (!next[membreSelectionne?.id]) {
-          next[membreSelectionne?.id] = getMoisCotisesPourMembre(m, idx);
-        }
+        if (m && m.id != null && !next[m.id]) { next[m.id] = getMoisCotisesPourMembre(m, idx); }
       });
       return next;
     });
@@ -10022,3 +10020,6 @@ if (typeof document !== "undefined") {
   setTimeout(applyMuzikiTopBarLayout, 150);
   setTimeout(applyMuzikiTopBarLayout, 600);
 }
+
+
+
