@@ -17,7 +17,7 @@ import LangevincomButton from "./components/LangevincomButton";
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
 
 const membreSelectionne = null;
-﻿import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import TresorerieModule from "./components/TresorerieModule";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./components/PaginationMembres";
