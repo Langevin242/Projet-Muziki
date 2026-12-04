@@ -303,6 +303,7 @@ function definirContexteApi(session) {
   window.MUZIKI_AUTH_CONTEXT = context;
   try {
     sessionStorage.setItem(API_AUTH_CONTEXT_STORAGE_KEY, JSON.stringify(context));
+      purgerEtatLocalCompte();
   } catch {
     console.warn("La session API ne peut pas être conservée dans cet onglet.");
   }
@@ -1986,6 +1987,20 @@ export default function App() {
 
   const membresAJour = membres.filter((m, idx) => estMembreAJour(m, idx));
   const membresNonAJour = membres.filter((m, idx) => !estMembreAJour(m, idx));
+  const purgerEtatLocalCompte = () => {
+    try {
+      [
+        "muziki_membres_locaux",
+        "muziki_historique_cotisations",
+        "muziki_notifications_membres",
+        "muziki_encaissements_membres"
+      ].forEach((k) => localStorage.removeItem(k));
+    } catch {}
+    if (typeof setMembres === "function") setMembres([]);
+    if (typeof setMembresLocaux === "function") setMembresLocaux([]);
+    if (typeof setHistoriqueCotisations === "function") setHistoriqueCotisations([]);
+    if (typeof setNotificationsMembres === "function") setNotificationsMembres([]);
+  };
   const getInfosPret3Mois = (pret) => {
     const rawDate =
       pret?.dateCredit ||
