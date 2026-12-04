@@ -46,6 +46,8 @@ if (typeof window !== "undefined") {
       window.MUZIKI_AUTH_CONTEXT = savedContext;
     } else {
       sessionStorage.removeItem(API_AUTH_CONTEXT_STORAGE_KEY);
+      window.MUZIKI_AUTH_CONTEXT = null;
+      purgerEtatLocalCompte();
     }
   } catch {
     console.warn("La session API précédente ne peut pas être restaurée.");
@@ -301,6 +303,12 @@ function definirContexteApi(session) {
     role: session.role,
   };
   window.MUZIKI_AUTH_CONTEXT = context;
+      try {
+        const prevCtx = JSON.parse(sessionStorage.getItem(API_AUTH_CONTEXT_STORAGE_KEY) || "null");
+        if (prevCtx?.associationId && prevCtx.associationId !== context.associationId) {
+          purgerEtatLocalCompte();
+        }
+      } catch {}
   try {
     sessionStorage.setItem(API_AUTH_CONTEXT_STORAGE_KEY, JSON.stringify(context));
       purgerEtatLocalCompte();
