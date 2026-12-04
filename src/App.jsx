@@ -9646,21 +9646,81 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
 /* MUZIKI_UNFREEZE_CLICKS_END */
 
 /* MUZIKI_NAV_SINGLE_LINE_HIDE_TITLE */
-if (typeof document !== "undefined" && !document.getElementById("muziki-nav-fix-style")) {
-  const __muzikiNavStyle = document.createElement("style");
-  __muzikiNavStyle.id = "muziki-nav-fix-style";
-  __muzikiNavStyle.textContent = `
-    header button, nav button, [class*="header"] button, [class*="nav"] button {
-      white-space: nowrap !important;
-      flex-shrink: 0 !important;
+if (typeof document !== "undefined") {
+  const applyMuzikiTopBarLayout = () => {
+    try {
+      let styleEl = document.getElementById("muziki-nav-fix-style");
+      if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.id = "muziki-nav-fix-style";
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = `
+        button {
+          white-space: nowrap !important;
+          flex-shrink: 0 !important;
+        }
+        [data-muziki-topbar="1"] {
+          display: flex !important;
+          flex-direction: row !important;
+          flex-wrap: nowrap !important;
+          align-items: center !important;
+          justify-content: space-between !important;
+          gap: 8px !important;
+          overflow-x: auto !important;
+        }
+        [data-muziki-nav-group="1"] {
+          display: flex !important;
+          flex-direction: row !important;
+          flex-wrap: nowrap !important;
+          align-items: center !important;
+          gap: 8px !important;
+        }
+      `;
+
+      const buttons = Array.from(document.querySelectorAll("button"));
+      const navButtons = buttons.filter((b) => {
+        const txt = (b.textContent || "").replace(/\s+/g, " ").trim();
+        return /^(<- Arriere|Avant ->|Accueil|Super-Admin|Déconnexion)$/i.test(txt);
+      });
+
+      if (navButtons.length >= 2) {
+        const parent = navButtons[0].parentElement;
+        if (parent) {
+          parent.setAttribute("data-muziki-nav-group", "1");
+          if (parent.parentElement) {
+            parent.parentElement.setAttribute("data-muziki-topbar", "1");
+          }
+        }
+        navButtons.forEach((btn) => {
+          btn.style.setProperty("margin", "0", "important");
+          btn.style.setProperty("white-space", "nowrap", "important");
+          btn.style.setProperty("flex-shrink", "0", "important");
+          if (parent && btn.parentElement !== parent) {
+            parent.appendChild(btn);
+          }
+        });
+      }
+
+      const candidates = Array.from(document.querySelectorAll("h1, h2, h3, h4, span, div, a, p, strong, b"));
+      candidates.forEach((el) => {
+        if (el.children && el.children.length > 0) return;
+        const txt = (el.textContent || "").trim();
+        if (txt === "Muziki") {
+          el.style.setProperty("display", "none", "important");
+          el.setAttribute("data-muziki-hidden-brand", "1");
+        }
+      });
+    } catch (e) {
+      console.warn("applyMuzikiTopBarLayout warning:", e);
     }
-    header > div, nav > div, [class*="header"] > div, [class*="nav"] > div {
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-    }
-    header h1, header h2, header .brand, header .logo-title, [class*="header"] h1, [class*="header"] h2 {
-      display: none !important;
-    }
-  `;
-  document.head.appendChild(__muzikiNavStyle);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyMuzikiTopBarLayout, { once: true });
+  } else {
+    applyMuzikiTopBarLayout();
+  }
+  setTimeout(applyMuzikiTopBarLayout, 150);
+  setTimeout(applyMuzikiTopBarLayout, 600);
 }
