@@ -24,7 +24,8 @@ const csvCell = (value) => {
   return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
 };
 
-function Sparkline({ values, color }) {
+function Sparkline({ values = [], color }) {
+  values = Array.isArray(values) ? values : [];
   const max = Math.max(1, ...values);
   const points = values.map((value, index) => `${(index / Math.max(1, values.length - 1)) * 100},${28 - (value / max) * 26}`).join(" ");
   return <svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true" style={{ width: "100%", height: 30, display: "block", marginTop: 6 }}>
@@ -223,7 +224,6 @@ export default function SuperAdmin({ api, headers, onClose }) {
     { key: "active", label: "Associations actives", value: activeCount, color: "#16a34a", series: dailySeries(byStatus("active"), true), onClick: () => openTab("associations", "active") },
     { key: "trial", label: "Essais (trialing)", value: subCount("trialing"), color: "#d97706", series: dailySeries(byStatus("trialing"), true), onClick: () => openTab("associations", "trialing") },
     { key: "alerts", label: "Alertes", value: alertCount, color: "#dc2626", series: dailySeries(alertDates, false), onClick: () => openTab("alerts") },
-    { key: "agents", label: "Agents", badge: 6 },
     { key: "mrr", label: "MRR estimé (actives × 5,99 €)", value: mrr, color: "#0f766e", series: dailySeries(byStatus("active"), true).map((value) => value * PRICE), onClick: () => openTab("associations", "active") },
   ];
   const tabs = [
