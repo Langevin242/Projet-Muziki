@@ -1,4 +1,4 @@
-﻿import {
+import {
   ACCESS_STATE_STORAGE_KEY,
   evaluatePasswordRules,
   isFirstTrialMonthActive,
@@ -9096,7 +9096,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
     const devise = nettoyerDevise(cotisCfg.devise || cfg.devise);
     const asso = cfg.nom || "Association Muziki";
     const defaultAmt = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
-    const logoSrc = String(cfg.logoUrl || cfg.logo || "").trim() || "/logo.png";
+    const logoSrc = String(cfg.logoUrl || cfg.logo || "").trim() || "/logo-m.png";
     const devAsso = String(cfg.deviseAssociation || cfg.slogan || "").trim();
     const tresorier = String(cfg.tresorierNom || "").trim();
     const colP = safeColor(cfg.couleurPrimaire, "#0f766e");

@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 
 export default function LogoStructure({ variant = 'header' }) {
   const [imgOk, setImgOk] = useState(true);
@@ -22,7 +22,7 @@ export default function LogoStructure({ variant = 'header' }) {
     >
       {imgOk ? (
         <img
-          src="/logo.png"
+          src="/logo-m.png"
           alt="Logo de la structure"
           onError={() => setImgOk(false)}
           style={{
