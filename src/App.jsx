@@ -4992,9 +4992,6 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
       : { width: "100%", padding: "10px", borderRadius: "10px", border: "1px solid #cbd5e1" };
 
   const estAdminMuziki = Boolean(typeof muzikiSession !== "undefined" && (muzikiSession?.isAdmin || muzikiSession?.role === "admin"));
-  const [dragAdminActif, setDragAdminActif] = React.useState(false);
-  const [dragSourceKey, setDragSourceKey] = React.useState(null);
-  const [ordreCartesTreso, setOrdreCartesTreso] = React.useState(["cotisations", "virement", "stats", "membres"]);
 
   return (
     <div style={{ display: "grid", gap: "8px", marginBottom: "10px" }}>
