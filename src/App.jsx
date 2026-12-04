@@ -8,6 +8,7 @@ import {
   resetModulePassword,  activatePaidVersionWithNotice,
 } from "./auth/muzikiAuth";
 import { ModuleAccessGate } from "./auth/MuzikiAuthComponents";
+import { buildConvivialBilanMessage } from "./utils/courrierHelper.js";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -9225,12 +9226,26 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
           "Adresse : " + adrM
         ].filter(Boolean).join("\n");
 
-        const msgBilan = [
-          entete("BILAN"),
-          "Situation arretee au " + new Date().toLocaleDateString("fr-FR") + " a " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-          "Total verse (" + yearNow + ") : " + yearTotal.toFixed(2) + " " + devise,
-          "Cumul general : " + totalAll.toFixed(2) + " " + devise
-        ].join("\n");
+        const _dateLabelBilan = new Date().toLocaleDateString("fr-FR") + " a " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        const { text: msgBilan } = buildConvivialBilanMessage(
+          {
+            prenom: prenomM === "-" ? "" : prenomM,
+            telephone: telM === "-" ? "" : telM,
+            adresse: adrM === "-" ? "" : adrM
+          },
+          {
+            nom: asso,
+            tresorier: tresorier || ""
+          },
+          {
+            ref: refPreview,
+            dateLabel: _dateLabelBilan,
+            yearLabel: String(yearNow),
+            yearTotal,
+            generalTotal: totalAll,
+            devise
+          }
+        );
 
         const msgPaiement = lastPay
           ? [
