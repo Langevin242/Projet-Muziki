@@ -1,4 +1,4 @@
-﻿import crypto from "node:crypto";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -977,14 +977,90 @@ const __muzikiMemoryStore = globalThis.__muzikiMemoryStore || {
 };
 globalThis.__muzikiMemoryStore = __muzikiMemoryStore;
 
+/* MUZIKI_POST_TRANSACTIONS_START */
+app.post("/api/transactions", async (req, res) => {
+  try {
+    const associationId =
+      req.associationId ||
+      req.auth?.association_id ||
+      req.header("X-Association-ID") ||
+      req.body?.association_id ||
+      null;
+
+    const {
+      member_id = null,
+      kind = "income",
+      category = "cotisation",
+      description = "",
+      amount,
+      currency = "EUR",
+      occurred_at = null,
+    } = req.body || {};
+
+    const numericAmount = Number(amount);
+    if (!associationId || !Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ error: "association_id et montant positif requis." });
+    }
+
+    const cleanCurrency = String(currency || "EUR").trim().toUpperCase().slice(0, 3) || "EUR";
+    const occurredAtValue = occurred_at ? new Date(occurred_at).toISOString() : new Date().toISOString();
+
+    const result = await pool.query(
+      `INSERT INTO public.transactions (
+        association_id,
+        member_id,
+        kind,
+        category,
+        description,
+        amount,
+        currency,
+        occurred_at,
+        created_at
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+      RETURNING *`,
+      [
+        associationId,
+        member_id || null,
+        String(kind || "income"),
+        String(category || "cotisation"),
+        String(description || ""),
+        numericAmount,
+        cleanCurrency,
+        occurredAtValue,
+      ]
+    );
+
+    return res.status(201).json({ transaction: result.rows[0] });
+  } catch (err) {
+    console.error("Erreur POST /api/transactions :", err);
+    return res.status(500).json({ error: "Erreur lors de l'enregistrement de la transaction." });
+  }
+});
+/* MUZIKI_POST_TRANSACTIONS_END */
+
 app.get("/api/dashboard", async (req, res) => {
   const assocId = req.header("X-Association-ID") || req.auth?.association_id || null;
   const totalDepenses = __muzikiMemoryStore.depenses.reduce((s, d) => s + (Number(d.montant) || 0), 0);
   const totalPrets = __muzikiMemoryStore.prets.reduce((s, p) => s + (Number(p.montant) || 0), 0);
+  let soldeDb = 0;
+  if (assocId) {
+    try {
+      const txRes = await pool.query(
+        `SELECT COALESCE(SUM(CASE WHEN kind = 'expense' THEN -amount ELSE amount END), 0) AS solde
+         FROM public.transactions
+         WHERE association_id = $1`,
+        [assocId]
+      );
+      soldeDb = Number(txRes.rows?.[0]?.solde) || 0;
+    } catch (err) {
+      console.warn("Lecture solde public.transactions non aboutie :", err?.message || err);
+    }
+  }
   return res.json({
     association_id: assocId,
-    tresorerie: 0,
-    solde: 0,
+    tresorerie: soldeDb,
+    solde: soldeDb,
     pretsEnCours: totalPrets,
     depensesTotal: totalDepenses,
     tauxRecouvrement: 0,
@@ -1037,4 +1113,3 @@ app.post("/api/absences", async (req, res) => {
   __muzikiMemoryStore.absences.unshift(item);
   return res.status(201).json(item);
 });
-

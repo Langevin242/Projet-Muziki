@@ -1923,7 +1923,26 @@ export default function App() {
     (acc, m, idx) => acc + getTotalCotiseMembre(m, idx),
     0
   );
-  const soldeCompte = dashboard ? (Number(dashboard.tresorerie ?? dashboard.solde) || 0) : 0;
+  /* MUZIKI_LOCAL_SOLDE_HELPER_START */
+const lireTotalEncaissementsLocaux = () => {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = window.localStorage.getItem("muziki_encaissements_membres");
+    const liste = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(liste)) return 0;
+    return liste.reduce((acc, item) => acc + (Number(item && (item.amount ?? item.montant)) || 0), 0);
+  } catch {
+    return 0;
+  }
+};
+/* MUZIKI_LOCAL_SOLDE_HELPER_END */
+
+const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.solde) : NaN;
+  const totalEncaissementsLocaux = lireTotalEncaissementsLocaux();
+  const soldeCompte =
+    Number.isFinite(soldeBrutDashboard) && soldeBrutDashboard !== 0
+      ? soldeBrutDashboard
+      : totalEncaissementsLocaux;
   const resteNetEstime = Math.max(0, soldeCompte - totalPretsEnCours);
   const tauxRecouvrementPct =
     membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
@@ -9283,6 +9302,41 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
           const list = getStore("muziki_encaissements_membres", []);
           list.unshift(rec);
           setStore("muziki_encaissements_membres", list);
+
+          /* MUZIKI_ENC_POST_TX_START */
+          try {
+            const baseUrl = typeof API === "string" ? API.replace(/\/+$/, "") : "";
+            const ctx = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;
+            const assocId = ctx?.associationId || memberObj?.association_id || null;
+            const estUuid = (v) =>
+              typeof v === "string" &&
+              /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v.trim());
+
+            if (baseUrl && assocId && typeof axios !== "undefined" && rec.amount > 0) {
+              axios
+                .post(
+                  `${baseUrl}/api/transactions`,
+                  {
+                    association_id: assocId,
+                    member_id: estUuid(memberObj?.id) ? memberObj.id.trim() : null,
+                    kind: "income",
+                    category: "cotisation",
+                    description: `${rec.member} - ${rec.month} ${rec.year} - ${rec.mode}${rec.ref ? ` (${rec.ref})` : ""}`,
+                    amount: rec.amount,
+                    currency: String(devise || "EUR").trim().toUpperCase().slice(0, 3) || "EUR",
+                    occurred_at: new Date(rec.ts).toISOString(),
+                  },
+                  {
+                    headers: typeof getApiAuthHeaders === "function" ? getApiAuthHeaders() : {},
+                  }
+                )
+                .catch((err) => {
+                  console.warn("Sync POST /api/transactions en attente :", err?.message || err);
+                });
+            }
+          } catch (_) {}
+          /* MUZIKI_ENC_POST_TX_END */
+
           if (typeof onRefresh === "function") onRefresh();
           currentTab = "historique";
           renderBody();
@@ -9559,94 +9613,3 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
   }
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
-
-/* === MUZIKI_REMOVE_BRAND_LABEL_START === */
-if (typeof window !== "undefined" && !window.__muzikiBrandLabelRemoved) {
-  window.__muzikiBrandLabelRemoved = true;
-
-  const stId = "muziki-header-clean-style";
-  if (!document.getElementById(stId)) {
-    const style = document.createElement("style");
-    style.id = stId;
-    style.textContent = `
-      [data-muziki-nav-row="1"] {
-        display: flex !important;
-        flex-direction: row !important;
-        flex-wrap: wrap !important;
-        align-items: center !important;
-        gap: 8px !important;
-        overflow: visible !important;
-        max-width: 100% !important;
-      }
-      [data-muziki-nav-row="1"] > button,
-      [data-muziki-nav-row="1"] > a,
-      [data-muziki-nav-item="1"] {
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        margin: 0 !important;
-        white-space: nowrap !important;
-        flex: 0 0 auto !important;
-      }
-    `;
-    document.head.appendChild(style);
-  }
-
-  const pruneMuzikiHeader = () => {
-    // 1. Supprime tout badge residuel (null / ESSAI / GRACE)
-    document.querySelectorAll("span, div, button, a, small, strong, b, label").forEach((el) => {
-      if (el.children.length > 0) return;
-      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (/^(null|ESSAI(\s*\d+J)?|GRACE(\s*\d+J)?)$/i.test(txt)) {
-        el.remove();
-      }
-    });
-
-    // 2. Aligne les boutons de navigation et de session
-    const items = Array.from(document.querySelectorAll("button, a")).filter((el) => {
-      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-      return /^(<-?\s*Arriere|Avant\s*->?|Accueil|Inscription|Connexion|Super-Admin|D[ée]connexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 90;
-    });
-
-    let navParent = null;
-    if (items.length) {
-      navParent = items[0].parentElement;
-      if (navParent) {
-        navParent.setAttribute("data-muziki-nav-row", "1");
-        navParent.style.overflow = "visible";
-      }
-      items.forEach((btn) => {
-        btn.setAttribute("data-muziki-nav-item", "1");
-        if (navParent && btn.parentElement !== navParent) {
-          navParent.appendChild(btn);
-        }
-      });
-    }
-
-    // 3. Retire le libelle secondaire "Muziki" situe a cote de la barre (hors H1 / banniere principale)
-    const containerScope = navParent ? (navParent.parentElement || document.body) : document.body;
-    if (containerScope) {
-      containerScope.querySelectorAll("span, div, strong, b, p, label").forEach((el) => {
-        if (el.closest("h1, button, a")) return;
-        if (el.children.length > 0) return;
-        const txt = (el.textContent || "").trim();
-        if (txt === "Muziki") {
-          const rect = el.getBoundingClientRect();
-          if (rect.height > 0 && rect.height < 80) {
-            el.remove();
-          }
-        }
-      });
-    }
-  };
-
-  const obs = new MutationObserver(() => pruneMuzikiHeader());
-  const boot = () => {
-    pruneMuzikiHeader();
-    if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-  };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
-  else boot();
-  window.addEventListener("resize", pruneMuzikiHeader);
-}
-/* === MUZIKI_REMOVE_BRAND_LABEL_END === */
