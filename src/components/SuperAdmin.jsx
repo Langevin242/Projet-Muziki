@@ -442,6 +442,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
             <tbody>
               {associations.length === 0 && <tr><td colSpan={7} style={cellStyle}>Aucune association ne correspond.</td></tr>}
               {associations.map((association) => <tr key={association.id}>
+                              <td style={{ ...cellStyle, overflowWrap: "anywhere" }}><strong>{association.name?.trim() || "Association sans nom"}</strong></td>
                 <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>
                   {association.contact ? (
                     <>
