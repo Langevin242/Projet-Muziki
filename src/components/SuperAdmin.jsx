@@ -131,16 +131,16 @@ export default function SuperAdmin({ api, headers, onClose }) {
     catch { setError("Copie impossible : vérifiez les permissions du navigateur."); }
   };
 
-  const count = (status) => overview.counts.filter((item) => item.status === status).reduce((sum, item) => sum + item.count, 0);
-  const countAlias = (alias) => overview.counts.filter((item) => item.alias === alias).reduce((sum, item) => sum + item.count, 0);
-  const subCount = (status) => overview.associations.filter((item) => item.status === status).length;
+  const count = (status) => (Array.isArray(overview?.counts) ? overview.counts : []).filter((item) => item.status === status).reduce((sum, item) => sum + item.count, 0);
+  const countAlias = (alias) => (Array.isArray(overview?.counts) ? overview.counts : []).filter((item) => item.alias === alias).reduce((sum, item) => sum + item.count, 0);
+  const subCount = (status) => (Array.isArray(overview?.associations) ? overview.associations : []).filter((item) => item.status === status).length;
   const alertCount = (Array.isArray(overview?.events) ? overview.events : []).filter((item) => item.event === "security_signal").length;
   const toggleFilter = (key, value) => setFilters((current) => ({ ...current, [key]: current[key] === value ? "" : value }));
   const openTab = (name, sub = "") => { setTab(name); setSubFilter(sub); };
 
   const associations = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return overview.associations.filter((item) => {
+    return (Array.isArray(overview?.associations) ? overview.associations : []).filter((item) => {
       if (subFilter === "unconfirmed" ? item.stripe_status : subFilter && item.status !== subFilter) return false;
       if (!needle) return true;
       const accounts = (item.accounts || []).flatMap((account) => [account.email, account.login_id, account.role]);
@@ -152,9 +152,9 @@ export default function SuperAdmin({ api, headers, onClose }) {
     const needle = globalQuery.trim().toLowerCase();
     if (needle.length < 2) return null;
     const has = (...values) => values.some((value) => String(value || "").toLowerCase().includes(needle));
-    const accounts = overview.associations.flatMap((item) => (item.accounts || []).map((account) => ({ ...account, associationName: item.name?.trim() || "Association sans nom" })));
+    const accounts = (Array.isArray(overview?.associations) ? overview.associations : []).flatMap((item) => (item.accounts || []).map((account) => ({ ...account, associationName: item.name?.trim() || "Association sans nom" })));
     return {
-      associations: overview.associations.filter((item) => has(item.name, item.id)).slice(0, 5),
+      associations: (Array.isArray(overview?.associations) ? overview.associations : []).filter((item) => has(item.name, item.id)).slice(0, 5),
       accounts: accounts.filter((account) => has(account.email, account.login_id, account.role)).slice(0, 5),
       messages: tickets.filter((ticket) => has(ticket.subject, ticket.sender, ticket.summary)).slice(0, 5),
     };
@@ -174,7 +174,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
     setSubFilter(""); setQuery(kind === "account" ? item.email || item.login_id || "" : item.name?.trim() || item.id); setTab("associations");
   };
 
-  const monitored = useMemo(() => overview.associations.filter((item) => {
+  const monitored = useMemo(() => (Array.isArray(overview?.associations) ? overview.associations : []).filter((item) => {
     const soon = item.status === "trialing" && item.current_period_end && new Date(item.current_period_end).getTime() <= Date.now() + 5 * DAY;
     return soon || !item.stripe_status;
   }), [overview.associations]);
@@ -193,7 +193,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
   const saveBanner = () => quick("banner", "/banner", { method: "PUT", body: JSON.stringify(banner) }, (data) => data.active ? "Annonce publiée." : "Annonce désactivée.");
   const exportCsv = () => {
     const head = ["Association", "ID", "E-mail responsable", "Identifiant", "Rôle", "Autres comptes", "Abonnement", "Stripe", "Fin de période", "Créée le"];
-    const rows = overview.associations.map((item) => [
+    const rows = (Array.isArray(overview?.associations) ? overview.associations : []).map((item) => [
       item.name?.trim() || "Association sans nom", item.id, item.contact?.email, item.contact?.login_id, item.contact?.role,
       (item.accounts || []).filter((account) => account !== item.contact).map((account) => `${account.email || account.login_id} (${account.role})`).join(" | "),
       item.status || "sans abonnement", item.stripe_status || "non confirmé",
@@ -208,11 +208,11 @@ export default function SuperAdmin({ api, headers, onClose }) {
   };
   const activeCount = subCount("active");
   const mrr = (activeCount * PRICE).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-  const byStatus = (status) => overview.associations.filter((item) => item.status === status).map((item) => item.created_at);
+  const byStatus = (status) => (Array.isArray(overview?.associations) ? overview.associations : []).filter((item) => item.status === status).map((item) => item.created_at);
   const received = (Array.isArray(overview?.events) ? overview.events : []).filter((item) => item.event === "received").map((item) => item.created_at);
   const alertDates = (Array.isArray(overview?.events) ? overview.events : []).filter((item) => item.event === "security_signal").map((item) => item.created_at);
 
-  const tickerItems = overview.events.slice(0, 12).map((event, index) => ({
+  const tickerItems = (Array.isArray(overview?.events) ? overview.events : []).slice(0, 12).map((event, index) => ({
     key: `${event.created_at}-${index}`,
     alert: event.event === "security_signal",
     text: `${new Date(event.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${eventLabels[event.event] || event.event} · ${aliasLabels[event.alias] || event.alias} · ${event.subject}`,
@@ -228,7 +228,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
   ];
   const tabs = [
     { key: "messages", label: "Supervision Messages", badge: count("draft") },
-    { key: "associations", label: "Associations & Abonnements", badge: overview.associations.length },
+    { key: "associations", label: "Associations & Abonnements", badge: (Array.isArray(overview?.associations) ? overview.associations.length : 0) },
     { key: "alerts", label: "Journal des alertes", badge: alertCount },
     { key: "agents", label: "Agents", badge: 6 },
   ];
@@ -512,6 +512,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
     </main>
   </div>;
 }
+
 
 
 
