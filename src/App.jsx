@@ -9560,11 +9560,11 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
 
-/* === MUZIKI_CLEAN_HEADER_START === */
-if (typeof window !== "undefined" && !window.__muzikiCleanHeaderInstalled) {
-  window.__muzikiCleanHeaderInstalled = true;
+/* === MUZIKI_REMOVE_BRAND_LABEL_START === */
+if (typeof window !== "undefined" && !window.__muzikiBrandLabelRemoved) {
+  window.__muzikiBrandLabelRemoved = true;
 
-  const stId = "muziki-clean-header-css";
+  const stId = "muziki-header-clean-style";
   if (!document.getElementById(stId)) {
     const style = document.createElement("style");
     style.id = stId;
@@ -9592,7 +9592,8 @@ if (typeof window !== "undefined" && !window.__muzikiCleanHeaderInstalled) {
     document.head.appendChild(style);
   }
 
-  const cleanMuzikiHeader = () => {
+  const pruneMuzikiHeader = () => {
+    // 1. Supprime tout badge residuel (null / ESSAI / GRACE)
     document.querySelectorAll("span, div, button, a, small, strong, b, label").forEach((el) => {
       if (el.children.length > 0) return;
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
@@ -9601,33 +9602,51 @@ if (typeof window !== "undefined" && !window.__muzikiCleanHeaderInstalled) {
       }
     });
 
+    // 2. Aligne les boutons de navigation et de session
     const items = Array.from(document.querySelectorAll("button, a")).filter((el) => {
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
       return /^(<-?\s*Arriere|Avant\s*->?|Accueil|Inscription|Connexion|Super-Admin|D[ée]connexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 90;
     });
 
+    let navParent = null;
     if (items.length) {
-      const parent = items[0].parentElement;
-      if (parent) {
-        parent.setAttribute("data-muziki-nav-row", "1");
-        parent.style.overflow = "visible";
+      navParent = items[0].parentElement;
+      if (navParent) {
+        navParent.setAttribute("data-muziki-nav-row", "1");
+        navParent.style.overflow = "visible";
       }
       items.forEach((btn) => {
         btn.setAttribute("data-muziki-nav-item", "1");
-        if (parent && btn.parentElement !== parent) {
-          parent.appendChild(btn);
+        if (navParent && btn.parentElement !== navParent) {
+          navParent.appendChild(btn);
+        }
+      });
+    }
+
+    // 3. Retire le libelle secondaire "Muziki" situe a cote de la barre (hors H1 / banniere principale)
+    const containerScope = navParent ? (navParent.parentElement || document.body) : document.body;
+    if (containerScope) {
+      containerScope.querySelectorAll("span, div, strong, b, p, label").forEach((el) => {
+        if (el.closest("h1, button, a")) return;
+        if (el.children.length > 0) return;
+        const txt = (el.textContent || "").trim();
+        if (txt === "Muziki") {
+          const rect = el.getBoundingClientRect();
+          if (rect.height > 0 && rect.height < 80) {
+            el.remove();
+          }
         }
       });
     }
   };
 
-  const observer = new MutationObserver(() => cleanMuzikiHeader());
-  const start = () => {
-    cleanMuzikiHeader();
-    if (document.body) observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  const obs = new MutationObserver(() => pruneMuzikiHeader());
+  const boot = () => {
+    pruneMuzikiHeader();
+    if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-  else start();
-  window.addEventListener("resize", cleanMuzikiHeader);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
+  else boot();
+  window.addEventListener("resize", pruneMuzikiHeader);
 }
-/* === MUZIKI_CLEAN_HEADER_END === */
+/* === MUZIKI_REMOVE_BRAND_LABEL_END === */
