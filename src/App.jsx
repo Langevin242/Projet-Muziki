@@ -9619,7 +9619,7 @@ if (typeof window !== "undefined" && !window.__muzikiHeaderFlexApplied) {
   const syncMuzikiHeaderRow = () => {
     const btns = Array.from(document.querySelectorAll("button, a")).filter((el) => {
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-      return /^(<- Arriere|Avant ->|Accueil|Super-Admin|Déconnexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 80;
+      return /^(<- Arriere|Avant ->|Accueil|Inscription|Connexion|Super-Admin|Déconnexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 80;
     });
     if (!btns.length) return;
     const row = btns[0].parentElement;
