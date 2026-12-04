@@ -4301,6 +4301,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
                       </div>
                       <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
                         Motif : {p.motif} {p.date ? `• ${p.date}` : ''}
+                      {renderInfosPret3Mois(p)}
                       </p>
                     </div>
                   ))
