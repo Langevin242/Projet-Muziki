@@ -9649,3 +9649,26 @@ if (typeof window !== "undefined" && !window.__muzikiHeaderFlexApplied) {
   window.addEventListener("resize", syncMuzikiHeaderRow);
 }
 /* === MUZIKI_TOPBAR_FLEX_END === */
+
+/* === MUZIKI_HIDE_TRIAL_BADGE_START === */
+if (typeof window !== "undefined" && !window.__muzikiTrialBadgeHidden) {
+  window.__muzikiTrialBadgeHidden = true;
+  const hideTrialBadge = () => {
+    document.querySelectorAll("span, div, button, a, small, strong, b").forEach((el) => {
+      if (el.children.length > 0) return;
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (/^(ESSAI(\s*\d+J)?|GRACE(\s*\d+J)?)$/i.test(txt)) {
+        el.style.display = "none";
+        el.setAttribute("aria-hidden", "true");
+      }
+    });
+  };
+  const obs = new MutationObserver(() => hideTrialBadge());
+  const run = () => {
+    hideTrialBadge();
+    if (document.body) obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run, { once: true });
+  else run();
+}
+/* === MUZIKI_HIDE_TRIAL_BADGE_END === */
