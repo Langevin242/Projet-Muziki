@@ -1986,6 +1986,56 @@ export default function App() {
 
   const membresAJour = membres.filter((m, idx) => estMembreAJour(m, idx));
   const membresNonAJour = membres.filter((m, idx) => !estMembreAJour(m, idx));
+  const getEtatPastilleMembre = (m, idx) => {
+    const aJour = typeof estMembreAJour === "function" ? Boolean(estMembreAJour(m, idx)) : false;
+    if (!aJour) {
+      return { cle: "non_a_jour", label: "Non à jour", couleur: "#dc2626", bg: "#fef2f2", border: "#fecaca" };
+    }
+    const moisListe = typeof getMoisMembre === "function" ? getMoisMembre(m, idx) : [];
+    const nbMois = Array.isArray(moisListe) ? moisListe.filter(Boolean).length : 0;
+    const totalCotise = typeof getTotalCotiseMembre === "function" ? (Number(getTotalCotiseMembre(m, idx)) || 0) : 0;
+    const seuilAvance = (Number(COTISATION_MENSUELLE) || 0) > 0 ? Number(COTISATION_MENSUELLE) * 1.5 : 0;
+    const enAvance = nbMois > 1 || (seuilAvance > 0 && totalCotise >= seuilAvance);
+    if (enAvance) {
+      return { cle: "en_avance", label: "En avance", couleur: "#16a34a", bg: "#f0fdf4", border: "#bbf7d0" };
+    }
+    return { cle: "a_jour", label: "À jour", couleur: "#2563eb", bg: "#eff6ff", border: "#bfdbfe" };
+  };
+
+  const renderPastilleMembre = (m, idx) => {
+    const etat = getEtatPastilleMembre(m, idx);
+    return (
+      <span
+        data-pastille-statut={etat.cle}
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "6px",
+          padding: "2px 8px",
+          borderRadius: "999px",
+          fontSize: "11px",
+          fontWeight: "700",
+          color: etat.couleur,
+          backgroundColor: etat.bg,
+          border: `1px solid ${etat.border}`,
+          whiteSpace: "nowrap",
+        }}
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            width: "8px",
+            height: "8px",
+            borderRadius: "50%",
+            backgroundColor: etat.couleur,
+            display: "inline-block",
+            flexShrink: 0,
+          }}
+        />
+        {etat.label}
+      </span>
+    );
+  };
   /* MUZIKI_AJOUR_FROM_ENCAISSEMENTS_END */
   const absencesRepetees = calculerAbsencesRepetees(absences);
   const totalPretsEnCours = prets.reduce((acc, p) => acc + (Number(p.montant) || 0), 0);
