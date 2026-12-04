@@ -2266,6 +2266,29 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
     );
   };
   const membresVisibles = membres.filter(estMembreVisible);
+  /* MUZIKI_TREASURY_MEMBERS_SYNC_START */
+  try {
+    const retiredSet = new Set(
+      (Array.isArray(membresRetires) ? membresRetires : [])
+        .map((r) => String(r?.nom || r?.name || "").trim().toLowerCase())
+        .filter(Boolean)
+    );
+    window.__MUZIKI_RETIRED_MEMBER_NAMES__ = retiredSet;
+    window.__MUZIKI_ACTIVE_MEMBERS__ = membresVisibles
+      .filter((m) => {
+        const nm = String(m?.nom || m?.nomComplet || m?.fullName || m?.name || "").trim();
+        return nm && !retiredSet.has(nm.toLowerCase());
+      })
+      .map((m) => ({
+        id: m?.id || "",
+        name: String(m?.nom || m?.nomComplet || m?.fullName || m?.name || "").trim(),
+        phone: String(m?.telephone || m?.phone || m?.tel || "").trim(),
+        nom: String(m?.nom || "").trim(),
+        prenom: String(m?.prenom || "").trim(),
+        adresse: String(m?.adresse || "").trim(),
+      }));
+  } catch (_) {}
+  /* MUZIKI_TREASURY_MEMBERS_SYNC_END */
 
   const membresFiltresTresorerie = membresVisibles.filter((m, idx) => {
     const matchNom = (m?.nom || '').toLowerCase().includes(recherche.toLowerCase());
@@ -9232,43 +9255,66 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
   };
 
   const getMembersList = () => {
+    const retiredNames = window.__MUZIKI_RETIRED_MEMBER_NAMES__ instanceof Set
+      ? window.__MUZIKI_RETIRED_MEMBER_NAMES__
+      : new Set();
+
+    const isRetired = (name) => {
+      const clean = String(name || "").trim().toLowerCase();
+      return !clean || retiredNames.has(clean);
+    };
+
+    if (Array.isArray(window.__MUZIKI_ACTIVE_MEMBERS__)) {
+      const seen = new Set();
+      return window.__MUZIKI_ACTIVE_MEMBERS__
+        .filter((m) => {
+          const nm = String(m?.name || m?.nom || "").trim();
+          if (!nm || isRetired(nm)) return false;
+          const key = nm.toLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        })
+        .map((m) => ({
+          id: m.id || "",
+          name: String(m.name || m.nom || "").trim(),
+          phone: String(m.phone || "").trim(),
+          nom: String(m.nom || "").trim(),
+          prenom: String(m.prenom || "").trim(),
+          adresse: String(m.adresse || "").trim(),
+        }));
+    }
+
     const map = new Map();
     const put = (name, phone, extra = {}) => {
       const n = String(name || "").trim();
-      if (!n || n.length < 2 || n.includes("@")) return;
-      const prev = map.get(n) || { name: n, phone: "", nom: "", prenom: "", adresse: "" };
+      if (!n || n.length < 2 || n.includes("@") || isRetired(n)) return;
+      const k = n.toLowerCase();
+      const prev = map.get(k) || { name: n, phone: "", nom: "", prenom: "", adresse: "" };
       if (phone && !prev.phone) prev.phone = String(phone).trim();
       ["nom", "prenom", "adresse"].forEach((field) => {
         if (typeof extra[field] === "string" && extra[field].trim() && !prev[field]) prev[field] = extra[field].trim();
       });
-      map.set(n, prev);
+      map.set(k, prev);
     };
 
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i) || "";
-        if (/membre|member|adherent/i.test(key)) {
-          const parsed = JSON.parse(localStorage.getItem(key) || "null");
-          const walk = (item) => {
-            if (!item) return;
-            if (Array.isArray(item)) return item.forEach(walk);
-            if (typeof item === "object") {
-              const nm = item.nomComplet || item.fullName || item.name || item.nom || item.prenom;
-              const ph = item.telephone || item.phone || item.tel || item.whatsapp || "";
-              if (typeof nm === "string") put(nm, ph, { nom: item.nom, prenom: item.prenom, adresse: item.adresse });
-              Object.values(item).forEach((v) => {
-                if (typeof v === "object") walk(v);
-              });
+      const rawLoc = localStorage.getItem("muziki_membres_locaux");
+      if (rawLoc) {
+        const parsed = JSON.parse(rawLoc);
+        if (Array.isArray(parsed)) {
+          parsed.forEach((item) => {
+            if (!item || typeof item !== "object") return;
+            const nm = item.nomComplet || item.fullName || item.name || item.nom || "";
+            const ph = item.telephone || item.phone || item.tel || item.whatsapp || "";
+            if (typeof nm === "string" && nm.trim()) {
+              put(nm, ph, { nom: item.nom, prenom: item.prenom, adresse: item.adresse });
             }
-          };
-          walk(parsed);
+          });
         }
       }
     } catch (_) {}
 
-    if (map.size === 0) {
-      ["Kembela", "Moussa K.", "Fatou D.", "Jean-Luc M.", "Clarisse B."].forEach((n) => put(n, ""));
-    }
     return Array.from(map.values());
   };
 
