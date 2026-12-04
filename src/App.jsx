@@ -1914,8 +1914,39 @@ export default function App() {
     }, 150);
   };
 
-  const membresAJour = membres.filter((m) => m.statut === 'paye');
-  const membresNonAJour = membres.filter((m) => m.statut !== 'paye');
+  /* MUZIKI_AJOUR_FROM_ENCAISSEMENTS_START */
+  const encaissementsPourStatut = (() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const rawEnc = window.localStorage.getItem("muziki_encaissements_membres");
+      const parsed = rawEnc ? JSON.parse(rawEnc) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })();
+
+  const estMembreAJour = (m, idx) => {
+    if (m?.statut === 'paye' || m?.status === 'paye') return true;
+    if (typeof getTotalCotiseMembre === "function" && (Number(getTotalCotiseMembre(m, idx)) || 0) > 0) {
+      return true;
+    }
+    const labels = [m?.name, m?.full_name, m?.nom, [m?.prenom, m?.nom].filter(Boolean).join(" ")]
+      .map((s) => String(s || "").trim().toLowerCase())
+      .filter(Boolean);
+    if (labels.length === 0) return false;
+    return encaissementsPourStatut.some((enc) => {
+      const amt = Number(enc?.amount ?? enc?.montant) || 0;
+      if (amt <= 0) return false;
+      const cible = String(enc?.member || enc?.membre || enc?.member_name || "").trim().toLowerCase();
+      if (!cible) return false;
+      return labels.some((lbl) => lbl === cible || lbl.includes(cible) || cible.includes(lbl));
+    });
+  };
+
+  const membresAJour = membres.filter((m, idx) => estMembreAJour(m, idx));
+  const membresNonAJour = membres.filter((m, idx) => !estMembreAJour(m, idx));
+  /* MUZIKI_AJOUR_FROM_ENCAISSEMENTS_END */
   const absencesRepetees = calculerAbsencesRepetees(absences);
   const totalPretsEnCours = prets.reduce((acc, p) => acc + (Number(p.montant) || 0), 0);
   const totalDepensesEnCours = depenses.reduce((acc, d) => acc + (Number(d.montant) || 0), 0);
