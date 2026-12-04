@@ -1,4 +1,4 @@
-﻿import { renderMuzikiHeader } from "./muziki-header.js";
+import { renderMuzikiHeader } from "./muziki-header.js";
 
 import crypto from "node:crypto";
 import path from "node:path";
@@ -107,16 +107,55 @@ ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative"
 }
 
 function welcomeMessage(from, to) {
+  const text = [
+    "Bienvenue sur Muziki !",
+    "",
+    "Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans Paramètres.",
+    "Accéder à Muziki : https://muzikigo.onrender.com",
+    "",
+    "L'équipe Muziki",
+    "",
+    "----------------------------------------",
+    "",
+    "NOTICE MUZIKI — LES MODULES",
+    "",
+    "Président : pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans Paramètres.",
+    "Trésorerie : suivez les cotisations, recettes et dépenses et préparez les reçus.",
+    "Secrétariat : organisez les informations et documents de la vie associative.",
+    "",
+    "Après connexion, ouvrez Paramètres dans le menu Président pour compléter l'identité de l'association et les accès du bureau.",
+    "",
+    "Support : langevincom+support@gmail.com",
+    "Relation client : langevincom+relation@gmail.com",
+  ].join("\n");
+
+  const html = `
+<div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
+  <div style="margin-bottom: 16px;">
+    <img src="https://muzikigo.onrender.com/logo-m.png" alt="Logo Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
+  </div>
+  <p>Bienvenue sur Muziki !</p>
+  <p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p>
+  <p><a href="https://muzikigo.onrender.com">Accéder à Muziki</a></p>
+  <p>L'équipe Muziki</p>
+  <hr style="border: none; border-top: 1px solid #cccccc; margin: 20px 0;" />
+  <p><strong>NOTICE MUZIKI — LES MODULES</strong></p>
+  <p><strong>Président :</strong> pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans <strong>Paramètres</strong>.</p>
+  <p><strong>Trésorerie :</strong> suivez les cotisations, recettes et dépenses et préparez les reçus.</p>
+  <p><strong>Secrétariat :</strong> organisez les informations et documents de la vie associative.</p>
+  <p>Après connexion, ouvrez <strong>Paramètres</strong> dans le menu Président pour compléter l'identité de l'association et les accès du bureau.</p>
+  <p>
+    Support : <a href="mailto:langevincom+support@gmail.com">langevincom+support@gmail.com</a><br />
+    Relation client : <a href="mailto:langevincom+relation@gmail.com">langevincom+relation@gmail.com</a>
+  </p>
+</div>`;
+
   return {
-    from, to, subject: "Bienvenue sur Muziki",
-    text: "Bienvenue sur Muziki !\n\nMuziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans Paramètres.\n\nRetrouvez ci-dessous la notice complete et detaillee des modules Muziki.\nSupport : langevincom+support@gmail.com\nRelation client : langevincom+relation@gmail.com\n\nL'équipe Muziki",
-    html: `
-${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p>Bienvenue sur Muziki !</p><p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p><p>Retrouvez ci-dessous la notice complete et detaillee des modules Muziki.</p><p>Support : langevincom+support@gmail.com<br>Relation client : langevincom+relation@gmail.com</p><p>L'équipe Muziki</p>`,
-    attachments: [
-      { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
-      { filename: "notice-modules-muziki.txt", content: notice, contentType: "text/plain; charset=utf-8" },
-    ],
+    from,
+    to,
+    subject: "Bienvenue sur Muziki",
+    text,
+    html,
   };
 }
 
@@ -350,6 +389,8 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
   }
   return { router, sendPendingWelcome };
 }
+
+
 
 
 
