@@ -9613,5 +9613,39 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
 
-
-
+/* === MUZIKI_TOPBAR_FLEX_START === */
+if (typeof window !== "undefined" && !window.__muzikiHeaderFlexApplied) {
+  window.__muzikiHeaderFlexApplied = true;
+  const syncMuzikiHeaderRow = () => {
+    const btns = Array.from(document.querySelectorAll("button, a")).filter((el) => {
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      return /^(<- Arriere|Avant ->|Accueil|Super-Admin|Déconnexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 80;
+    });
+    if (!btns.length) return;
+    const row = btns[0].parentElement;
+    if (row) {
+      row.style.display = "flex";
+      row.style.flexDirection = "row";
+      row.style.flexWrap = "wrap";
+      row.style.alignItems = "center";
+      row.style.gap = "8px";
+    }
+    btns.forEach((b) => {
+      b.style.display = "inline-flex";
+      b.style.alignItems = "center";
+      b.style.justifyContent = "center";
+      b.style.margin = "0";
+      b.style.whiteSpace = "nowrap";
+      b.style.lineHeight = "1.2";
+    });
+  };
+  const obs = new MutationObserver(() => syncMuzikiHeaderRow());
+  const run = () => {
+    syncMuzikiHeaderRow();
+    if (document.body) obs.observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run, { once: true });
+  else run();
+  window.addEventListener("resize", syncMuzikiHeaderRow);
+}
+/* === MUZIKI_TOPBAR_FLEX_END === */
