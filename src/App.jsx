@@ -25,6 +25,7 @@ import SuperAdmin from "./components/SuperAdmin";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import { readSignupResponse } from "./auth/signupResponse";
 import { resolveApiConfig } from "./auth/apiConfig";
+import { PasswordInput, attachPasswordToggles } from "./auth/PasswordInput";
 
 const API_CONFIG = resolveApiConfig(import.meta.env?.VITE_API_URL);
 const API = API_CONFIG.baseUrl;
@@ -599,6 +600,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [superAdminOpen, setSuperAdminOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
+  const [resetRequest, setResetRequest] = useState({ busy: false, ok: false, msg: "" });
   const [apiRole, setApiRole] = useState(() => window.MUZIKI_AUTH_CONTEXT?.role || null);
   useEffect(() => {
     const update = () => setApiRole(window.MUZIKI_AUTH_CONTEXT?.role || null);
@@ -667,6 +670,21 @@ export default function App() {
       localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify(protectedState.state));
     } catch {
       showToast("L’accès a été mis à jour en mémoire, mais n’a pas pu être enregistré sur cet appareil.");
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!adminLoginId.trim()) {
+      setResetRequest({ busy: false, ok: false, msg: "Saisissez d'abord votre identifiant ou votre adresse e-mail." });
+      return;
+    }
+    setResetRequest({ busy: true, ok: false, msg: "" });
+    try {
+      if (API_CONFIG.error) throw new Error(API_CONFIG.error);
+      const response = await axios.post(`${API}/api/auth/forgot-password`, { loginId: adminLoginId.trim() });
+      setResetRequest({ busy: false, ok: true, msg: response.data?.message || "Demande envoyée." });
+    } catch (error) {
+      setResetRequest({ busy: false, ok: false, msg: error?.response?.data?.error || error.message || "Demande impossible. Vérifiez votre connexion puis réessayez." });
     }
   };
 
@@ -2845,9 +2863,16 @@ export default function App() {
 
       {loginOpen && <div role="dialog" aria-modal="true" aria-label="Connexion" style={{ position: "fixed", inset: 0, zIndex: 99999, background: "rgba(15,23,42,.58)", display: "flex", justifyContent: "center", alignItems: "center", padding: 14 }}>
         <form onSubmit={handleAdminOrBureauLogin} style={{ background: "#fff", borderRadius: 14, padding: 18, display: "grid", gap: 10, width: "100%", maxWidth: 400 }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => setLoginOpen(false)}>Fermer</button></div>
+          <div style={{ display: "flex", justifyContent: "space-between" }}><strong>Connexion</strong><button type="button" onClick={() => { setLoginOpen(false); setForgotPasswordOpen(false); setResetRequest({ busy: false, ok: false, msg: "" }); }}>Fermer</button></div>
           <label>Identifiant ou adresse e-mail<input type="text" required autoComplete="username" value={adminLoginId} onChange={(e) => setAdminLoginId(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
-          <label>Mot de passe<input type="password" required autoComplete="current-password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label>Mot de passe<PasswordInput required autoComplete="current-password" value={adminPassword} onChange={(e) =>setAdminPassword(e.target.value)} style={{ display: "block", width: "100%", boxSizing: "border-box", padding: 8 }} /></label>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, lineHeight: 1.4 }}><input type="checkbox" checked={forgotPasswordOpen} onChange={(e) => setForgotPasswordOpen(e.target.checked)} /> Mot de passe oublié</label>
+          {forgotPasswordOpen && <div role="note" style={{ fontSize: 12, lineHeight: 1.5, background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 10px" }}>
+            <strong>Renouveler votre mot de passe</strong>
+            <p style={{ margin: "4px 0 6px" }}>Indiquez votre identifiant ou e-mail ci-dessus : un lien de renouvellement valable 1 heure vous sera envoyé.</p>
+            <button type="button" disabled={resetRequest.busy} onClick={handleForgotPassword}>{resetRequest.busy ? "Envoi…" : "Envoyer le lien"}</button>
+            {resetRequest.msg && <p role={resetRequest.ok ? "status" : "alert"} style={{ margin: "6px 0 0", color: resetRequest.ok ? "#166534" : "#b91c1c" }}>{resetRequest.msg}</p>}
+          </div>}
           {adminLoginMsg && <p role="alert">{adminLoginMsg}</p>}
           <button type="submit">Se connecter</button>
         </form>
@@ -7898,6 +7923,48 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
       }
     });
   };
+  const ouvrirRenouvellementMotDePasse = () => {
+    const resetMatch = window.location.hash.match(/^#reset=([A-Za-z0-9_-]{43})$/);
+    if (!resetMatch) return;
+    const token = resetMatch[1];
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    document.getElementById("muziki-reset-overlay")?.remove();
+    const overlay = document.createElement("div");
+    overlay.id = "muziki-reset-overlay";
+    overlay.style.cssText = "position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.58);display:flex;align-items:center;justify-content:center;padding:14px;";
+    overlay.innerHTML = "<div role='dialog' aria-modal='true' aria-labelledby='reset-title' style='background:white;color:#0f172a;border-radius:14px;padding:24px;max-width:480px;width:100%;'><h2 id='reset-title'>Nouveau mot de passe</h2><p>8 caractères minimum avec une majuscule, une minuscule et un chiffre.</p><form id='reset-form' style='display:grid;gap:10px;'><label>Nouveau mot de passe <input id='reset-password' type='password' autocomplete='new-password' required style='display:block;width:100%;box-sizing:border-box;padding:8px;' /></label><p id='reset-msg' role='alert' style='margin:0;color:#b91c1c;'></p><div style='display:flex;gap:8px;'><button id='reset-confirm' type='submit'>Renouveler le mot de passe</button> <button id='reset-close' type='button'>Fermer</button></div></form></div>";
+    document.body.appendChild(overlay);
+    attachPasswordToggles(overlay);
+    const button = overlay.querySelector("#reset-confirm");
+    const message = overlay.querySelector("#reset-msg");
+    overlay.querySelector("#reset-close").addEventListener("click", () => overlay.remove());
+    overlay.querySelector("#reset-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const password = overlay.querySelector("#reset-password").value;
+      if (!evaluatePasswordRules(password).isValid) {
+        message.style.color = "#b91c1c";
+        message.textContent = "Mot de passe trop faible : 8 caractères minimum avec une majuscule, une minuscule et un chiffre.";
+        return;
+      }
+      button.disabled = true;
+      message.textContent = "";
+      try {
+        if (API_CONFIG.error) throw new Error(API_CONFIG.error);
+        const response = await axios.post(`${API}/api/auth/reset-password`, { token, password });
+        message.setAttribute("role", "status");
+        message.style.color = "#166534";
+        message.textContent = response.data?.message || "Mot de passe renouvelé. Vous pouvez vous connecter.";
+        overlay.querySelector("#reset-password").disabled = true;
+        button.remove();
+      } catch (error) {
+        message.style.color = "#b91c1c";
+        message.textContent = error?.response?.data?.error || error.message || "Renouvellement impossible. Vérifiez votre connexion puis réessayez.";
+        button.disabled = false;
+      }
+    });
+  };
+  window.addEventListener("hashchange", ouvrirRenouvellementMotDePasse);
+  ouvrirRenouvellementMotDePasse();
   window.addEventListener("hashchange", ouvrirValidationEmail);
   ouvrirValidationEmail();
   window.addEventListener("muziki:open-signup", () => {

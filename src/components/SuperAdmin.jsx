@@ -49,6 +49,54 @@ function dailySeries(dates, cumulative) {
   return buckets.map((value) => (sum += value));
 }
 
+const AGENT_TEAM = [
+  { id: "super", name: "Super-Agent", color: "#7c3aed", bg: "#f5f3ff", role: "Coordinateur : agrège les alertes, dédoublonne les tickets par utilisateur, prépare le brief quotidien. Les actions sensibles exigent une validation humaine." },
+  { id: "mails", name: "Agent Mails", color: "#2563eb", bg: "#eff6ff", role: "Gestion des e-mails entrants et des brouillons de réponse." },
+  { id: "help_desk", name: "Agent Help Desk", color: "#0d9488", bg: "#f0fdfa", role: "Traitement des tickets et des demandes des utilisateurs." },
+  { id: "bugs", name: "Agent Bugs & Correctifs", color: "#ea580c", bg: "#fff7ed", role: "Suivi des bugs et des correctifs techniques." },
+  { id: "security", name: "Agent Sécurité", color: "#dc2626", bg: "#fef2f2", role: "Surveillance sécurité, alertes et accès." },
+  { id: "finance", name: "Agent Finance & Facturation", color: "#ca8a04", bg: "#fefce8", role: "Abonnements, paiements, encaissements et litiges." },
+];
+
+function AgentsTab({ tickets, overview, alertCount }) {
+  const [openId, setOpenId] = useState("");
+  const list = Array.isArray(tickets) ? tickets.filter(Boolean) : [];
+  const events = Array.isArray(overview?.events) ? overview.events.filter(Boolean) : [];
+  const forAgent = (id) => list.filter((ticket) => Array.isArray(ticket.agents) && ticket.agents.includes(id));
+  const details = (agent) => {
+    if (agent.id === "super") {
+      return { activity: `${list.filter((t) => t.status === "draft").length} brouillon(s) à valider · ${alertCount} alerte(s)`,
+        history: events.slice(0, 5).map((e) => `${new Date(e.created_at).toLocaleString("fr-FR")} · ${eventLabels[e.event] || e.event}`) };
+    }
+    const own = forAgent(agent.id);
+    return { activity: `${own.filter((t) => t.status === "draft").length} brouillon(s) en attente · ${own.length} message(s) lié(s)`,
+      history: own.slice(0, 5).map((t) => `${new Date(t.received_at).toLocaleString("fr-FR")} · ${t.subject || "Sans objet"} · ${statusLabels[t.status] || t.status}`) };
+  };
+  return <section style={panel("#7c3aed")}>
+    <h3 style={{ marginTop: 0 }}>Équipe Super-Agent &amp; 5 Agents</h3>
+    <p style={{ margin: "0 0 10px", fontSize: 13, color: "#475569" }}>Lancement manuel uniquement : aucune boucle automatique, aucun envoi sans validation humaine.</p>
+    {AGENT_TEAM.map((agent) => {
+      const open = openId === agent.id;
+      const info = details(agent);
+      return <div key={agent.id} style={{ marginBottom: 6 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "6px 10px", borderRadius: 8, border: `1px solid ${agent.color}`, borderLeft: `5px solid ${agent.color}`, background: agent.bg, fontSize: 13 }}>
+          <strong style={{ color: agent.color }}>{agent.name}</strong>
+          <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? "" : agent.id)} style={{ padding: "2px 8px", fontSize: 12, fontWeight: 700, borderRadius: 6, border: `1px solid ${agent.color}`, background: open ? agent.color : "#fff", color: open ? "#fff" : agent.color, cursor: "pointer" }}>{open ? "Masquer" : "Détails"}</button>
+        </div>
+        {open && <div style={{ margin: "4px 0 0 12px", padding: 12, borderRadius: 8, background: agent.bg, border: `2px solid ${agent.color}`, fontSize: 13, display: "grid", gap: 6 }}>
+          <div><strong>Rôle :</strong> {agent.role}</div>
+          <div><strong>Activité en cours :</strong> {info.activity}</div>
+          <div><strong>Traçabilité :</strong> lancement manuel, validation humaine requise.</div>
+          <div><strong>Historique (5 max) :</strong>{info.history.length === 0 ? <span> aucune entrée.</span> : <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{info.history.map((line, index) => <li key={index}>{line}</li>)}</ul>}</div>
+        </div>}
+      </div>;
+    })}
+  </section>;
+}
+
+const tabColors = { messages: "#2563eb", associations: "#16a34a", alerts: "#dc2626", agents: "#7c3aed" };
+const smallBtn = { padding: "2px 8px", fontSize: 11, lineHeight: 1.3, cursor: "pointer" };
+
 export default function SuperAdmin({ api, headers, onClose }) {
   const [health, setHealth] = useState(null);
   const [healthOpen, setHealthOpen] = useState("");
@@ -192,6 +240,11 @@ export default function SuperAdmin({ api, headers, onClose }) {
   const syncStripe = () => quick("stripe", "/stripe-sync", { method: "POST" }, (data) => `Stripe : ${data.updated}/${data.checked} abonnement(s) synchronisé(s)${data.failed ? `, ${data.failed} en échec` : ""}.`)
     .then(() => load(false));
   const saveBanner = () => quick("banner", "/banner", { method: "PUT", body: JSON.stringify(banner) }, (data) => data.active ? "Annonce publiée." : "Annonce désactivée.");
+  const resetPassword = (contact) => {
+    if (!contact?.id) { setError("Aucun compte rattaché à réinitialiser."); return; }
+    if (!window.confirm(`Envoyer un lien de réinitialisation à ${contact.email || contact.login_id} ?`)) return;
+    quick(`reset-${contact.id}`, `/users/${contact.id}/reset-password`, { method: "POST", body: JSON.stringify({ mode: "link" }) }, (data) => data.resetUrl ? `${data.message} Lien : ${data.resetUrl}` : data.message);
+  };
   const exportCsv = () => {
     const head = ["Association", "ID", "E-mail responsable", "Identifiant", "Rôle", "Autres comptes", "Abonnement", "Stripe", "Fin de période", "Créée le"];
     const rows = (Array.isArray(overview?.associations) ? overview.associations : []).map((item) => [
@@ -310,22 +363,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
           <label htmlFor="sa-banner">Message d'annonce global (500 caractères max)</label>
           <textarea id="sa-banner" rows={2} maxLength={500} value={banner.message} onChange={(e) => setBanner({ ...banner, message: e.target.value })} style={{ width: "100%", boxSizing: "border-box" }} />
           <label><input type="checkbox" checked={banner.active} onChange={(e) => setBanner({ ...banner, active: e.target.checked })} /> Afficher la bannière à tous les utilisateurs</label>
-<div style={{ marginTop: '8px', fontSize: '12px' }}>
-  <div style={{ marginBottom: '4px', fontWeight: 600 }}>Ou choisir les utilisateurs de mon choix :</div>
-  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '110px', overflowY: 'auto', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '6px' }}>
-    {(typeof users !== 'undefined' && Array.isArray(users) ? users : []).map((u, idx) => {
-      const uid = u.id ?? u.email ?? idx;
-      const label = u.email || u.login_identifier || u.full_name || String(uid);
-      return (
-        <label key={uid} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 6px', border: '1px solid #e2e8f0', borderRadius: '4px', fontSize: '11px', cursor: 'pointer' }}>
-          <input type="checkbox" defaultChecked={false} />
-          <span>{label}</span>
-        </label>
-      );
-    })}
-  </div>
-</div>
-          <div><button type="button" disabled={quickBusy === "banner" || (banner.active && !banner.message.trim())} onClick={saveBanner}>Enregistrer l'annonce</button></div>
+<div><button type="button" disabled={quickBusy === "banner" || (banner.active && !banner.message.trim())} onClick={saveBanner}>Enregistrer l'annonce</button></div>
         </div>}
       </section>
       <section aria-label="À surveiller" style={panel("#d97706")}>
@@ -346,8 +384,8 @@ export default function SuperAdmin({ api, headers, onClose }) {
       </section>
       <nav role="tablist" aria-label="Sections" style={{ display: "flex", flexWrap: "wrap", gap: 6, borderBottom: "2px solid #cbd5e1" }}>
         {tabs.map((item) => <button key={item.key} role="tab" type="button" aria-selected={tab === item.key} onClick={() => openTab(item.key, item.key === "associations" ? subFilter : "")}
-          style={{ padding: "10px 14px", border: "none", borderBottom: `3px solid ${tab === item.key ? "#2563eb" : "transparent"}`, marginBottom: -2, background: "transparent", cursor: "pointer", font: "inherit", fontWeight: tab === item.key ? 700 : 500, color: tab === item.key ? "#1d4ed8" : "#334155" }}>
-          {item.label} <span style={badge(tab === item.key ? "#2563eb" : "#64748b", tab === item.key)}>{item.badge}</span>
+          style={{ padding: "10px 14px", border: "none", borderTop: `3px solid ${tabColors[item.key]}`, borderBottom: `3px solid ${tab === item.key ? tabColors[item.key] : "transparent"}`, marginBottom: -2, borderRadius: "8px 8px 0 0", background: tab === item.key ? "#fff" : `${tabColors[item.key]}14`, cursor: "pointer", font: "inherit", fontWeight: tab === item.key ? 700 : 500, color: tabColors[item.key] }}>
+          {item.label} <span style={badge(tabColors[item.key], tab === item.key)}>{item.badge}</span>
         </button>)}
       </nav>
       {error && <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>{error}</p>}
@@ -400,16 +438,16 @@ export default function SuperAdmin({ api, headers, onClose }) {
         </div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-            <thead><tr style={{ background: "#f8fafc" }}>{["Association", "Contact & comptes", "Abonnement", "Stripe", "Fin de période", "ID"].map((title) => <th key={title} scope="col" style={{ ...cellStyle, fontSize: 12, textTransform: "uppercase", color: "#475569" }}>{title}</th>)}</tr></thead>
+            <thead><tr style={{ background: "#f8fafc" }}>{["Association", "Contact & comptes", "Abonnement", "Stripe", "Fin de période", "ID", "Actions"].map((title) => <th key={title} scope="col" style={{ ...cellStyle, fontSize: 12, textTransform: "uppercase", color: "#475569" }}>{title}</th>)}</tr></thead>
             <tbody>
-              {associations.length === 0 && <tr><td colSpan={6} style={cellStyle}>Aucune association ne correspond.</td></tr>}
+              {associations.length === 0 && <tr><td colSpan={7} style={cellStyle}>Aucune association ne correspond.</td></tr>}
               {associations.map((association) => <tr key={association.id}>
                 <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>
                   {association.contact ? (
                     <>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <strong>{association.contact.email || association.contact.login_id}</strong>
-                        <span style={{ ...badge(association.contact.role === "president" ? "#1d4ed8" : "#7e22ce", false), fontSize: 11, padding: "2px 8px", lineHeight: 1.2, width: "auto", minWidth: 0, display: "inline-flex", alignItems: "center" }}>{association.contact.role}</span>
+                        <span style={{ ...badge(association.contact.role === "president" ? "#1d4ed8" : "#7e22ce", false), fontSize: 10, padding: "1px 6px", lineHeight: 1.2, width: "auto", minWidth: 0, display: "inline-flex", alignItems: "center" }}>{association.contact.role}</span>
                         {!association.contact.is_active && <span style={{ ...badge("#b91c1c", false), fontSize: 11, padding: "2px 8px", lineHeight: 1.2 }}>inactif</span>}
                         {!association.contact.email_verified_at && <span style={{ ...badge("#b45309", false), fontSize: 11, padding: "2px 8px", lineHeight: 1.2 }}>e-mail non validé</span>}
                       </div>
@@ -437,74 +475,14 @@ export default function SuperAdmin({ api, headers, onClose }) {
                 <td style={cellStyle}><span style={badge(association.stripe_status ? "#16a34a" : "#b45309")}>{association.stripe_status ? `Stripe : ${association.stripe_status}` : "Stripe : non confirmé"}</span></td>
                 <td style={cellStyle}>{association.current_period_end ? new Date(association.current_period_end).toLocaleDateString("fr-FR") : "—"}</td>
                 <td style={cellStyle}><small title={association.id}>{String(association.id).slice(0, 8)}</small></td>
+                <td style={cellStyle}><button type="button" disabled={!association.contact?.id || quickBusy === `reset-${association.contact?.id}`} onClick={() => resetPassword(association.contact)} style={smallBtn}>Réinitialiser le mot de passe</button></td>
               </tr>)}
             </tbody>
           </table>
         </div>
       </section>}
 
-            {tab === "agents" && (
-        <section style={panel("#0f766e")}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", gap: "8px", flexWrap: "wrap" }}>
-            <h3 style={{ margin: 0, fontSize: "15px" }}>Équipe Agents — Super-Agent &amp; 5 Agents</h3>
-            <span style={{ fontSize: "12px", color: "#475569" }}>Ordre hiérarchique • Activité &amp; réinitialisation</span>
-          </div>
-          {[
-            { id: "super-agent", nom: "Super-Agent Principal (langevincom@gmail.com)", role: "Super-Agent", activite: "Supervision console & audits actifs", lieu: "Nantes / Session active", statut: "En ligne" },
-            { id: "agent-1", nom: "Agent #1 — Support N1/N2", role: "Agent", activite: "Traitement tickets & incidents utilisateurs", lieu: "Nantes", statut: "Actif" },
-            { id: "agent-2", nom: "Agent #2 — Parc & Déploiements", role: "Agent", activite: "Suivi postes, inventaire & mises à jour", lieu: "Nantes", statut: "Actif" },
-            { id: "agent-3", nom: "Agent #3 — Relations & Associations", role: "Agent", activite: "Accompagnement bureaux & abonnements", lieu: "France / Distanciel", statut: "Actif" },
-            { id: "agent-4", nom: "Agent #4 — Trésorerie & Paiements", role: "Agent", activite: "Vérification encaissements & reçus", lieu: "France / Distanciel", statut: "Actif" },
-            { id: "agent-5", nom: "Agent #5 — Sécurité & Journalisation", role: "Agent", activite: "Contrôle connexions, alertes & accès", lieu: "France / Distanciel", statut: "Actif" },
-          ].map((ag, idx) => (
-            <div
-              key={ag.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "10px",
-                padding: "8px 10px",
-                borderRadius: "8px",
-                border: "1px solid #e2e8f0",
-                backgroundColor: idx === 0 ? "#f0fdfa" : "#ffffff",
-                marginBottom: "6px",
-                flexWrap: "wrap",
-                fontSize: "12px",
-              }}
-            >
-              <div style={{ minWidth: "220px", flex: "1 1 260px" }}>
-                <strong>{idx + 1}. {ag.nom}</strong>
-                <span style={{ marginLeft: "8px", padding: "1px 6px", borderRadius: "999px", backgroundColor: "#e2e8f0", fontSize: "11px" }}>
-                  {ag.role}
-                </span>
-              </div>
-              <div style={{ flex: "1 1 220px", color: "#334155" }}>
-                Activité : <strong>{ag.activite}</strong> • {ag.lieu} ({ag.statut})
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof setForgotIdentifier === "function") setForgotIdentifier(ag.nom);
-                  if (typeof setShowForgotPasswordModal === "function") setShowForgotPasswordModal(true);
-                }}
-                style={{
-                  padding: "4px 9px",
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  borderRadius: "6px",
-                  border: "1px solid #cbd5e1",
-                  backgroundColor: "#f8fafc",
-                  color: "#0f172a",
-                  cursor: "pointer",
-                }}
-              >
-                Réinitialiser le mot de passe
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
+            {tab === "agents" && <AgentsTab tickets={tickets} overview={overview} alertCount={alertCount} />}
       {tab === "alerts" && <section style={panel("#dc2626")}><h3 style={{ marginTop: 0 }}>Journal des alertes et statuts</h3>
         {(Array.isArray(overview?.events) ? overview.events.length : 0) === 0 && <p>Aucun événement enregistré.</p>}
         {(Array.isArray(overview?.events) ? overview.events : []).map((event, index) => <p key={`${event.created_at}-${index}`} style={{ margin: "0 0 6px", color: event.event === "security_signal" ? "#b91c1c" : "inherit", fontWeight: event.event === "security_signal" ? 700 : 400 }}>{new Date(event.created_at).toLocaleString("fr-FR")} · {event.alias} · {event.subject} · {eventLabels[event.event] || event.event}</p>)}
