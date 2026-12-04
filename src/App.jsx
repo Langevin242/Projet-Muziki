@@ -2993,30 +2993,7 @@ export default function App() {
               <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
                 Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
               </span>
-              <span
-                style={{
-                  fontSize: '10px',
-                  fontWeight: '800',
-                  padding: '2px 7px',
-                  borderRadius: '999px',
-                  backgroundColor: etatEssai.enGrace
-                    ? '#ffedd5'
-                    : etatEssai.abonne
-                    ? '#dcfce7'
-                    : etatEssai.expire
-                    ? '#fee2e2'
-                    : '#fef3c7',
-                  color: etatEssai.enGrace
-                    ? '#9a3412'
-                    : etatEssai.abonne
-                    ? '#047857'
-                    : etatEssai.expire
-                    ? '#991b1b'
-                    : '#92400e',
-                }}
-              >
-                null
-              </span>
+              
             </div>
         
       </div>
@@ -3049,17 +3026,7 @@ export default function App() {
               fontWeight: '700',
             }}
           >
-            <span>
-              {etatEssai.enGrace
-                ? `Periode de grace : ${etatEssai.joursGraceRestants} jour(s) restant(s). Toutes les fonctions restent disponibles.`
-                : API_CONFIG.error
-                  ? API_CONFIG.error
-                : API_CONFIGURED && !apiRole
-                  ? 'Connectez-vous pour consulter le statut de votre association.'
-                : subscriptionApiError
-                  ? `${subscriptionApiError} Consultation seule.`
-                  : 'Abonnement expiré : consultation seule, création et modifications bloquées.'}
-            </span>
+            
             <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
               {!subscriptionApiError && <button type="button" className="muziki-home-button" onClick={() => setApercuMailRenouvellement(true)}>
                 Renouvellement
@@ -3115,21 +3082,7 @@ export default function App() {
                   <strong style={{ display: 'block', color: etatEssai.expire ? '#b91c1c' : etatEssai.enGrace ? '#c2410c' : '#0f172a', fontSize: '18px' }}>
                     {API_CONFIG.error ? 'Configuration API invalide' : API_CONFIGURED && !apiRole ? 'Connexion requise' : etatEssai.abonne ? 'Abonnement actif' : etatEssai.enGrace ? 'Periode de grace' : etatEssai.expire ? 'Mode consultation' : 'Essai gratuit'}
                   </strong>
-                  <span style={{ display: 'block', marginTop: '3px', color: '#475569', fontSize: '13px' }}>
-                    {etatEssai.enGrace
-                      ? `${etatEssai.joursGraceRestants} jour(s) de grace restant(s)`
-                      : etatEssai.expire
-                      ? API_CONFIG.error
-                        ? "La configuration du serveur doit être corrigée."
-                        : API_CONFIGURED && !apiRole
-                          ? "Connectez-vous ou inscrivez-vous pour accéder à votre association."
-                          : 'Les donnees restent consultables et exportables.'
-                      : etatEssai.abonne
-                      ? etatEssai.joursRestants === null
-                        ? 'Votre abonnement est actif.'
-                        : `${etatEssai.joursRestants} jour(s) avant expiration`
-                      : etatEssai.joursRestants === null ? 'Votre essai est actif.' : `${etatEssai.joursRestants} jour(s) d'essai restant(s)`}
-                  </span>
+                  
                   {subscriptionApiError && (
                     <small role="status" style={{ display: "block", marginTop: "5px", color: "#b45309" }}>
                       {subscriptionApiError}
@@ -9607,67 +9560,74 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
 
-/* === MUZIKI_FINAL_HEADER_LOCK_START === */
-if (typeof window !== "undefined" && !window.__muzikiFinalHeaderLock) {
-  window.__muzikiFinalHeaderLock = true;
+/* === MUZIKI_CLEAN_HEADER_START === */
+if (typeof window !== "undefined" && !window.__muzikiCleanHeaderInstalled) {
+  window.__muzikiCleanHeaderInstalled = true;
 
-  const styleEl = document.createElement("style");
-  styleEl.id = "muziki-final-header-style";
-  styleEl.textContent = `
-    [data-muziki-nav-group="1"] {
-      display: flex !important;
-      flex-direction: row !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-      gap: 8px !important;
-      overflow-x: auto !important;
-    }
-    [data-muziki-nav-group="1"] > button,
-    [data-muziki-nav-group="1"] > a,
-    [data-muziki-nav-btn="1"] {
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      margin: 0 !important;
-      white-space: nowrap !important;
-      flex: 0 0 auto !important;
-      vertical-align: middle !important;
-    }
-  `;
-  document.head.appendChild(styleEl);
+  const stId = "muziki-clean-header-css";
+  if (!document.getElementById(stId)) {
+    const style = document.createElement("style");
+    style.id = stId;
+    style.textContent = `
+      [data-muziki-nav-row="1"] {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 8px !important;
+        overflow: visible !important;
+        max-width: 100% !important;
+      }
+      [data-muziki-nav-row="1"] > button,
+      [data-muziki-nav-row="1"] > a,
+      [data-muziki-nav-item="1"] {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+        flex: 0 0 auto !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
 
-  const lockHeader = () => {
+  const cleanMuzikiHeader = () => {
     document.querySelectorAll("span, div, button, a, small, strong, b, label").forEach((el) => {
+      if (el.children.length > 0) return;
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-      if (el.children.length === 0 && /^(ESSAI(\s*\d+J)?|GRACE(\s*\d+J)?)$/i.test(txt)) {
+      if (/^(null|ESSAI(\s*\d+J)?|GRACE(\s*\d+J)?)$/i.test(txt)) {
         el.remove();
       }
     });
 
-    const navBtns = Array.from(document.querySelectorAll("button, a")).filter((el) => {
+    const items = Array.from(document.querySelectorAll("button, a")).filter((el) => {
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
       return /^(<-?\s*Arriere|Avant\s*->?|Accueil|Inscription|Connexion|Super-Admin|D[ée]connexion)$/i.test(txt) && el.offsetHeight > 0 && el.offsetHeight < 90;
     });
 
-    if (navBtns.length) {
-      const commonParent = navBtns[0].parentElement;
-      if (commonParent) commonParent.setAttribute("data-muziki-nav-group", "1");
-      navBtns.forEach((b) => {
-        b.setAttribute("data-muziki-nav-btn", "1");
-        if (commonParent && b.parentElement !== commonParent) {
-          commonParent.appendChild(b);
+    if (items.length) {
+      const parent = items[0].parentElement;
+      if (parent) {
+        parent.setAttribute("data-muziki-nav-row", "1");
+        parent.style.overflow = "visible";
+      }
+      items.forEach((btn) => {
+        btn.setAttribute("data-muziki-nav-item", "1");
+        if (parent && btn.parentElement !== parent) {
+          parent.appendChild(btn);
         }
       });
     }
   };
 
-  const mo = new MutationObserver(() => lockHeader());
-  const init = () => {
-    lockHeader();
-    if (document.body) mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  const observer = new MutationObserver(() => cleanMuzikiHeader());
+  const start = () => {
+    cleanMuzikiHeader();
+    if (document.body) observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
-  else init();
-  window.addEventListener("resize", lockHeader);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
+  window.addEventListener("resize", cleanMuzikiHeader);
 }
-/* === MUZIKI_FINAL_HEADER_LOCK_END === */
+/* === MUZIKI_CLEAN_HEADER_END === */
