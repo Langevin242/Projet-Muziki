@@ -9644,3 +9644,23 @@ if (typeof window !== "undefined" && !window.__MUZIKI_UNFREEZE_CLICKS_V1__) {
   }
 }
 /* MUZIKI_UNFREEZE_CLICKS_END */
+
+/* MUZIKI_NAV_SINGLE_LINE_HIDE_TITLE */
+if (typeof document !== "undefined" && !document.getElementById("muziki-nav-fix-style")) {
+  const __muzikiNavStyle = document.createElement("style");
+  __muzikiNavStyle.id = "muziki-nav-fix-style";
+  __muzikiNavStyle.textContent = `
+    header button, nav button, [class*="header"] button, [class*="nav"] button {
+      white-space: nowrap !important;
+      flex-shrink: 0 !important;
+    }
+    header > div, nav > div, [class*="header"] > div, [class*="nav"] > div {
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+    }
+    header h1, header h2, header .brand, header .logo-title, [class*="header"] h1, [class*="header"] h2 {
+      display: none !important;
+    }
+  `;
+  document.head.appendChild(__muzikiNavStyle);
+}
