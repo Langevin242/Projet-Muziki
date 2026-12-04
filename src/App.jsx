@@ -303,6 +303,18 @@ function definirContexteApi(session) {
     role: session.role,
   };
   window.MUZIKI_AUTH_CONTEXT = context;
+  if (typeof axios !== "undefined" && axios?.defaults?.headers?.common) {
+    axios.defaults.headers.common["X-Association-ID"] = context.associationId;
+    axios.defaults.headers.common["Authorization"] = `Bearer ${context.accessToken}`;
+  }
+  try {
+    [
+      "muziki_membres_locaux",
+      "muziki_historique_cotisations",
+      "muziki_notifications_membres",
+      "muziki_encaissements_membres"
+    ].forEach((k) => localStorage.removeItem(k));
+  } catch {}
       try {
         const prevCtx = JSON.parse(sessionStorage.getItem(API_AUTH_CONTEXT_STORAGE_KEY) || "null");
         if (prevCtx?.associationId && prevCtx.associationId !== context.associationId) {
@@ -703,6 +715,7 @@ export default function App() {
     try {
       const apiSession = await ouvrirSessionApi({ loginId: adminLoginId, password: adminPassword });
       definirContexteApi(apiSession);
+      window.location.reload();
       setMuzikiSession({
         authenticated: true,
         isAdmin: false,
@@ -8280,6 +8293,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_CONNEXION_BOUND__) {
           const apiSession = await ouvrirSessionApi({ loginId: email, password: mainPassword });
           definirContexteApi(apiSession);
           closeModal();
+          window.location.reload();
           return;
         }
         const check = evaluatePasswordRules(mainPassword);
