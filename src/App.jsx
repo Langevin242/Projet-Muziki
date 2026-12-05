@@ -179,26 +179,21 @@ const resoudreDeviseCouranteMuziki = (deviseExplicite) => {
 const formaterMontant = (montant, devise) => {
   const valeur = Number(montant);
   const montantSecurise = Number.isFinite(valeur) ? valeur : 0;
-  const code = resoudreDeviseCouranteMuziki(devise);
-  const arrondi = Math.round(montantSecurise);
-  const absFmt = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  const signe = arrondi < 0 ? "-" : "";
+  const code = typeof resoudreDeviseCouranteMuziki === "function"
+    ? resoudreDeviseCouranteMuziki(devise)
+    : String(devise || "EUR").trim().toUpperCase();
 
-  if (code === "XAF" || code === "XOF") {
-    return `${signe}${absFmt} FCFA`;
-  }
-  if (code === "CDF") {
-    return `${signe}${absFmt} CDF`;
-  }
-  try {
-    return new Intl.NumberFormat("fr-FR", {
-      style: "currency",
-      currency: code,
-      maximumFractionDigits: code === "EUR" || code === "USD" ? 2 : 0,
-    }).format(montantSecurise);
-  } catch {
-    return `${montantSecurise.toLocaleString("fr-FR")} ${code}`;
-  }
+  const arrondi = Math.round(montantSecurise);
+  const signe = arrondi < 0 ? "-" : "";
+  const corps = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  const entierFmt = `${signe}${corps}`;
+
+  if (code === "EUR" || code === "") return `${entierFmt} `;
+  if (code === "USD" || code === "$") return `${entierFmt} $`;
+  if (code === "XAF" || code === "XOF" || code === "FCFA" || code === "CFA") return `${entierFmt} FCFA`;
+  if (code === "CDF") return `${entierFmt} CDF`;
+
+  return `${entierFmt} ${code}`;
 };
 
 const notifierChangementDeviseMuziki = (nouvelleDevise) => {
