@@ -1476,7 +1476,7 @@ export default function App() {
   const getTotalPretsDuMembre = (nomMembre) =>
     getPretsDuMembre(nomMembre).reduce((somme, p) => somme + (Number(p.montant) || 0), 0);
 
-  const getMoisMembre = (membre, index = 0) => { const bm = Array.isArray(membre?.moisCotises || membre?.mois_cotises || membre?.mois) ? (membre.moisCotises || membre.mois_cotises || membre.mois).filter(Boolean) : []; const lm = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index)).map((p) => String(p?.month || p?.mois || ").trim()).filter(Boolean); return Array.from(new Set([...bm, ...lm])); };
+    const getMoisMembre = (membre, index = 0) => { const bm = Array.isArray(membre?.moisCotises || membre?.mois_cotises || membre?.mois) ? (membre.moisCotises || membre.mois_cotises || membre.mois).filter(Boolean) : []; const lm = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index)).map((p) => String(p?.month || p?.mois || "").trim()).filter(Boolean); return Array.from(new Set([...bm, ...lm])); };
 
   const basculerMoisMembre = (membre, moisCode, index = 0) => {
     if (!verifierAccesEcriture()) return;
