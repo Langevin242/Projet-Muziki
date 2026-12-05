@@ -198,7 +198,13 @@ Zimbabwe|ZWG`;
 
 export const PAYS_DEVISES = LIGNES.split("\n").map((l) => l.split("|"));
 
-export const DEVISES = [...new Set(PAYS_DEVISES.map((p) => p[1]))].sort();
+export const DEVISES = [
+  { code: "EUR", label: "Euro (EUR)" },
+  { code: "XAF", label: "Franc CFA - CEMAC (XAF / FCFA)" },
+  { code: "XOF", label: "Franc CFA - UEMOA (XOF / FCFA)" },
+  { code: "USD", label: "Dollar US (USD)" },
+  { code: "CDF", label: "Franc congolais (CDF)" },
+]))].sort();
 
 // Échelle approximative (puissance de 10) pour proposer des montants équivalents à 10–50 EUR
 const ECHELLES = {
