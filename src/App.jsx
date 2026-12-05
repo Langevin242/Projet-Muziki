@@ -1,4 +1,4 @@
-﻿import {
+import {
   ACCESS_STATE_STORAGE_KEY,
   evaluatePasswordRules,
   isFirstTrialMonthActive,
