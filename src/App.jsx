@@ -141,40 +141,91 @@ const dedupliquerMembresMuziki = (liste) => {
   });
 };
 /* MUZIKI_DEDUP_MEMBRES_END */
+/* MUZIKI_LIVE_CURRENCY_START */
+const DEVISES_MUZIKI = [
+  { code: "EUR", label: "Euro (EUR)" },
+  { code: "XAF", label: "Franc CFA - CEMAC (XAF / FCFA)" },
+  { code: "XOF", label: "Franc CFA - UEMOA (XOF / FCFA)" },
+  { code: "USD", label: "Dollar US (USD)" },
+  { code: "CDF", label: "Franc congolais - RDC (CDF)" },
+];
+
+const resoudreDeviseCouranteMuziki = (deviseExplicite) => {
+  const stateDev = typeof deviseDefaut !== "undefined" ? String(deviseExplicite || deviseDefaut || "").trim() : String(deviseExplicite || "").trim();
+  let storageDev = "";
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      storageDev = String(
+        window.localStorage.getItem("muziki_devise") ||
+        window.localStorage.getItem("muziki_currency") ||
+        ""
+      ).trim();
+    }
+  } catch {}
+  const brute = (deviseExplicite ? String(deviseExplicite).trim() : "") || stateDev || storageDev || "EUR";
+  const upper = brute.toUpperCase();
+
+  if (upper === "EUR" || upper === "FS" || upper.includes("SUISSE")) return "EUR";
+  if (upper === "" || upper === "EURO" || upper === "EUROS" || upper === "EUR") return "EUR";
+  if (upper === "$" || upper === "DOLLAR" || upper === "DOLLARS" || upper === "USD") return "USD";
+  if (upper.includes("CDF") || upper.includes("CONGOLAIS") || upper.includes("RDC") || upper === "FC") return "CDF";
+  if (upper.includes("XOF") || upper.includes("UEMOA") || upper.includes("CFA OUEST")) return "XOF";
+  if (upper.includes("XAF") || upper.includes("FCFA") || upper.includes("CFA")) return "XAF";
+
+  const autorises = ["EUR", "XAF", "XOF", "USD", "CDF"];
+  return autorises.includes(upper.slice(0, 3)) ? upper.slice(0, 3) : "EUR";
+};
+
 const formaterMontant = (montant, devise) => {
   const valeur = Number(montant);
   const montantSecurise = Number.isFinite(valeur) ? valeur : 0;
-  const defDev = typeof deviseDefaut !== "undefined" ? String(deviseDefaut || "").trim() : "";
-  const cand = String(devise || defDev || "XAF").trim();
-  const upperCand = cand.toUpperCase();
-  const upperDef = defDev.toUpperCase();
-  const estCfa =
-    upperCand.includes("XAF") ||
-    upperCand.includes("XOF") ||
-    upperCand.includes("FCFA") ||
-    upperCand.includes("CFA") ||
-    upperDef.includes("XAF") ||
-    upperDef.includes("XOF") ||
-    upperDef.includes("FCFA") ||
-    upperDef.includes("CFA") ||
-    upperCand === "EUR" ||
-    cand === "";
-  if (estCfa) {
-    const arrondi = Math.round(montantSecurise);
-    const fmt = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-    return `${arrondi < 0 ? "-" : ""}${fmt} FCFA`;
+  const code = resoudreDeviseCouranteMuziki(devise);
+  const arrondi = Math.round(montantSecurise);
+  const absFmt = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  const signe = arrondi < 0 ? "-" : "";
+
+  if (code === "XAF" || code === "XOF") {
+    return `${signe}${absFmt} FCFA`;
   }
-  const isoCurrency = upperCand.slice(0, 3) || "XAF";
+  if (code === "CDF") {
+    return `${signe}${absFmt} CDF`;
+  }
   try {
     return new Intl.NumberFormat("fr-FR", {
       style: "currency",
-      currency: isoCurrency,
-      maximumFractionDigits: 2,
+      currency: code,
+      maximumFractionDigits: code === "EUR" || code === "USD" ? 2 : 0,
     }).format(montantSecurise);
   } catch {
-    return `${montantSecurise.toLocaleString("fr-FR")} ${isoCurrency}`;
+    return `${montantSecurise.toLocaleString("fr-FR")} ${code}`;
   }
 };
+
+const notifierChangementDeviseMuziki = (nouvelleDevise) => {
+  const code = resoudreDeviseCouranteMuziki(nouvelleDevise);
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem("muziki_devise", code);
+      window.localStorage.setItem("muziki_currency", code);
+    }
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent("muziki:currency-changed", { detail: { currency: code } }));
+    }
+  } catch {}
+  return code;
+};
+/* MUZIKI_LIVE_CURRENCY_END */
+
+/* MUZIKI_CURRENCY_LISTENER_START */
+if (typeof window !== "undefined" && !window.__muzikiCurrencyRefreshBound) {
+  window.__muzikiCurrencyRefreshBound = true;
+  window.addEventListener("muziki:currency-changed", () => {
+    try {
+      window.dispatchEvent(new Event("resize"));
+    } catch {}
+  });
+}
+/* MUZIKI_CURRENCY_LISTENER_END */
 
 const DUREE_ESSAI_JOURS = 30;
 const DUREE_ESSAI_MS = DUREE_ESSAI_JOURS * 24 * 60 * 60 * 1000;
@@ -1642,7 +1693,7 @@ export default function App() {
           category: "cotisation",
           description: `Cotisation (${modePaiement || "especes"}) - ${nomMembre || "Membre"}`,
           amount: montantValide,
-          currency: deviseDefaut || "XAF",
+          currency: resoudreDeviseCouranteMuziki(),
           occurred_at: new Date().toISOString(),
         });
       } else if (API_CONFIGURED && id) {
