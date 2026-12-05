@@ -796,11 +796,12 @@ app.post("/api/members", async (req, res) => {
   try {
     const result = await pool.query(
       `INSERT INTO members (association_id, first_name, last_name, email, phone, status, details
-       ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), 'retard', $5::jsonb)
+       ) VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), 'retard', $6::jsonb)
        RETURNING id, first_name, last_name, email, phone, status, details, created_at`,
       [
         req.associationId,
-        fullName,
+        text(details.prenom),
+        text(details.nom) || fullName,
         email,
         phone,
         JSON.stringify(details),
