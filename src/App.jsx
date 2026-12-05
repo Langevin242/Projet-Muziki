@@ -86,6 +86,32 @@ const MOIS_LISTE = [
   'Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin',
   'Juil', 'Aou', 'Sep', 'Oct', 'Nov', 'Dec',
 ];
+function resolveMuzikiCurrency(candidate) {
+  const rawVal = String(candidate || "").trim();
+  const upper = rawVal.toUpperCase();
+  if (!upper) return "XAF";
+  if (upper === "" || upper === "EUR" || upper === "EURO" || upper === "EUROS") {
+    return "EUR";
+  }
+  if (upper.includes("XAF") || upper === "FCFA" || upper.includes("CFA")) {
+    return upper === "FCFA" ? "XAF" : upper.slice(0, 3);
+  }
+  return upper.slice(0, 3);
+}
+
+function formatMuzikiCurrency(amount, candidateCurrency, withSign = false) {
+  const num = Number(amount);
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const code = resolveMuzikiCurrency(candidateCurrency);
+  const isCfa = code === "XAF" || code === "XOF" || code === "CFA";
+  const sign = safeNum < 0 ? "-" : (withSign && safeNum > 0 ? "+" : "");
+  const absVal = Math.abs(safeNum);
+  const formatted = isCfa
+    ? Math.round(absVal).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")
+    : absVal.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const label = isCfa ? "FCFA" : (code === "EUR" ? "" : code);
+  return isCfa ? `${sign}${formatted} ${label}` : (code === "EUR" ? `${sign}${formatted} ` : `${sign}${formatted} ${label}`);
+}
 
 const MOTIFS_RETRAIT = [
   { value: 'demission', label: 'Démission' },
@@ -1528,7 +1554,7 @@ export default function App() {
           category: "cotisation",
           description: `Cotisation (${modePaiement || "especes"}) - ${nomMembre || "Membre"}`,
           amount: montantValide,
-          currency: deviseDefaut || "EUR",
+          currency: deviseDefaut || "XAF",
           occurred_at: new Date().toISOString(),
         });
       } else if (API_CONFIGURED && id) {
@@ -8856,7 +8882,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
   };
 
   const buildConsolidatedRows = (finance, members, virements) => {
-    const currency = finance.currency || "EUR";
+    const currency = finance.currency || settings?.currency || settings?.monnaie || "XAF";
     const contributionItems = virements.length
       ? virements.map((item) => ({
           category: "Cotisations",
@@ -9650,7 +9676,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
                     category: "cotisation",
                     description: `${rec.member} - ${rec.month} ${rec.year} - ${rec.mode}${rec.ref ? ` (${rec.ref})` : ""}`,
                     amount: rec.amount,
-                    currency: String(devise || "EUR").trim().toUpperCase().slice(0, 3) || "EUR",
+                    currency: String(devise || "XAF").trim().toUpperCase().slice(0, 3) || "EUR",
                     occurred_at: new Date(rec.ts).toISOString(),
                   },
                   {
@@ -10020,6 +10046,7 @@ if (typeof document !== "undefined") {
   setTimeout(applyMuzikiTopBarLayout, 150);
   setTimeout(applyMuzikiTopBarLayout, 600);
 }
+
 
 
 
