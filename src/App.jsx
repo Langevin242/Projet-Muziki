@@ -61,16 +61,24 @@ const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
 const formaterMontant = (montant, devise) => {
   const valeur = Number(montant);
-  const codeDevise = String(devise || 'EUR').toUpperCase();
   const montantSecurise = Number.isFinite(valeur) ? valeur : 0;
+  const brut = String(devise || 'XAF').trim();
+  const codeDevise = brut.toUpperCase();
+  const estCfa = codeDevise === 'XAF' || codeDevise === 'XOF' || codeDevise === 'FCFA' || codeDevise.includes('CFA') || codeDevise === 'EUR';
+  if (estCfa && (codeDevise !== 'EUR' || String(typeof deviseDefaut !== 'undefined' ? deviseDefaut : '').toUpperCase().includes('XAF') || String(typeof deviseDefaut !== 'undefined' ? deviseDefaut : '').toUpperCase().includes('CFA'))) {
+    const arrondi = Math.round(montantSecurise);
+    const fmt = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+    return `${arrondi < 0 ? '-' : ''}${fmt} FCFA`;
+  }
+  const isoCurrency = codeDevise === '' ? 'EUR' : codeDevise.slice(0, 3);
   try {
     return new Intl.NumberFormat('fr-FR', {
       style: 'currency',
-      currency: codeDevise,
+      currency: isoCurrency,
       maximumFractionDigits: 2,
     }).format(montantSecurise);
   } catch {
-    return `${montantSecurise.toLocaleString('fr-FR')} ${codeDevise}`;
+    return `${montantSecurise.toLocaleString('fr-FR')} ${isoCurrency}`;
   }
 };
 
@@ -1468,10 +1476,7 @@ export default function App() {
   const getTotalPretsDuMembre = (nomMembre) =>
     getPretsDuMembre(nomMembre).reduce((somme, p) => somme + (Number(p.montant) || 0), 0);
 
-  const getMoisMembre = (membre, index = 0) => {
-    if (moisParMembre[membre.id]) return moisParMembre[membre.id];
-    return getMoisCotisesPourMembre(membre, index);
-  };
+  const getMoisMembre = (membre, index = 0) => { const bm = Array.isArray(membre?.moisCotises || membre?.mois_cotises || membre?.mois) ? (membre.moisCotises || membre.mois_cotises || membre.mois).filter(Boolean) : []; const lm = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index)).map((p) => String(p?.month || p?.mois || ").trim()).filter(Boolean); return Array.from(new Set([...bm, ...lm])); };
 
   const basculerMoisMembre = (membre, moisCode, index = 0) => {
     if (!verifierAccesEcriture()) return;
@@ -1908,11 +1913,7 @@ export default function App() {
     }
   };
 
-  const getTotalCotiseMembre = (membre, index = 0) => {
-    const nbMois = getMoisMembre(membre, index).length;
-    if (nbMois > 0) return nbMois * COTISATION_MENSUELLE;
-    return membre.statut === 'paye' ? COTISATION_MENSUELLE : 0;
-  };
+  const getTotalCotiseMembre = (membre, index = 0) => { const b = Number(membre?.totalCotise ?? membre?.total_cotise ?? membre?.totalContributions ?? 0) || 0; const l = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index)).reduce((s, p) => s + (Number(p?.amount ?? p?.montant) || 0), 0); return Math.max(b, 0) + l; };
 
   const imprimerEtatFinancierPdf = (membre, index = 0) => {
     setEtatFinancierMembre({
@@ -1938,8 +1939,8 @@ export default function App() {
         `Voici votre etat financier transparent au sein de Muziki :`,
         `- Statut cotisation : ${(membre.statut || 'retard').toUpperCase()}`,
         `- Mois cotises (${moisListe.length}) : ${moisListe.length > 0 ? moisListe.join(', ') : 'Aucun'}`,
-        `- Cotisations totales versees : ${totalCotise.toLocaleString()} ${deviseDefaut}`,
-        `- Prets / dettes en cours (${pretsMembre.length}) : ${totalDetteMembre.toLocaleString()} ${deviseDefaut}`,
+        `- Cotisations totales versees : ${formatMuzikiCurrency(totalCotise, deviseDefaut)}`,
+        `- Prets / dettes en cours (${pretsMembre.length}) : ${formatMuzikiCurrency(totalDetteMembre, deviseDefaut)}`,
         '',
         `Cordialement,`,
         `La Tresorerie - Muziki`,
@@ -1956,7 +1957,7 @@ export default function App() {
   };
 
   const exporterCsvTransparence = () => {
-    const entetes = ['Membre', 'Statut', 'Nb Mois Cotises', 'Mois Cotises', 'Total Cotise (${deviseDefaut})', 'Prets En Cours (${deviseDefaut})'];
+    const entetes = ['Membre', 'Statut', 'Nb Mois Cotises', 'Mois Cotises', `Total Cotise (${deviseDefaut})`, `Prets En Cours (${deviseDefaut})`];
     const lignes = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const totCot = getTotalCotiseMembre(m, idx);
@@ -2242,6 +2243,24 @@ const lireTotalEncaissementsLocaux = () => {
   }
 };
 /* MUZIKI_LOCAL_SOLDE_HELPER_END */
+/* MUZIKI_TABLE_COTISATIONS_SYNC_START */
+const lireEncaissementsLocauxMuziki = () => {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const parsed = JSON.parse(window.localStorage.getItem("muziki_encaissements_membres") || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+};
+const matcherPaiementMembreMuziki = (p, m, idx = 0) => {
+  if (!p || typeof p !== "object") return false;
+  const nm = String(m?.nom || m?.name || "").trim().toLowerCase();
+  const np = String(p.member || p.membre || p.nom || "").trim().toLowerCase();
+  if (nm && np && nm === np) return true;
+  const im = String(m?.id ?? m?.memberId ?? idx).trim();
+  const ip = String(p.memberId ?? p.membreId ?? p.member_id ?? "").trim();
+  return Boolean(im && ip && im === ip);
+};
+/* MUZIKI_TABLE_COTISATIONS_SYNC_END */
 
 const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.solde) : NaN;
   const totalEncaissementsLocaux = lireTotalEncaissementsLocaux();
@@ -2335,7 +2354,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
     const lignesMembres = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const tot = getTotalCotiseMembre(m, idx);
-      return `• ${getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
+      return `• ${getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)} : ${formatMuzikiCurrency(tot, deviseDefaut)} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
     });
 
     return [
@@ -2344,13 +2363,13 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
       `Banque reliee : ${banqueReliee ? `OUI (${banqueNom || 'Compte actif'})` : 'Non'}`,
       '',
       `*SYNTHESE TRESORERIE*`,
-      `- Solde du compte : ${soldeCompte.toLocaleString()} ${deviseDefaut}`,
-      `- Projection 30j (Radar IA) : ${projection30j.toLocaleString()} ${deviseDefaut} (Indice ${scoreSanteFinanciere}/100)`,
+      `- Solde du compte : ${formatMuzikiCurrency(soldeCompte, deviseDefaut)}`,
+      `- Projection 30j (Radar IA) : ${formatMuzikiCurrency(projection30j, deviseDefaut)} (Indice ${scoreSanteFinanciere}/100)`,
       `- Taux de recouvrement : ${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})`,
-      `- Total cotisations membres : ${totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}`,
-      `- Prets / dettes en cours (${prets.length}) : ${totalPretsEnCours.toLocaleString()} ${deviseDefaut}`,
-      `- Reste net hors prets : ${resteNetEstime.toLocaleString()} ${deviseDefaut}`,
-      `- Depenses enregistrees (${depenses.length}) : ${totalDepensesEnCours.toLocaleString()} ${deviseDefaut}`,
+      `- Total cotisations membres : ${formatMuzikiCurrency(totalCotisationsGlobales, deviseDefaut)}`,
+      `- Prets / dettes en cours (${prets.length}) : ${formatMuzikiCurrency(totalPretsEnCours, deviseDefaut)}`,
+      `- Reste net hors prets : ${formatMuzikiCurrency(resteNetEstime, deviseDefaut)}`,
+      `- Depenses enregistrees (${depenses.length}) : ${formatMuzikiCurrency(totalDepensesEnCours, deviseDefaut)}`,
       '',
       `*DETAIL COTISATIONS PAR MEMBRE*`,
       ...(lignesMembres.length > 0 ? lignesMembres : ['Aucun membre enregistre']),
@@ -4515,7 +4534,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
                       onClick={() => {
                         chargerDonnees();
                         ajouterNotificationBanque(
-                          `Verification manuelle : solde ${soldeCompte.toLocaleString()} ${deviseDefaut}.`
+                          `Verification manuelle : solde ${formatMuzikiCurrency(soldeCompte, deviseDefaut)}.`
                         );
                         showToast('Mouvements synchronises');
                       }}
@@ -10046,6 +10065,10 @@ if (typeof document !== "undefined") {
   setTimeout(applyMuzikiTopBarLayout, 150);
   setTimeout(applyMuzikiTopBarLayout, 600);
 }
+
+
+
+
 
 
 
