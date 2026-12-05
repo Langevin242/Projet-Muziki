@@ -59,6 +59,28 @@ const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
+/* MUZIKI_MODULE_PAYMENTS_HELPERS_START */
+const lireEncaissementsLocauxMuziki = () => {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return [];
+    const raw = window.localStorage.getItem("muziki_encaissements_membres");
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const matcherPaiementMembreMuziki = (paiement, membre, index = 0) => {
+  if (!paiement || typeof paiement !== "object") return false;
+  const nomMembre = String((membre && (membre.nom || membre.name)) || "").trim().toLowerCase();
+  const nomPaiement = String(paiement.member || paiement.membre || paiement.nom || "").trim().toLowerCase();
+  if (nomMembre && nomPaiement && nomMembre === nomPaiement) return true;
+  const idMembre = String((membre && (membre.id ?? membre.memberId ?? index)) ?? "").trim();
+  const idPaiement = String(paiement.memberId ?? paiement.membreId ?? paiement.member_id ?? "").trim();
+  return Boolean(idMembre && idPaiement && idMembre === idPaiement);
+};
+/* MUZIKI_MODULE_PAYMENTS_HELPERS_END */
 const formaterMontant = (montant, devise) => {
   const valeur = Number(montant);
   const montantSecurise = Number.isFinite(valeur) ? valeur : 0;
@@ -1476,26 +1498,15 @@ export default function App() {
   const getTotalPretsDuMembre = (nomMembre) =>
     getPretsDuMembre(nomMembre).reduce((somme, p) => somme + (Number(p.montant) || 0), 0);
 
-    const getMoisMembre = (membre, index = 0) => { const bm = Array.isArray(membre?.moisCotises || membre?.mois_cotises || membre?.mois) ? (membre.moisCotises || membre.mois_cotises || membre.mois).filter(Boolean) : []; const lm = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index)).map((p) => String(p?.month || p?.mois || "").trim()).filter(Boolean); return Array.from(new Set([...bm, ...lm])); };
-
-  const basculerMoisMembre = (membre, moisCode, index = 0) => {
-    if (!verifierAccesEcriture()) return;
-    const actuels = getMoisMembre(membre, index);
-    const existe = actuels.includes(moisCode);
-    const misAJour = existe ? actuels.filter((x) => x !== moisCode) : [...actuels, moisCode];
-    setMoisParMembre((prev) => ({ ...prev, [membre.id]: misAJour }));
-    tracerAudit(
-      'COTISATION',
-      `${membre.nom} : mois ${moisCode} ${existe ? 'retire' : 'valide'} (${misAJour.length} mois)`
-    );
-    showToast(
-      `${membre.nom} : ${moisCode} ${existe ? 'retire' : 'ajoute'} (${misAJour.length} mois)`
-    );
-    if (banqueReliee) {
-      ajouterNotificationBanque(
-        `Cotisation ${moisCode} ${existe ? 'annulee' : 'validee'} pour ${membre.nom}.`
-      );
-    }
+  const getMoisMembre = (membre, index = 0) => {
+    const baseMois = Array.isArray(membre && (membre.moisCotises || membre.mois_cotises || membre.mois))
+      ? (membre.moisCotises || membre.mois_cotises || membre.mois).filter(Boolean)
+      : [];
+    const locaux = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index));
+    const moisLocaux = locaux
+      .map((p) => String((p && (p.month || p.mois)) || "").trim())
+      .filter(Boolean);
+    return Array.from(new Set([...baseMois, ...moisLocaux]));
   };
 
 
@@ -1913,17 +1924,16 @@ export default function App() {
     }
   };
 
-  const getTotalCotiseMembre = (membre, index = 0) => { const b = Number(membre?.totalCotise ?? membre?.total_cotise ?? membre?.totalContributions ?? 0) || 0; const l = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index)).reduce((s, p) => s + (Number(p?.amount ?? p?.montant) || 0), 0); return Math.max(b, 0) + l; };
-
-  const imprimerEtatFinancierPdf = (membre, index = 0) => {
-    setEtatFinancierMembre({
-      ...membre,
-      _totalCotise: getTotalCotiseMembre(membre, index),
-      _mois: getMoisMembre(membre, index),
-    });
-    setTimeout(() => {
-      window.print();
-    }, 150);
+  const getTotalCotiseMembre = (membre, index = 0) => {
+    const baseVal = Number(
+      (membre && (membre.totalCotise ?? membre.total_cotise ?? membre.totalContributions)) ?? 0
+    ) || 0;
+    const locaux = lireEncaissementsLocauxMuziki().filter((p) => matcherPaiementMembreMuziki(p, membre, index));
+    const sommeLocaux = locaux.reduce(
+      (sum, p) => sum + (Number(p && (p.amount ?? p.montant)) || 0),
+      0
+    );
+    return Math.max(baseVal, 0) + sommeLocaux;
   };
 
   const envoyerEtatFinancierMail = (membre, index = 0) => {
@@ -2243,24 +2253,6 @@ const lireTotalEncaissementsLocaux = () => {
   }
 };
 /* MUZIKI_LOCAL_SOLDE_HELPER_END */
-/* MUZIKI_TABLE_COTISATIONS_SYNC_START */
-const lireEncaissementsLocauxMuziki = () => {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return [];
-    const parsed = JSON.parse(window.localStorage.getItem("muziki_encaissements_membres") || "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch { return []; }
-};
-const matcherPaiementMembreMuziki = (p, m, idx = 0) => {
-  if (!p || typeof p !== "object") return false;
-  const nm = String(m?.nom || m?.name || "").trim().toLowerCase();
-  const np = String(p.member || p.membre || p.nom || "").trim().toLowerCase();
-  if (nm && np && nm === np) return true;
-  const im = String(m?.id ?? m?.memberId ?? idx).trim();
-  const ip = String(p.memberId ?? p.membreId ?? p.member_id ?? "").trim();
-  return Boolean(im && ip && im === ip);
-};
-/* MUZIKI_TABLE_COTISATIONS_SYNC_END */
 
 const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.solde) : NaN;
   const totalEncaissementsLocaux = lireTotalEncaissementsLocaux();
@@ -10065,6 +10057,7 @@ if (typeof document !== "undefined") {
   setTimeout(applyMuzikiTopBarLayout, 150);
   setTimeout(applyMuzikiTopBarLayout, 600);
 }
+
 
 
 
