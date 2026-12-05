@@ -81,26 +81,52 @@ const matcherPaiementMembreMuziki = (paiement, membre, index = 0) => {
   return Boolean(idMembre && idPaiement && idMembre === idPaiement);
 };
 /* MUZIKI_MODULE_PAYMENTS_HELPERS_END */
+/* MUZIKI_DEDUP_MEMBRES_START */
+const dedupliquerMembresMuziki = (liste) => {
+  if (!Array.isArray(liste)) return [];
+  const vus = new Set();
+  return liste.filter((m, idx) => {
+    const nom = String((m && (m.nom || m.name)) || "").trim().toLowerCase();
+    const id = String((m && (m.id ?? m.memberId)) || "").trim().toLowerCase();
+    const cle = nom || id || `idx_${idx}`;
+    if (vus.has(cle)) return false;
+    vus.add(cle);
+    return true;
+  });
+};
+/* MUZIKI_DEDUP_MEMBRES_END */
 const formaterMontant = (montant, devise) => {
   const valeur = Number(montant);
   const montantSecurise = Number.isFinite(valeur) ? valeur : 0;
-  const brut = String(devise || 'XAF').trim();
-  const codeDevise = brut.toUpperCase();
-  const estCfa = codeDevise === 'XAF' || codeDevise === 'XOF' || codeDevise === 'FCFA' || codeDevise.includes('CFA') || codeDevise === 'EUR';
-  if (estCfa && (codeDevise !== 'EUR' || String(typeof deviseDefaut !== 'undefined' ? deviseDefaut : '').toUpperCase().includes('XAF') || String(typeof deviseDefaut !== 'undefined' ? deviseDefaut : '').toUpperCase().includes('CFA'))) {
+  const defDev = typeof deviseDefaut !== "undefined" ? String(deviseDefaut || "").trim() : "";
+  const cand = String(devise || defDev || "XAF").trim();
+  const upperCand = cand.toUpperCase();
+  const upperDef = defDev.toUpperCase();
+  const estCfa =
+    upperCand.includes("XAF") ||
+    upperCand.includes("XOF") ||
+    upperCand.includes("FCFA") ||
+    upperCand.includes("CFA") ||
+    upperDef.includes("XAF") ||
+    upperDef.includes("XOF") ||
+    upperDef.includes("FCFA") ||
+    upperDef.includes("CFA") ||
+    upperCand === "EUR" ||
+    cand === "";
+  if (estCfa) {
     const arrondi = Math.round(montantSecurise);
-    const fmt = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-    return `${arrondi < 0 ? '-' : ''}${fmt} FCFA`;
+    const fmt = Math.abs(arrondi).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    return `${arrondi < 0 ? "-" : ""}${fmt} FCFA`;
   }
-  const isoCurrency = codeDevise === '' ? 'EUR' : codeDevise.slice(0, 3);
+  const isoCurrency = upperCand.slice(0, 3) || "XAF";
   try {
-    return new Intl.NumberFormat('fr-FR', {
-      style: 'currency',
+    return new Intl.NumberFormat("fr-FR", {
+      style: "currency",
       currency: isoCurrency,
       maximumFractionDigits: 2,
     }).format(montantSecurise);
   } catch {
-    return `${montantSecurise.toLocaleString('fr-FR')} ${isoCurrency}`;
+    return `${montantSecurise.toLocaleString("fr-FR")} ${isoCurrency}`;
   }
 };
 
