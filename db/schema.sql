@@ -57,7 +57,8 @@ CREATE TABLE IF NOT EXISTS stripe_events (
 CREATE TABLE IF NOT EXISTS members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
-  first_name, last_name TEXT NOT NULL,
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
   email TEXT,
   phone TEXT,
   status TEXT NOT NULL DEFAULT 'active',
