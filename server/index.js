@@ -682,7 +682,8 @@ function memberFromRow(row) {
   const details = row.details && typeof row.details === "object" ? row.details : {};
   return {
     id: row.id,
-    nom: details.nom || row.full_name,
+    nom: details.nom || row.last_name || '',
+    prenom: details.prenom || row.first_name || '',
     prenom: details.prenom || "",
     telephone: row.phone || "",
     email: row.email || "",
@@ -704,7 +705,7 @@ function memberFromRow(row) {
 app.get("/api/members", async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, full_name, email, phone, status, details, created_at
+      `SELECT id, first_name, last_name, email, phone, status, details, created_at
        FROM members
        WHERE association_id = $1
        ORDER BY created_at DESC`,
@@ -729,7 +730,7 @@ app.post("/api/members/bulk", async (req, res) => {
     const value = typeof item === "string"
       ? item
       : item && typeof item === "object"
-        ? item.full_name || [item.prenom, item.nom].filter(Boolean).join(" ")
+        ? item.first_name || [item.prenom, item.nom].filter(Boolean).join(" ")
         : "";
     const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
     if (!name || name.length > 255) {
@@ -742,12 +743,12 @@ app.post("/api/members/bulk", async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `INSERT INTO members (association_id, full_name, status, details)
+      `INSERT INTO members (association_id, first_name, last_name, status, details)
        SELECT $1, n.name, 'retard', jsonb_build_object('nom', n.name, 'prenom', '', 'devise', 'EUR')
        FROM unnest($2::text[]) AS n(name)
        WHERE NOT EXISTS (
          SELECT 1 FROM members m
-         WHERE m.association_id = $1 AND LOWER(m.full_name) = LOWER(n.name)
+         WHERE m.association_id = $1 AND LOWER(CONCAT_WS(' ', m.first_name, m.last_name)) = LOWER(n.name)
        )
        RETURNING id`,
       [req.associationId, names],
@@ -794,10 +795,9 @@ app.post("/api/members", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `INSERT INTO members (
-         association_id, full_name, email, phone, status, details
+      `INSERT INTO members (association_id, first_name, last_name, email, phone, status, details
        ) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, ''), 'retard', $5::jsonb)
-       RETURNING id, full_name, email, phone, status, details, created_at`,
+       RETURNING id, first_name, last_name, email, phone, status, details, created_at`,
       [
         req.associationId,
         fullName,

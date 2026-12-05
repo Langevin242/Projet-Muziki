@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS stripe_events (
 CREATE TABLE IF NOT EXISTS members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
-  full_name TEXT NOT NULL,
+  first_name, last_name TEXT NOT NULL,
   email TEXT,
   phone TEXT,
   status TEXT NOT NULL DEFAULT 'active',
@@ -109,7 +109,7 @@ CREATE INDEX IF NOT EXISTS users_association_idx ON users (association_id);
 CREATE UNIQUE INDEX IF NOT EXISTS users_login_id_ci_idx ON users (LOWER(login_id));
 CREATE INDEX IF NOT EXISTS subscriptions_association_idx ON subscriptions (association_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS stripe_events_association_idx ON stripe_events (association_id, processed_at DESC);
-CREATE INDEX IF NOT EXISTS members_association_idx ON members (association_id, full_name);
+CREATE INDEX IF NOT EXISTS members_association_idx ON public.members (last_name, first_name);
 CREATE INDEX IF NOT EXISTS contributions_association_idx ON contributions (association_id, paid_at DESC);
 CREATE INDEX IF NOT EXISTS transactions_association_idx ON transactions (association_id, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS minutes_association_idx ON minutes (association_id, meeting_at DESC);
