@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./PaginationMembres";
 
 export default function TresorerieModule({
