@@ -1,3 +1,31 @@
+/* MUZIKI_FIRST_LAST_NAME_START */
+const getFirstNameMuziki = (m) => {
+  if (!m || typeof m !== "object") return "";
+  const det = m.details && typeof m.details === "object" ? m.details : {};
+  return String(
+    m.first_name ?? m.firstName ?? m.prenom ?? det.first_name ?? det.firstName ?? det.prenom ?? ""
+  ).trim();
+};
+
+const getLastNameMuziki = (m) => {
+  if (!m || typeof m !== "object") return "";
+  const det = m.details && typeof m.details === "object" ? m.details : {};
+  return String(
+    m.last_name ?? m.lastName ?? m.nom ?? det.last_name ?? det.lastName ?? det.nom ?? ""
+  ).trim();
+};
+
+const formatMemberFirstLastMuziki = (m, fallback = "Membre") => {
+  if (!m) return fallback;
+  if (typeof m === "string") return m.trim() || fallback;
+  const fn = getFirstNameMuziki(m);
+  const ln = getLastNameMuziki(m);
+  const combined = `${fn} ${ln}`.trim();
+  if (combined) return combined;
+  const legacy = String((m.first_name && m.last_name ? ${m.first_name} .trim() : (m.first_name || m.last_name || m.name || '')) ?? m.name ?? m.nomComplet ?? m.fullName ?? "").trim();
+  return legacy || fallback;
+};
+/* MUZIKI_FIRST_LAST_NAME_END */
 import {
   ACCESS_STATE_STORAGE_KEY,
   evaluatePasswordRules,
