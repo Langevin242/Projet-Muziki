@@ -73,22 +73,68 @@ const lireEncaissementsLocauxMuziki = () => {
 
 const matcherPaiementMembreMuziki = (paiement, membre, index = 0) => {
   if (!paiement || typeof paiement !== "object") return false;
-  const nomMembre = String((membre && (membre.nom || membre.name)) || "").trim().toLowerCase();
-  const nomPaiement = String(paiement.member || paiement.membre || paiement.nom || "").trim().toLowerCase();
-  if (nomMembre && nomPaiement && nomMembre === nomPaiement) return true;
-  const idMembre = String((membre && (membre.id ?? membre.memberId ?? index)) ?? "").trim();
+  const idMembre = String((membre && (membre.id ?? membre.memberId)) || "").trim();
   const idPaiement = String(paiement.memberId ?? paiement.membreId ?? paiement.member_id ?? "").trim();
-  return Boolean(idMembre && idPaiement && idMembre === idPaiement);
+  if (idMembre && idPaiement && idMembre === idPaiement) return true;
+
+  const identMembre = formatIdentiteMembreMuziki(membre, "").toLowerCase();
+  const identPaiement = String(
+    paiement.memberFullName || paiement.membreComplet || paiement.member || paiement.membre || paiement.nom || ""
+  ).trim().toLowerCase();
+  if (identMembre && identPaiement && identMembre === identPaiement) return true;
+
+  const nomMembre = getNomFamilleMembreMuziki(membre).toLowerCase();
+  const prenomMembre = getPrenomMembreMuziki(membre).toLowerCase();
+  const nomPaiement = String(paiement.member || paiement.membre || paiement.nom || "").trim().toLowerCase();
+  const prenomPaiement = String(paiement.prenom || paiement.firstName || "").trim().toLowerCase();
+  if (nomMembre && nomPaiement && nomMembre === nomPaiement) {
+    if (prenomMembre && prenomPaiement) return prenomMembre === prenomPaiement;
+    return !prenomMembre;
+  }
+  return false;
 };
 /* MUZIKI_MODULE_PAYMENTS_HELPERS_END */
+/* MUZIKI_MEMBER_IDENTITY_START */
+const getPrenomMembreMuziki = (m) =>
+  String((m && (m.prenom || m.firstName || m.firstname || m.given_name)) || "").trim();
+
+const getNomFamilleMembreMuziki = (m) =>
+  String((m && (m.nom || m.lastName || m.lastname || m.family_name)) || "").trim();
+
+const formatIdentiteMembreMuziki = (m, fallback = "Membre") => {
+  const prenom = getPrenomMembreMuziki(m);
+  const nom = getNomFamilleMembreMuziki(m);
+  const complet = `${prenom} ${nom}`.trim();
+  if (complet) return complet;
+  const brut = String((m && (m.name || m.nomComplet || m.fullName)) || "").trim();
+  return brut || fallback;
+};
+
+const validerNomPrenomObligatoiresMuziki = (prenomVal, nomVal, notifyFn) => {
+  const p = String(prenomVal || "").trim();
+  const n = String(nomVal || "").trim();
+  if (!p || !n) {
+    const msg = "Le prénom et le nom sont obligatoires pour ajouter un membre.";
+    if (typeof notifyFn === "function") notifyFn(msg);
+    else if (typeof window !== "undefined") window.alert(msg);
+    return false;
+  }
+  return true;
+};
+/* MUZIKI_MEMBER_IDENTITY_END */
 /* MUZIKI_DEDUP_MEMBRES_START */
 const dedupliquerMembresMuziki = (liste) => {
   if (!Array.isArray(liste)) return [];
   const vus = new Set();
   return liste.filter((m, idx) => {
-    const nom = String((m && (m.nom || m.name)) || "").trim().toLowerCase();
     const id = String((m && (m.id ?? m.memberId)) || "").trim().toLowerCase();
-    const cle = nom || id || `idx_${idx}`;
+    if (id) {
+      if (vus.has(`id:${id}`)) return false;
+      vus.add(`id:${id}`);
+      return true;
+    }
+    const ident = formatIdentiteMembreMuziki(m, "").toLowerCase().replace(/\s+/g, " ");
+    const cle = ident ? `pn:${ident}` : `idx_${idx}`;
     if (vus.has(cle)) return false;
     vus.add(cle);
     return true;
@@ -1967,7 +2013,7 @@ export default function App() {
     const totalDetteMembre = getTotalPretsDuMembre(membre.nom);
     const totalCotise = getTotalCotiseMembre(membre, index);
     const moisListe = getMoisMembre(membre, index);
-    const sujet = encodeURIComponent(`Muziki - Etat financier de ${membre.nom}`);
+    const sujet = encodeURIComponent(`Muziki - Etat financier de ${formatIdentiteMembreMuziki(typeof m !== 'undefined' ? m : membre)}`);
     const corps = encodeURIComponent(
       [
         `Bonjour ${(membre.nom) || "membre"},`,
@@ -1988,7 +2034,7 @@ export default function App() {
       showToast(`Mail prepare pour ${membre.email}`);
     } else {
       window.location.href = `mailto:?subject=${sujet}&body=${corps}`;
-      showToast(`Aucun email enregistre pour ${membre.nom} : brouillon ouvert`);
+      showToast(`Aucun email enregistre pour ${formatIdentiteMembreMuziki(typeof m !== 'undefined' ? m : membre)} : brouillon ouvert`);
     }
   };
 
@@ -4215,7 +4261,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
                     Membres en retard ({membresNonAJour.length})
                   </p>
-                  <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m, idx) => (<option key={m.id} value={m.id}>{m.nom}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun membre en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif membre :</strong> {notificationsMembres[0].message}</div>)}</div>
+                  <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m, idx) => (<option key={m.id} value={m.id}>{formatIdentiteMembreMuziki(typeof m !== 'undefined' ? m : membre)}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun membre en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif membre :</strong> {notificationsMembres[0].message}</div>)}</div>
                   {membresNonAJour.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '12px', color: '#059669', fontWeight: '600' }}>
                       {membres.length === 0
