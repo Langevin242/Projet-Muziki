@@ -107,52 +107,48 @@ ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative"
 }
 
 function welcomeMessage(from, to) {
+  const logoUrl = "https://muzikigo.onrender.com/logo-m.png";
+  const supportMail = "langevincom+support@gmail.com";
+  const relationMail = "langevincom+relation@gmail.com";
+
+  const bodyHtml = `
+<div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
+  <div style="margin-bottom: 16px;">
+    <img src="${logoUrl}" alt="Logo Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
+  </div>
+  <p>Bienvenue sur Muziki !</p>
+  <p>Votre espace de gestion associative est prêt. Connectez-vous pour organiser vos membres, suivre les cotisations et piloter la trésorerie.</p>
+  <p><strong>Modules disponibles :</strong><br />
+  - <strong>Président</strong> : pilotage global, tableaux de bord et paramètres d'accès.<br />
+  - <strong>Trésorerie</strong> : suivi des cotisations, encaissements, dépenses et reçus.<br />
+  - <strong>Secrétariat</strong> : gestion des adhérents, réunions, comptes rendus et documents.</p>
+  <p>
+    Support : <a href="mailto:${supportMail}">${supportMail}</a><br />
+    Relation client : <a href="mailto:${relationMail}">${relationMail}</a>
+  </p>
+  <p>L'équipe Muziki</p>
+</div>`.trim();
+
+  const bodyText = [
+    "Bienvenue sur Muziki !",
+    "",
+    "Votre espace de gestion associative est prêt.",
+    "- Président : pilotage global, tableaux de bord et paramètres d'accès.",
+    "- Trésorerie : suivi des cotisations, encaissements, dépenses et reçus.",
+    "- Secrétariat : gestion des adhérents, réunions, comptes rendus et documents.",
+    "",
+    `Support : ${supportMail}`,
+    `Relation client : ${relationMail}`,
+    "",
+    "L'équipe Muziki",
+  ].join("\n");
+
   return {
-    from, to, subject: "Bienvenue sur Muziki",
-    text: "<div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
-  <div style="margin-bottom: 16px;">
-    <img src="https://muzikigo.onrender.com/logo-m.png" alt="Logo Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
-  </div>
-  <p>Bienvenue sur Muziki !</p>
-  <p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p>
-  <p><a href="https://muzikigo.onrender.com">Accéder à Muziki</a></p>
-  <p>L'équipe Muziki</p>
-  <hr style="border: none; border-top: 1px solid #cccccc; margin: 20px 0;" />
-  <p><strong>NOTICE MUZIKI — LES MODULES</strong></p>
-  <p><strong>Président :</strong> pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans <strong>Paramètres</strong>.</p>
-  <p><strong>Trésorerie :</strong> suivez les cotisations, recettes et dépenses et préparez les reçus.</p>
-  <p><strong>Secrétariat :</strong> organisez les informations et documents de la vie associative.</p>
-  <p>Après connexion, ouvrez <strong>Paramètres</strong> dans le menu Président pour compléter l'identité de l'association et les accès du bureau.</p>
-  <p>
-    Support : <a href="mailto:langevincom+support@gmail.com">langevincom+support@gmail.com</a><br />
-    Relation client : <a href="mailto:langevincom+relation@gmail.com">langevincom+relation@gmail.com</a>
-  </p>
-</div>\n\nL'équipe Muziki",
-    html: `
-${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p><div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
-  <div style="margin-bottom: 16px;">
-    <img src="https://muzikigo.onrender.com/logo-m.png" alt="Logo Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
-  </div>
-  <p>Bienvenue sur Muziki !</p>
-  <p>Muziki aide les associations à structurer et suivre leur vie quotidienne. Connectez-vous et complétez les informations de votre association dans <strong>Paramètres</strong>.</p>
-  <p><a href="https://muzikigo.onrender.com">Accéder à Muziki</a></p>
-  <p>L'équipe Muziki</p>
-  <hr style="border: none; border-top: 1px solid #cccccc; margin: 20px 0;" />
-  <p><strong>NOTICE MUZIKI — LES MODULES</strong></p>
-  <p><strong>Président :</strong> pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans <strong>Paramètres</strong>.</p>
-  <p><strong>Trésorerie :</strong> suivez les cotisations, recettes et dépenses et préparez les reçus.</p>
-  <p><strong>Secrétariat :</strong> organisez les informations et documents de la vie associative.</p>
-  <p>Après connexion, ouvrez <strong>Paramètres</strong> dans le menu Président pour compléter l'identité de l'association et les accès du bureau.</p>
-  <p>
-    Support : <a href="mailto:langevincom+support@gmail.com">langevincom+support@gmail.com</a><br />
-    Relation client : <a href="mailto:langevincom+relation@gmail.com">langevincom+relation@gmail.com</a>
-  </p>
-</div></p><p>L'équipe Muziki</p>`,
-    attachments: [
-      { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
-      { filename: "notice-modules-muziki.txt", content: notice, contentType: "text/plain; charset=utf-8" },
-    ],
+    from,
+    to,
+    subject: "Bienvenue sur Muziki - lancez l'espace de votre association",
+    text: bodyText,
+    html: bodyHtml,
   };
 }
 
@@ -386,6 +382,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
   }
   return { router, sendPendingWelcome };
 }
+
 
 
 
