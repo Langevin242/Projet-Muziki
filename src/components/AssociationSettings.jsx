@@ -85,6 +85,8 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
     reader.onload = () => update("logo", String(reader.result));
     reader.onerror = () => setError("Lecture du logo impossible.");
     reader.readAsDataURL(file);
+    }
+  };
             <fieldset style={section}><legend>Abonnement Muziki (5,99 € / mois)</legend>
               <span>Statut Muziki : {form.subscription?.status || "indisponible"} — Stripe : {form.subscription?.stripe_status || "non confirmé"} {form.subscription?.current_period_end ? `— échéance ${new Date(form.subscription.current_period_end).toLocaleDateString("fr-FR")}` : ""}</span>
               <button type="button" onClick={openCheckout}>Ouvrir le paiement Stripe</button>
