@@ -26,6 +26,87 @@ const formatMemberFirstLastMuziki = (m, fallback = "Membre") => {
   return legacy || fallback;
 };
 /* MUZIKI_FIRST_LAST_NAME_END */
+/* MUZIKI_SORT_PAGINATION_START */
+const trierMembresParNomPrenomMuziki = (liste) => {
+  if (!Array.isArray(liste)) return [];
+  const base = typeof dedupliquerMembresMuziki === "function" ? dedupliquerMembresMuziki(liste) : [...liste];
+  return [...base].sort((a, b) => {
+    const detA = a && a.details && typeof a.details === "object" ? a.details : {};
+    const detB = b && b.details && typeof b.details === "object" ? b.details : {};
+
+    const lastA = String(a?.last_name ?? a?.lastName ?? a?.nom ?? detA.last_name ?? detA.nom ?? "").trim().toLowerCase();
+    const lastB = String(b?.last_name ?? b?.lastName ?? b?.nom ?? detB.last_name ?? detB.nom ?? "").trim().toLowerCase();
+    if (lastA !== lastB) return lastA.localeCompare(lastB, "fr");
+
+    const firstA = String(a?.first_name ?? a?.firstName ?? a?.prenom ?? detA.first_name ?? detA.prenom ?? "").trim().toLowerCase();
+    const firstB = String(b?.first_name ?? b?.firstName ?? b?.prenom ?? detB.first_name ?? detB.prenom ?? "").trim().toLowerCase();
+    return firstA.localeCompare(firstB, "fr");
+  });
+};
+
+const MuzikiPaginatedRows = ({ items, pageSize = 25, renderRow }) => {
+  const [page, setPage] = React.useState(1);
+  const [showAll, setShowAll] = React.useState(false);
+
+  const sortedItems = React.useMemo(() => trierMembresParNomPrenomMuziki(items), [items]);
+  const totalItems = sortedItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+  React.useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const visibleItems = React.useMemo(() => {
+    if (showAll || totalItems <= pageSize) return sortedItems;
+    const start = (page - 1) * pageSize;
+    return sortedItems.slice(start, start + pageSize);
+  }, [sortedItems, page, pageSize, showAll, totalItems]);
+
+  return (
+    <>
+      {visibleItems.map((item, idx) => renderRow(item, showAll ? idx : (page - 1) * pageSize + idx))}
+      {totalItems > pageSize && (
+        <tr>
+          <td colSpan={10} style={{ padding: "10px 8px", textAlign: "center", borderTop: "1px solid #e5e7eb" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "center", alignItems: "center", fontSize: "13px" }}>
+              {!showAll && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page <= 1}
+                    style={{ padding: "4px 10px", borderRadius: "6px", border: "1px solid #d1d5db", cursor: page <= 1 ? "not-allowed" : "pointer" }}
+                  >
+                    ← Précédent
+                  </button>
+                  <span>
+                    Page <strong>{page}</strong> / {totalPages} ({totalItems} membres)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    disabled={page >= totalPages}
+                    style={{ padding: "4px 10px", borderRadius: "6px", border: "1px solid #d1d5db", cursor: page >= totalPages ? "not-allowed" : "pointer" }}
+                  >
+                    Suivant →
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                style={{ padding: "4px 10px", borderRadius: "6px", border: "1px solid #d1d5db", background: "#f9fafb", cursor: "pointer" }}
+              >
+                {showAll ? `Paginer (${pageSize}/page)` : `Tout afficher (${totalItems})`}
+              </button>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+};
+/* MUZIKI_SORT_PAGINATION_END */
 import {
   ACCESS_STATE_STORAGE_KEY,
   evaluatePasswordRules,
