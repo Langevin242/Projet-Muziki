@@ -22,7 +22,7 @@ const formatMemberFirstLastMuziki = (m, fallback = "Membre") => {
   const ln = getLastNameMuziki(m);
   const combined = `${fn} ${ln}`.trim();
   if (combined) return combined;
-  const legacy = String((m.first_name && m.last_name ? ${m.first_name} .trim() : (m.first_name || m.last_name || m.name || '')) ?? m.name ?? m.nomComplet ?? m.fullName ?? "").trim();
+    const legacy = String(m.full_name ?? m.name ?? m.nomComplet ?? m.fullName ?? "").trim();
   return legacy || fallback;
 };
 /* MUZIKI_FIRST_LAST_NAME_END */
