@@ -105,6 +105,8 @@ export function CoucheInstallationMuziki() {
     setAfficherModalInstall(false);
   };
 
+  const [etapeDoubleValidation, setEtapeDoubleValidation] = useState(false);
+  const [messagePaiement, setMessagePaiement] = useState("");
   useEffect(() => {
     const changeTheme = (event) => {
       const themeId = event.detail;

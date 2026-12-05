@@ -579,15 +579,13 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
     country: text(body.country),
     currency: text(body.currency).toUpperCase(),
     contribution: Number(body.contribution),
-    receiptFooter: text(body.receiptFooter),
   };
   const accounts = body.accounts;
   if (name.length < 2 || name.length > 200 || !settings.presidentName ||
       settings.presidentName.length > 200 || !settings.country || settings.country.length > 100 ||
       !/^[A-Z]{3}$/.test(settings.currency) ||
       !Number.isFinite(settings.contribution) || settings.contribution < 0 || settings.contribution > 100000000 ||
-      settings.motto.length > 120 || settings.address.length > 500 || settings.phone.length > 100 ||
-      settings.receiptFooter.length > 1000 || settings.logo.length > 500000 ||
+      settings.motto.length > 120 || settings.address.length > 500 || settings.phone.length > 100 || settings.logo.length > 500000 ||
       (settings.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(settings.logo)) ||
       !accounts || typeof accounts !== "object") {
     return res.status(400).json({ error: "Paramètres invalides." });

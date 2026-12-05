@@ -1,3 +1,13 @@
+const purgerEtatLocalCompte = () => {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    Object.keys(window.localStorage).forEach((k) => {
+      if (/^(muziki_|mouziki_)(compte|session|brouillon|etat_)/i.test(k)) {
+        window.localStorage.removeItem(k);
+      }
+    });
+  } catch {}
+};
 /* MUZIKI_SAFE_SORT_LAST_FIRST_START */
 const trierMembresLastFirstMuziki = (liste) => {
   if (!Array.isArray(liste)) return [];
@@ -181,7 +191,7 @@ if (typeof window !== "undefined") {
   }
 }
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
-const COTISATION_MENSUELLE = 2000;
+const COTISATION_MENSUELLE = 0;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
@@ -222,11 +232,27 @@ const matcherPaiementMembreMuziki = (paiement, membre, index = 0) => {
 };
 /* MUZIKI_MODULE_PAYMENTS_HELPERS_END */
 /* MUZIKI_MEMBER_IDENTITY_START */
-const getPrenomMembreMuziki = (m) =>
-  String((m && (m.prenom || m.firstName || m.firstname || m.given_name)) || "").trim();
+const getPrenomMembreMuziki = (m) => {
+  const obj = m && typeof m === "object" ? (m.membre || m.user || m.data || m) : null;
+  const det = obj?.details && typeof obj.details === "object" ? obj.details : (m?.details && typeof m.details === "object" ? m.details : {});
+  return String(
+    obj?.prenom ?? obj?.["prénom"] ?? obj?.first_name ?? obj?.firstName ?? obj?.firstname ?? obj?.given_name ??
+    det?.prenom ?? det?.["prénom"] ?? det?.first_name ?? det?.firstName ??
+    m?.prenom ?? m?.["prénom"] ?? m?.first_name ?? m?.firstName ?? m?.firstname ?? m?.given_name ??
+    ""
+  ).trim();
+};
 
-const getNomFamilleMembreMuziki = (m) =>
-  String((m && (m.nom || m.lastName || m.lastname || m.family_name)) || "").trim();
+const getNomFamilleMembreMuziki = (m) => {
+  const obj = m && typeof m === "object" ? (m.membre || m.user || m.data || m) : null;
+  const det = obj?.details && typeof obj.details === "object" ? obj.details : (m?.details && typeof m.details === "object" ? m.details : {});
+  return String(
+    obj?.nom ?? obj?.last_name ?? obj?.lastName ?? obj?.lastname ?? obj?.family_name ?? obj?.nom_famille ?? obj?.nomFamille ??
+    det?.nom ?? det?.last_name ?? det?.lastName ?? det?.nom_famille ??
+    m?.nom ?? m?.last_name ?? m?.lastName ?? m?.lastname ?? m?.family_name ?? m?.nom_famille ?? m?.nomFamille ??
+    ""
+  ).trim();
+};
 
 const formatIdentiteMembreMuziki = (m, fallback = "Membre") => {
   const prenom = getPrenomMembreMuziki(m);
@@ -278,7 +304,7 @@ const DEVISES_MUZIKI = [
 ];
 
 const resoudreDeviseCouranteMuziki = (deviseExplicite) => {
-  const stateDev = typeof deviseDefaut !== "undefined" ? String(deviseExplicite || deviseDefaut || "").trim() : String(deviseExplicite || "").trim();
+  const stateDev = String(deviseExplicite || "").trim();
   let storageDev = "";
   try {
     if (typeof window !== "undefined" && window.localStorage) {
@@ -299,8 +325,9 @@ const resoudreDeviseCouranteMuziki = (deviseExplicite) => {
   if (upper.includes("XOF") || upper.includes("UEMOA") || upper.includes("CFA OUEST")) return "XOF";
   if (upper.includes("XAF") || upper.includes("FCFA") || upper.includes("CFA")) return "XAF";
 
-  const autorises = ["EUR", "XAF", "XOF", "USD", "CDF"];
-  return autorises.includes(upper.slice(0, 3)) ? upper.slice(0, 3) : "EUR";
+  const codeIso = upper.slice(0, 3);
+  if (/^[A-Z]{3}$/.test(codeIso)) return codeIso;
+  return "EUR";
 };
 
 const formaterMontant = (montant, devise) => {
@@ -835,11 +862,20 @@ function getNomMembreSafe(m, idx = 0, overrides = null) {
   const obj = m.membre || m.user || m.data || m;
   const id = obj.id ?? m.id ?? "";
   const ov = (overrides && typeof overrides === "object" && id !== "" && overrides[String(id)]) || {};
+  const prenom = String(ov.prenom ?? ov.first_name ?? getPrenomMembreMuziki(m) ?? "").trim();
+  const nomFamille = String(ov.nom ?? ov.last_name ?? getNomFamilleMembreMuziki(m) ?? "").trim();
+  if (prenom || nomFamille) {
+    if (prenom && nomFamille) {
+      if (!nomFamille.toLowerCase().includes(prenom.toLowerCase())) {
+        return `${prenom} ${nomFamille}`.trim();
+      }
+    }
+    return `${prenom} ${nomFamille}`.trim();
+  }
   const list = [
-    ov.nom, ov.name, ov.nom_complet,
-    obj.nom, obj.name, obj.nom_complet, obj.nomComplet, obj.fullName, obj.displayName, obj.pseudo,
-    m.nom, m.name, m.nom_complet, m.membreNom,
-    [obj.prenom || m.prenom, obj.nom_famille || obj.nomFamille || m.nom_famille || m.nomFamille].filter(Boolean).join(" "),
+    ov.name, ov.nom_complet,
+    obj.name, obj.nom_complet, obj.nomComplet, obj.fullName, obj.displayName, obj.pseudo,
+    m.name, m.nom_complet, m.membreNom,
     obj.email || m.email,
     obj.telephone || m.telephone
   ];
@@ -853,17 +889,18 @@ function getNomMembreSafe(m, idx = 0, overrides = null) {
 
 function masquerDeviseRole() {
   try {
+    const g = typeof globalThis !== "undefined" ? globalThis : {};
     const vals = [
-      typeof vue !== "undefined" ? vue : "",
-      typeof role !== "undefined" ? role : "",
-      typeof roleActif !== "undefined" ? roleActif : "",
-      typeof profil !== "undefined" ? profil : "",
-      typeof profilActif !== "undefined" ? profilActif : "",
-      typeof moduleActif !== "undefined" ? moduleActif : "",
-      typeof ongletActif !== "undefined" ? ongletActif : "",
-      typeof modeActif !== "undefined" ? modeActif : "",
-      typeof ecranActif !== "undefined" ? ecranActif : "",
-      typeof pageActuelle !== "undefined" ? pageActuelle : ""
+      g.vue,
+      g.role,
+      g.roleActif,
+      g.profil,
+      g.profilActif,
+      g.moduleActif,
+      g.ongletActif,
+      g.modeActif,
+      g.ecranActif,
+      g.pageActuelle
     ].map((x) => String(x || "").toLowerCase());
 
     if (vals.some((v) => v.includes("tresor") || v.includes("president") || v.includes("secret"))) {
@@ -1065,7 +1102,7 @@ export default function App() {
       if (API_CONFIG.error || window.MUZIKI_AUTH_CONTEXT?.role !== "president") return;
       try {
         const response = await axios.get(`${API}/api/association/settings`, { headers: getApiAuthHeaders() });
-        if (active && currentRequest === requestId) setProfilAssociation({ nom: response.data.name, logo: response.data.logo, email: response.data.accounts.president, piedPage: response.data.receiptFooter });
+        if (active && currentRequest === requestId) setProfilAssociation({ nom: response.data.name, logo: response.data.logo, email: response.data.accounts.president });
       } catch (error) {
         console.error("Chargement du profil de l'association impossible :", error);
       }
@@ -1719,7 +1756,7 @@ export default function App() {
   const construireMessageContact = (membre) => {
     const m = membre || membreAContacter || {};
     const detteM = typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre(m.nom) : 0;
-    const cotisMt = typeof COTISATION_MENSUELLE !== "undefined" ? COTISATION_MENSUELLE : 2000;
+    const cotisMt = typeof COTISATION_MENSUELLE !== "undefined" ? COTISATION_MENSUELLE : 0;
     const dev = String(typeof deviseDefaut !== "undefined" ? deviseDefaut : "EUR").replace(/\$\s*EUR/gi, "EUR") || "EUR";
     const corpsMsg = detteM > 0
       ? `Nous faisons le point sur votre situation financière au sein de l'association : votre suivi prêt/dette affiche actuellement ${Number(detteM).toLocaleString()} ${dev}. Nous restons à votre disposition pour convenir des modalités de règlement.`
@@ -2186,7 +2223,7 @@ export default function App() {
     const totalDetteMembre = getTotalPretsDuMembre(membre.nom);
     const totalCotise = getTotalCotiseMembre(membre, index);
     const moisListe = getMoisMembre(membre, index);
-    const sujet = encodeURIComponent(`Muziki - Etat financier de ${formatIdentiteMembreMuziki(typeof m !== 'undefined' ? m : membre)}`);
+    const sujet = encodeURIComponent(`Muziki - Etat financier de ${formatIdentiteMembreMuziki(membre)}`);
     const corps = encodeURIComponent(
       [
         `Bonjour ${(membre.nom) || "membre"},`,
@@ -2207,7 +2244,7 @@ export default function App() {
       showToast(`Mail prepare pour ${membre.email}`);
     } else {
       window.location.href = `mailto:?subject=${sujet}&body=${corps}`;
-      showToast(`Aucun email enregistre pour ${formatIdentiteMembreMuziki(typeof m !== 'undefined' ? m : membre)} : brouillon ouvert`);
+      showToast(`Aucun email enregistre pour ${formatIdentiteMembreMuziki(membre)} : brouillon ouvert`);
     }
   };
 
@@ -2611,7 +2648,6 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
       `*DETAIL COTISATIONS PAR MEMBRE*`,
       ...(lignesMembres.length > 0 ? lignesMembres : ['Aucun membre enregistre']),
       ...(noteReunion.trim() ? ['', `*NOTES*`, noteReunion.trim()] : []),
-      ...(profilAssociation.piedPage ? ['', profilAssociation.piedPage] : []),
     ].join('\n');
   };
 
@@ -3194,14 +3230,14 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
           currentNames.forEach((nomComplet) => {
             if (!prevSet.has(nomComplet.toLowerCase())) {
               const [nPart, ...pPart] = nomComplet.split(/\s+/);
-              ajouterNotificationPresident("AJOUT", { nom: nPart, prenom: pPart.join(" ") });
+              if (typeof globalThis !== "undefined" && typeof globalThis.ajouterNotificationPresident === "function") { globalThis.ajouterNotificationPresident("AJOUT", { nom: nPart, prenom: pPart.join(" ") }); } else if (typeof showToast === "function") { showToast(`Nouveau membre : ${nomComplet}`); }
             }
           });
 
           previousMembresRef.current.forEach((nomComplet) => {
             if (!currSet.has(nomComplet.toLowerCase())) {
               const [nPart, ...pPart] = nomComplet.split(/\s+/);
-              ajouterNotificationPresident("RETRAIT", { nom: nPart, prenom: pPart.join(" ") }, "Retrait membre");
+              if (typeof globalThis !== "undefined" && typeof globalThis.ajouterNotificationPresident === "function") { globalThis.ajouterNotificationPresident("RETRAIT", { nom: nPart, prenom: pPart.join(" ") }, "Retrait membre"); } else if (typeof showToast === "function") { showToast(`Retrait membre : ${nomComplet}`); }
             }
           });
         }
@@ -3482,7 +3518,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
           <button type="submit">Se connecter</button>
         </form>
       </div>}
-      {settingsOpen && apiRole === "president" && <AssociationSettings api={API} headers={getApiAuthHeaders} onClose={() => setSettingsOpen(false)} onSaved={(form, session) => { definirContexteApi(session); setProfilAssociation({ nom: form.name, logo: form.logo, email: form.accounts.president.email, piedPage: form.receiptFooter }); showToast("Paramètres enregistrés."); }} />}
+      {settingsOpen && apiRole === "president" && <AssociationSettings api={API} headers={getApiAuthHeaders} onClose={() => setSettingsOpen(false)} onSaved={(form, session) => { definirContexteApi(session); setProfilAssociation({ nom: form.name, logo: form.logo, email: form.accounts.president.email }); showToast("Paramètres enregistrés."); }} />}
       {superAdminOpen && apiRole === "super_admin" && <SuperAdmin api={API} headers={getApiAuthHeaders} onClose={() => setSuperAdminOpen(false)} />}
       {toast.show && (
         <div
@@ -4434,7 +4470,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
                     Membres en retard ({membresNonAJour.length})
                   </p>
-                  <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m, idx) => (<option key={m.id} value={m.id}>{formatIdentiteMembreMuziki(typeof m !== 'undefined' ? m : membre)}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun membre en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif membre :</strong> {notificationsMembres[0].message}</div>)}</div>
+                  <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m, idx) => (<option key={m.id} value={m.id}>{formatIdentiteMembreMuziki(m)}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun m en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif m :</strong> {notificationsMembres[0].message}</div>)}</div>
                   {membresNonAJour.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '12px', color: '#059669', fontWeight: '600' }}>
                       {membres.length === 0
@@ -5467,11 +5503,12 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
 
 {/* MUZIKI_EDIT_ALL_FIELDS_START */}
 {(() => {
+  const gEdit = typeof globalThis !== "undefined" ? globalThis : {};
   const candidats = [
-    typeof membreEnEdition !== "undefined" ? membreEnEdition : null,
-    typeof membreModif !== "undefined" ? membreModif : null,
-    typeof membreEdition !== "undefined" ? membreEdition : null,
-    typeof editMembre !== "undefined" ? editMembre : null,
+    gEdit.membreEnEdition ?? null,
+    gEdit.membreModif ?? null,
+    gEdit.membreEdition ?? null,
+    gEdit.editMembre ?? null,
     typeof membreSelectionne !== "undefined" ? membreSelectionne : null,
   ].filter((x) => x && typeof x === "object");
 
@@ -5495,10 +5532,10 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
   } catch (_) {}
 
   const setters = [
-    typeof setMembreEnEdition === "function" ? setMembreEnEdition : null,
-    typeof setMembreModif === "function" ? setMembreModif : null,
-    typeof setMembreEdition === "function" ? setMembreEdition : null,
-    typeof setEditMembre === "function" ? setEditMembre : null,
+    typeof gEdit.setMembreEnEdition === "function" ? gEdit.setMembreEnEdition : null,
+    typeof gEdit.setMembreModif === "function" ? gEdit.setMembreModif : null,
+    typeof gEdit.setMembreEdition === "function" ? gEdit.setMembreEdition : null,
+    typeof gEdit.setEditMembre === "function" ? gEdit.setEditMembre : null,
     typeof setMembreSelectionne === "function" ? setMembreSelectionne : null,
   ].filter(Boolean);
 
@@ -6602,7 +6639,7 @@ const soldeBrutDashboard = dashboard ? Number(dashboard.tresorerie ?? dashboard.
             </label>
             <input
               type="number"
-              min="2000"
+              min="0"
               max="2100"
               value={encaissementModal.annee}
               onChange={(e) =>
@@ -9137,7 +9174,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
   };
 
   const buildConsolidatedRows = (finance, members, virements) => {
-    const currency = finance.currency || settings?.currency || settings?.monnaie || "XAF";
+    const gCur = typeof globalThis !== "undefined" ? globalThis : {}; const sCur = gCur.settings || {}; const currency = finance.currency || sCur.currency || sCur.monnaie || "XAF";
     const contributionItems = virements.length
       ? virements.map((item) => ({
           category: "Cotisations",
@@ -9221,7 +9258,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_COTIS_VIREMENT_V1__) {
 
     const cfg = readStore("muziki_config_installation", {});
     const cotisCfg = readStore("muziki_cotisation_mensuelle", {});
-    const monthlyTarget = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+    const monthlyTarget = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "0") || 0;
     let selectedMember = "__ALL__";
     let selectedTable = TABLE_CHOICES[0];
     let selectedChart = CHART_CHOICES[0];
@@ -9670,7 +9707,7 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
     const cotisCfg = getStore("muziki_cotisation_mensuelle", {});
     const devise = nettoyerDevise(cotisCfg.devise || cfg.devise);
     const asso = cfg.nom || "Association Muziki";
-    const defaultAmt = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "20") || 20;
+    const defaultAmt = parseFloat(cotisCfg.montant || cfg.cotisationMensuelle || "0") || 0;
     const logoSrc = String(cfg.logoUrl || cfg.logo || "").trim() || "/logo-m.png";
     const devAsso = String(cfg.deviseAssociation || cfg.slogan || "").trim();
     const tresorier = String(cfg.tresorierNom || "").trim();
@@ -9994,9 +10031,10 @@ if (typeof window !== "undefined" && !window.__MUZIKI_MEMBRES_ACTIONS_V2__) {
         b.addEventListener("click", () => {
           if (!area) return;
           const kind = b.getAttribute("data-tpl");
-          if (kind === "bilan") area.value = msgBilan;
-          else if (kind === "paiement") area.value = msgPaiement;
-          else area.value = msgHisto;
+          const gTpl = typeof globalThis !== "undefined" ? globalThis : {};
+          if (kind === "bilan") area.value = gTpl.msgBilan || "";
+          else if (kind === "paiement") area.value = gTpl.msgPaiement || "";
+          else area.value = gTpl.msgHisto || "";
           updateLink();
         });
       });

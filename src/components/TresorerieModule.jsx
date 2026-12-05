@@ -6,7 +6,7 @@ export default function TresorerieModule({
   formaterMontant,
   getMoisMembre = () => [],
   getTotalCotiseMembre = () => 0,
-  getNomMembreSafe = (m, idx) => m?.nom || m?.name || `Membre ${idx + 1}`,
+  getNomMembreSafe = (m, idx) => [m?.prenom || m?.first_name, m?.nom || m?.last_name || m?.name].filter(Boolean).join(" ") || `Membre ${idx + 1}`,
   membreSelectionne = null,
   overridesMembres = null,
   deviseDefaut = "EUR",

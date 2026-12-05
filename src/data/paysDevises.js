@@ -204,36 +204,33 @@ export const DEVISES = [
   { code: "XOF", label: "Franc CFA - UEMOA (XOF / FCFA)" },
   { code: "USD", label: "Dollar US (USD)" },
   { code: "CDF", label: "Franc congolais (CDF)" },
-]))].sort();
+];
 
-// Échelle approximative (puissance de 10) pour proposer des montants équivalents à 10–50 EUR
-const ECHELLES = {
-  1: "EUR USD GBP CHF CAD AUD NZD SGD BND KWD BHD OMR JOD AED SAR QAR ILS PLN BGN RON BRL CNY HKD MYR BAM GEL AZN BYN TND MAD GTQ BOB PEN FJD TOP WST PGK BSD BZD BBD XCD TTD DKK LYD TMT",
-  10: "TRY EGP INR SEK NOK CZK MXN ZAR RUB UAH HNL NIO CUP DOP THB PHP TWD KGS MZN MKD SBD MVR BTN UYU ZMW GHS MDL TJS SCR MUR ERN BWP LSL NAD SZL STN SRD VES GMD MRU SLE ZWG VUV",
-  100: "JPY BDT PKR LKR NPR ETB KES AMD ALL DZD RSD HUF ISK HTG JMD CVE AFN LRD GYD YER DJF",
-  1000: "KMF KZT CLP KRW CRC NGN TZS UGX RWF BIF CDF MGA SOS SSP AOA MWK IQD MMK MNT KPW COP ARS SDG",
-  10000: "GNF SYP UZS VND LAK KHR IDR PYG",
-  100000: "IRR LBP",
-};
-const ECHELLE_PAR_DEVISE = {};
-Object.entries(ECHELLES).forEach(([echelle, codes]) => {
-  codes.split(" ").forEach((c) => {
-    ECHELLE_PAR_DEVISE[c] = Number(echelle);
-  });
-});
+export const CODES_DEVISES = DEVISES.map((d) => d.code);
 
-const MONTANTS_FIXES = {
+export function normaliserDevise(valeur, repli = "EUR") {
+  const brut = String(valeur || "").toUpperCase();
+  const m = brut.match(/\b(EUR|XAF|XOF|USD|CDF)\b/);
+  if (m) return m[1];
+  if (/FCFA|CFA/.test(brut)) return "XAF";
+  if (brut.includes("\u20AC") || brut.includes("EURO")) return "EUR";
+  if (brut.includes("$") || brut.includes("DOLLAR")) return "USD";
+  if (/CONGOLAIS|^FC$/.test(brut)) return "CDF";
+  return repli;
+}
+
+const ECHELLE_DEVISE = { EUR: 1, USD: 1, CDF: 1000 };
+const MONTANTS_FIXES_DEVISE = {
   XAF: [2000, 5000, 10000, 20000],
   XOF: [2000, 5000, 10000, 20000],
 };
 
 export function montantsPourDevise(devise) {
-  if (MONTANTS_FIXES[devise]) return MONTANTS_FIXES[devise];
-  const echelle = ECHELLE_PAR_DEVISE[devise] || 1;
-  return [10, 20, 30, 50].map((m) => m * echelle);
+  const code = normaliserDevise(devise);
+  return MONTANTS_FIXES_DEVISE[code] || [10, 20, 30, 50].map((m) => m * ECHELLE_DEVISE[code]);
 }
 
 export function deviseDuPays(pays) {
   const ligne = PAYS_DEVISES.find((p) => p[0] === pays);
-  return ligne ? ligne[1] : "";
+  return normaliserDevise(ligne ? ligne[1] : "");
 }
