@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import AcceptationLegaleCheckbox from "../components/AcceptationLegaleCheckbox";
 import {
   evaluatePasswordRules,
   createAccessState,
@@ -34,6 +35,8 @@ export function MuzikiSignupForm({ onCreated }) {
     secretaire: "",
   });
   const [error, setError] = useState("");
+  const [acceptationLegale, setAcceptationLegale] = useState(false);
+  const [legalError, setLegalError] = useState("");
   const [sentNotice, setSentNotice] = useState(null);
 
   const mainCheck = evaluatePasswordRules(mainPassword);
@@ -50,6 +53,14 @@ export function MuzikiSignupForm({ onCreated }) {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (!acceptationLegale) {
+      setLegalError(
+        "Vous devez accepter les Mentions légales, CGU et Politique de confidentialité pour valider l'inscription."
+      );
+      return;
+    }
+    setLegalError("");
+
     if (!allValid) {
       setError(
         "Verifiez l'identifiant et le mot de passe : 8 caracteres, une majuscule, une minuscule et un chiffre."
@@ -68,6 +79,8 @@ export function MuzikiSignupForm({ onCreated }) {
         isPaidVersion: false,
       });
       setError("");
+      setLegalError("");
+      setAcceptationLegale(false);
       setSentNotice(signupMail);
       if (typeof onCreated === "function") {
         onCreated({ state, signupMail });
@@ -172,9 +185,20 @@ export function MuzikiSignupForm({ onCreated }) {
       </label>
       <PasswordRulesChecklist password={modulePasswords.secretaire} />
 
+      <AcceptationLegaleCheckbox
+        checked={acceptationLegale}
+        onChange={(checked) => {
+          setAcceptationLegale(checked);
+          if (checked) setLegalError("");
+        }}
+        error={legalError}
+        required={true}
+        id="acceptation-legale-signup"
+      />
+
       {error && <p style={{ color: "#b91c1c" }}>{error}</p>}
 
-      <button type="submit" disabled={!allValid}>
+      <button type="submit" disabled={!allValid || !acceptationLegale}>
         Valider l'inscription et envoyer la notice au President
       </button>
 

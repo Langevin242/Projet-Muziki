@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { DEVISES, normaliserDevise } from "../data/paysDevises";
+import { normaliserDevise } from "../data/paysDevises";
+import { DEVISES } from "../data/paysDevises";
 
 const champStyle = {
   display: "block",
@@ -11,24 +12,31 @@ const champStyle = {
   border: "1px solid #cbd5e1",
 };
 
-const normaliserPresident = (accounts) => {
-  const p = accounts?.president;
-  if (typeof p === "string") {
-    return { email: p, password: "" };
+const normaliserRoleAccount = (acc) => {
+  if (typeof acc === "string") {
+    return { email: acc, password: "" };
   }
   return {
-    email: p?.email || "",
-    password: p?.password || "",
+    email: acc?.email || "",
+    password: acc?.password || "",
   };
 };
 
 export default function AssociationSettings({ api, headers, onClose, onSaved }) {
   const [form, setForm] = useState({
     name: "",
+    presidentName: "",
+    country: "France",
     logo: "",
     currency: "EUR",
+    contribution: 0,
+    motto: "",
+    address: "",
+    phone: "",
     accounts: {
       president: { email: "", password: "" },
+      treasurer: { email: "", password: "" },
+      secretaire: { email: "", password: "" },
     },
   });
   const [erreur, setErreur] = useState("");
@@ -46,12 +54,21 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
           throw new Error(data.error || "Chargement des paramètres impossible.");
         }
         if (!actif) return;
+        const s = data.settings && typeof data.settings === "object" ? data.settings : data;
         setForm({
-          name: data.name || "",
-          logo: data.logo || "",
-          currency: normaliserDevise(data.currency, "EUR"),
+          name: data.name || s.name || "",
+          presidentName: s.presidentName || data.presidentName || "",
+          country: s.country || data.country || "France",
+          logo: s.logo || data.logo || "",
+          currency: normaliserDevise(s.currency || data.currency, "EUR"),
+          contribution: Number.isFinite(Number(s.contribution)) ? Number(s.contribution) : 0,
+          motto: s.motto || "",
+          address: s.address || "",
+          phone: s.phone || "",
           accounts: {
-            president: normaliserPresident(data.accounts),
+            president: normaliserRoleAccount(data.accounts?.president || s.accounts?.president),
+            treasurer: normaliserRoleAccount(data.accounts?.treasurer || s.accounts?.treasurer),
+            secretaire: normaliserRoleAccount(data.accounts?.secretaire || s.accounts?.secretaire),
           },
         });
       } catch (err) {
@@ -70,16 +87,30 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
     setBusy(true);
     setErreur("");
     try {
+      const cleanName = String(form.name || "").trim();
+      const cleanPresEmail = String(form.accounts?.president?.email || "").trim();
+      const cleanPresName = String(form.presidentName || "").trim() || cleanPresEmail || cleanName;
+      const cleanCountry = String(form.country || "").trim() || "France";
+      const cleanLogo = String(form.logo || "").trim();
+      const cleanBase64Logo = /^data:image\/(png|jpe?g|webp);base64,/i.test(cleanLogo) ? cleanLogo : "";
+
       const payload = {
-        ...form,
-        name: String(form.name || "").trim(),
-        logo: String(form.logo || "").trim(),
+        name: cleanName,
+        presidentName: cleanPresName,
+        country: cleanCountry,
+        logo: cleanBase64Logo,
         currency: normaliserDevise(form.currency, "EUR"),
+        contribution: Number.isFinite(Number(form.contribution)) ? Number(form.contribution) : 0,
+        motto: String(form.motto || "").trim(),
+        address: String(form.address || "").trim(),
+        phone: String(form.phone || "").trim(),
         accounts: {
-          ...form.accounts,
-          president: normaliserPresident(form.accounts),
+          president: normaliserRoleAccount(form.accounts?.president),
+          treasurer: normaliserRoleAccount(form.accounts?.treasurer),
+          secretaire: normaliserRoleAccount(form.accounts?.secretaire),
         },
       };
+
       const baseHeaders = typeof headers === "function" ? headers() : headers || {};
       const res = await fetch(`${api}/api/association/settings`, {
         method: "PUT",
@@ -149,7 +180,25 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
         </label>
 
         <label>
-          Logo (URL)
+          Nom du Président
+          <input
+            style={champStyle}
+            value={form.presidentName}
+            onChange={(e) => setForm((prev) => ({ ...prev, presidentName: e.target.value }))}
+          />
+        </label>
+
+        <label>
+          Pays
+          <input
+            style={champStyle}
+            value={form.country}
+            onChange={(e) => setForm((prev) => ({ ...prev, country: e.target.value }))}
+          />
+        </label>
+
+        <label>
+          Logo (Base64 data:image/...)
           <input
             style={champStyle}
             value={form.logo}

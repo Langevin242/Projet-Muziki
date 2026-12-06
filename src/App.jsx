@@ -635,7 +635,8 @@ export default function App() {
           const statut = (m?.statut || '').trim().toLowerCase();
           if (STATUTS_RETIRES.includes(statut)) return false;
           if (idsRetires.has(String(m?.id))) return false;
-          if (nomsRetires.has((m?.nom || '').trim().toLowerCase())) return false;
+          const nomComplet = typeof getNomMembreSafe === "function" ? getNomMembreSafe(m, 0, overridesActuels) : (m?.nom || "");
+          if (nomsRetires.has(nomComplet.trim().toLowerCase())) return false;
           return true;
         })
         .map((m) => {
@@ -5210,7 +5211,183 @@ export default function App() {
 
 
 
-/* MUZIKI_HIDE_ARCHIVED_CARDS (désactivé pour diagnostic) */
+/* MUZIKI_HIDE_ARCHIVED_CARDS_START */
+(function initMuzikiArchivedMembersUi() {
+  if (typeof window === "undefined") return;
+
+  const PANEL_ID = "muziki-archived-members-panel";
+
+  const isArchivesTabActive = () => {
+    const activeTab = document.querySelector('#muziki-president-tabs-bar button[data-pres-tab="archives"]');
+    if (activeTab && activeTab.style && activeTab.style.background === "rgb(15, 118, 110)") {
+      return true;
+    }
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    return /Membres archiv[ée]s/i.test(bodyText);
+  };
+
+  const getApiBase = () => {
+    const envApi = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.VITE_API_URL) || "";
+    return String(envApi || "https://muziki-api.onrender.com").replace(/\/+$/, "");
+  };
+
+  const getAuthHeaders = () => {
+    const headers = { "Content-Type": "application/json" };
+    try {
+      const token = localStorage.getItem("muziki_token") || localStorage.getItem("token") || "";
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const assocId = localStorage.getItem("muziki_association_id") || localStorage.getItem("association_id") || "";
+      if (assocId) headers["x-association-id"] = assocId;
+    } catch (_) {}
+    return headers;
+  };
+
+  const hideArchivedCardsInActiveView = () => {
+    if (isArchivesTabActive()) return;
+    const nodes = Array.from(document.querySelectorAll("[data-archived='true'], [data-member-archived='true']"));
+    nodes.forEach((el) => {
+      if (!el.closest("#" + PANEL_ID)) {
+        el.style.display = "none";
+      }
+    });
+  };
+
+  const restoreMember = async (memberId, statusEl, panelEl) => {
+    if (!memberId) return;
+    if (statusEl) statusEl.textContent = "Restauration en cours...";
+    try {
+      const res = await fetch(`${getApiBase()}/api/members/${encodeURIComponent(memberId)}/restore`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Échec de la restauration.");
+      }
+      if (statusEl) statusEl.textContent = "Membre restauré.";
+      await renderArchivedPanel(panelEl, true);
+    } catch (err) {
+      if (statusEl) statusEl.textContent = err.message || "Erreur lors de la restauration.";
+    }
+  };
+
+  const renderArchivedPanel = async (existingPanel, forceFetch = false) => {
+    const active = isArchivesTabActive();
+    if (!active) {
+      if (existingPanel) existingPanel.style.display = "none";
+      return;
+    }
+
+    let panel = existingPanel || document.getElementById(PANEL_ID);
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = PANEL_ID;
+      panel.style.cssText = [
+        "margin:12px auto",
+        "width:calc(100% - 24px)",
+        "max-width:960px",
+        "padding:14px",
+        "background:#ffffff",
+        "border:1px solid #cbd5e1",
+        "border-radius:10px",
+        "box-sizing:border-box"
+      ].join(";");
+      const anchor = document.getElementById("muziki-president-tabs-bar");
+      if (anchor && anchor.parentElement) {
+        anchor.parentElement.insertBefore(panel, anchor.nextSibling);
+      } else {
+        (document.getElementById("root") || document.body).appendChild(panel);
+      }
+    }
+
+    panel.style.display = "block";
+    if (!forceFetch && panel.dataset.loadedOnce === "true") return;
+    panel.dataset.loadedOnce = "true";
+
+    panel.innerHTML = `<div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:8px;">Membres archivés</div><div style="font-size:12px;color:#64748b;">Chargement des archives...</div>`;
+
+    try {
+      const res = await fetch(`${getApiBase()}/api/members?includeArchived=true`, {
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json().catch(() => []);
+      if (!res.ok) {
+        throw new Error(data.error || "Impossible de charger les membres archivés.");
+      }
+
+      const list = Array.isArray(data) ? data : Array.isArray(data.members) ? data.members : [];
+      const archived = list.filter((m) => Boolean(m && (m.archived_at || m.archivedAt)));
+
+      panel.innerHTML = "";
+      const title = document.createElement("div");
+      title.style.cssText = "display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;";
+      title.innerHTML = `<strong style="font-size:14px;color:#0f172a;">Membres archivés (${archived.length})</strong><span style="font-size:11px;color:#64748b;">Historique financier conservé</span>`;
+      panel.appendChild(title);
+
+      const statusLine = document.createElement("div");
+      statusLine.style.cssText = "font-size:12px;color:#0f766e;margin-bottom:8px;min-height:16px;";
+      panel.appendChild(statusLine);
+
+      if (archived.length === 0) {
+        const empty = document.createElement("div");
+        empty.style.cssText = "font-size:12px;color:#64748b;";
+        empty.textContent = "Aucun membre archivé.";
+        panel.appendChild(empty);
+        return;
+      }
+
+      archived.forEach((member) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:6px;background:#f8fafc;";
+
+        const info = document.createElement("div");
+        const fullName = [member.first_name || member.prenom, member.last_name || member.nom, member.name]
+          .filter(Boolean)
+          .join(" ") || `Membre #${member.id}`;
+        const archiveDate = member.archived_at || member.archivedAt || "";
+        info.innerHTML = `<div style="font-weight:700;font-size:13px;color:#1e293b;">${fullName}</div><div style="font-size:11px;color:#64748b;">Archivé le : ${archiveDate ? new Date(archiveDate).toLocaleDateString("fr-FR") : "—"}</div>`;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "Restaurer";
+        btn.style.cssText = "padding:6px 10px;border-radius:6px;border:1px solid #0f766e;background:#0f766e;color:#ffffff;font-size:12px;font-weight:700;cursor:pointer;";
+        btn.addEventListener("click", () => void restoreMember(member.id, statusLine, panel));
+
+        row.appendChild(info);
+        row.appendChild(btn);
+        panel.appendChild(row);
+      });
+    } catch (err) {
+      panel.innerHTML = `<div style="font-size:12px;color:#b91c1c;">${err.message || "Erreur de chargement."}</div>`;
+    }
+  };
+
+  const syncArchivedUi = () => {
+    hideArchivedCardsInActiveView();
+    const existingPanel = document.getElementById(PANEL_ID);
+    if (isArchivesTabActive()) {
+      void renderArchivedPanel(existingPanel, false);
+    } else if (existingPanel) {
+      existingPanel.style.display = "none";
+    }
+  };
+
+  document.addEventListener("click", (e) => {
+    const target = e.target && e.target.closest ? e.target.closest('button[data-pres-tab="archives"]') : null;
+    if (target) {
+      const panel = document.getElementById(PANEL_ID);
+      if (panel) panel.dataset.loadedOnce = "false";
+      setTimeout(() => void renderArchivedPanel(panel, true), 50);
+    }
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(syncArchivedUi, 250));
+  } else {
+    setTimeout(syncArchivedUi, 250);
+  }
+})();
+/* MUZIKI_HIDE_ARCHIVED_CARDS_END */
 
 /* MUZIKI_PRESERVE_MEMBER_EDIT (désactivé pour diagnostic) */
 

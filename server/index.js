@@ -190,7 +190,7 @@ async function requireAssociation(req, res, next) {
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
     const tokenVersion = claims.session_version === undefined ? 0 : claims.session_version;
     if (!Number.isInteger(tokenVersion) || tokenVersion !== membership.rows[0].session_version) {
-      return res.status(401).json({ error: "Session expirée. Reconnectez-vous." });
+      return res.status(401).json({ error: "Session expirÃƒÂ©e. Reconnectez-vous." });
     }
 
     const subscriptionResult = await pool.query(
@@ -528,7 +528,7 @@ app.post("/api/auth/login", async (req, res) => {
     return res.json(createAccessToken(user));
   } catch (error) {
     console.error("Authentication login failed:", error.message);
-    return res.status(500).json({ error: "Impossible d’ouvrir la session." });
+    return res.status(500).json({ error: "Impossible dÃ¢â‚¬â„¢ouvrir la session." });
   }
 });
 
@@ -537,7 +537,7 @@ app.use("/api", requireAssociation, enforceSubscriptionWritePolicy);
 
 function requirePresident(req, res, next) {
   if (req.auth.role !== "president") {
-    return res.status(403).json({ error: "Accès réservé au président." });
+    return res.status(403).json({ error: "AccÃƒÂ¨s rÃƒÂ©servÃƒÂ© au prÃƒÂ©sident." });
   }
   return next();
 }
@@ -566,7 +566,7 @@ app.get("/api/association/settings", requirePresident, async (req, res, next) =>
 app.put("/api/association/settings", requirePresident, async (req, res, next) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return res.status(400).json({ error: "Paramètres invalides." });
+    return res.status(400).json({ error: "ParamÃƒÂ¨tres invalides." });
   }
   const text = (value) => typeof value === "string" ? value.trim() : "";
   const name = text(body.name);
@@ -586,14 +586,14 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
       !/^[A-Z]{3}$/.test(settings.currency) ||
       !Number.isFinite(settings.contribution) || settings.contribution < 0 || settings.contribution > 100000000 ||
       settings.motto.length > 120 || settings.address.length > 500 || settings.phone.length > 100 || settings.logo.length > 500000 ||
-      (settings.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(settings.logo)) ||
+      (settings.logo && !/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(settings.logo.slice(0, 2000000))) ||
       !accounts || typeof accounts !== "object") {
-    return res.status(400).json({ error: "Paramètres invalides." });
+    return res.status(400).json({ error: "ParamÃƒÂ¨tres invalides." });
   }
   const changes = [];
   for (const role of ["president", "treasurer", "secretaire"]) {
     const account = accounts[role];
-    if (!account || typeof account !== "object") return res.status(400).json({ error: "Accès du bureau invalides." });
+    if (!account || typeof account !== "object") return res.status(400).json({ error: "AccÃƒÂ¨s du bureau invalides." });
     const email = text(account.email).toLowerCase();
     const password = typeof account.password === "string" ? account.password : "";
     if ((role === "president" && !email) ||
@@ -616,11 +616,11 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
         "SELECT id, is_active FROM users WHERE association_id = $1 AND role = $2 FOR UPDATE",
         [req.associationId, account.role],
       );
-      if (current.rowCount > 1) throw new Error("Plusieurs comptes actifs pour un même rôle.");
+      if (current.rowCount > 1) throw new Error("Plusieurs comptes actifs pour un mÃƒÂªme rÃƒÂ´le.");
       if (!current.rowCount && !account.email) continue;
       if ((!current.rowCount || !current.rows[0].is_active) && !account.password && account.email) {
         await client.query("ROLLBACK");
-        return res.status(400).json({ error: "Un mot de passe est nécessaire pour créer un accès." });
+        return res.status(400).json({ error: "Un mot de passe est nÃƒÂ©cessaire pour crÃƒÂ©er un accÃƒÂ¨s." });
       }
       if (current.rowCount && !account.email) {
         await client.query("UPDATE users SET is_active = FALSE WHERE id = $1 AND association_id = $2", [current.rows[0].id, req.associationId]);
@@ -649,7 +649,7 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
     if (client) {
       try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Settings rollback failed:", rollbackError.message); }
     }
-    if (error.code === "23505") return res.status(409).json({ error: "Cet e-mail est déjà utilisé." });
+    if (error.code === "23505") return res.status(409).json({ error: "Cet e-mail est dÃƒÂ©jÃƒÂ  utilisÃƒÂ©." });
     return next(error);
   } finally {
     client?.release();
@@ -702,10 +702,14 @@ function memberFromRow(row) {
 
 app.get("/api/members", async (req, res) => {
   try {
+    const includeArchived = req.query.includeArchived === "true";
+    const whereClause = includeArchived
+      ? "WHERE association_id = $1"
+      : "WHERE association_id = $1 AND archived_at IS NULL";
     const result = await pool.query(
-      `SELECT id, first_name, last_name, email, phone, status, details, created_at
+      `SELECT id, first_name, last_name, email, phone, status, details, created_at, archived_at
        FROM members
-       WHERE association_id = $1
+       ${whereClause}
        ORDER BY created_at DESC`,
       [req.associationId],
     );
@@ -717,7 +721,7 @@ app.get("/api/members", async (req, res) => {
 });
 
 app.post("/api/members/bulk", async (req, res) => {
-  if (req.auth?.role !== "super_admin") return res.status(403).json({ error: "Réservé au super administrateur." });
+  if (req.auth?.role !== "super_admin") return res.status(403).json({ error: "RÃƒÂ©servÃƒÂ© au super administrateur." });
   const raw = Array.isArray(req.body) ? req.body : req.body?.members;
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 500) {
     return res.status(400).json({ error: "A list of 1 to 500 members is required." });
@@ -811,7 +815,7 @@ app.post("/api/members", async (req, res) => {
     return res.status(500).json({ error: "Could not create member." });
   }
 });
-// Source de vérité du tarif : jamais lu depuis le client.
+// Source de vÃƒÂ©ritÃƒÂ© du tarif : jamais lu depuis le client.
 const SUBSCRIPTION_AMOUNT_CENTS = 599;
 const SUBSCRIPTION_CURRENCY = "eur";
 
@@ -940,7 +944,7 @@ async function runMigrations() {
     for (const file of files) {
       await client.query(fs.readFileSync(file, "utf8"));
     }
-    console.log("[DB] Migrations à jour");
+    console.log("[DB] Migrations ÃƒÂ  jour");
   } finally {
     await client.query("SELECT pg_advisory_unlock(727274)").catch(() => {});
     client.release();
@@ -954,12 +958,65 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     await runMigrations();
   } catch (error) {
-    console.error("[DB] Échec des migrations:", error.message);
+    console.error("[DB] Ãƒâ€°chec des migrations:", error.message);
     process.exitCode = 1;
     await pool.end();
     throw error;
   }
-  app.listen(port, () => {
+  
+// --- MUZIKI SOFT DELETE & RESTORE ---
+app.delete("/api/members/:id", async (req, res) => {
+  const { id } = req.params;
+  const hard = req.query.hard === "true";
+  const assocId = req.associationId || req.headers["x-association-id"] || req.query.association_id;
+
+  if (!assocId) {
+    return res.status(400).json({ error: "ID association manquant" });
+  }
+
+  try {
+    if (hard) {
+      const del = await pool.query(
+        "DELETE FROM members WHERE id = $1 AND association_id = $2 RETURNING id",
+        [id, assocId],
+      );
+      if (!del.rowCount) return res.status(404).json({ error: "Membre introuvable." });
+      return res.json({ success: true, id: del.rows[0].id, message: "Membre supprimé définitivement." });
+    }
+
+    const upd = await pool.query(
+      "UPDATE members SET archived_at = COALESCE(archived_at, NOW()) WHERE id = $1 AND association_id = $2 RETURNING id, archived_at",
+      [id, assocId],
+    );
+    if (!upd.rowCount) return res.status(404).json({ error: "Membre introuvable." });
+    return res.json({ success: true, id: upd.rows[0].id, archived_at: upd.rows[0].archived_at, message: "Membre archivé." });
+  } catch (err) {
+    console.error("Erreur archivage/suppression membre:", err);
+    return res.status(500).json({ error: "Erreur serveur lors de l'archivage." });
+  }
+});
+
+app.post("/api/members/:id/restore", async (req, res) => {
+  const { id } = req.params;
+  const assocId = req.associationId || req.headers["x-association-id"] || req.query.association_id;
+
+  if (!assocId) {
+    return res.status(400).json({ error: "ID association manquant" });
+  }
+
+  try {
+    const upd = await pool.query(
+      "UPDATE members SET archived_at = NULL WHERE id = $1 AND association_id = $2 RETURNING id",
+      [id, assocId],
+    );
+    if (!upd.rowCount) return res.status(404).json({ error: "Membre introuvable." });
+    return res.json({ success: true, id: upd.rows[0].id, message: "Membre restauré." });
+  } catch (err) {
+    console.error("Erreur restauration membre:", err);
+    return res.status(500).json({ error: "Erreur restauration." });
+  }
+});
+app.listen(port, () => {
     console.log(`Muziki API listening on port ${port}`);
     try { mailConfig(); } catch (error) { console.error("Configuration des e-mails :", error.message); }
     void registration.sendPendingWelcome();
