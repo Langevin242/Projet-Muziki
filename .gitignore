@@ -30,3 +30,4 @@
 !src/components/SuperAdmin.jsx
 
 dist/
+.muziki_backups/

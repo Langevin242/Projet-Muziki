@@ -339,7 +339,7 @@ export default function App() {
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
-      const raw = localStorage.getItem('muziki_membres_locaux');
+      const raw = __muzikiScopedGet("muziki_membres_locaux");
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -348,7 +348,7 @@ export default function App() {
   });
   const [membres, setMembres] = useState(() => {
     try {
-      const raw = localStorage.getItem('muziki_membres_locaux');
+      const raw = __muzikiScopedGet("muziki_membres_locaux");
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -406,14 +406,14 @@ export default function App() {
   const [encaissementModal, setEncaissementModal] = useState(null);
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
     try {
-      return localStorage.getItem('muziki_devise_defaut') || 'EUR';
+      return __muzikiScopedGet("muziki_devise_defaut") || 'EUR';
     } catch {
       return 'EUR';
     }
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
-  const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]'); } catch { return []; } });
-  const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_notifications_membres') || '[]'); } catch { return []; } });
+  const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(__muzikiScopedGet("muziki_historique_cotisations") || '[]'); } catch { return []; } });
+  const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(__muzikiScopedGet("muziki_notifications_membres") || '[]'); } catch { return []; } });
   const [membreAutoId, setMembreAutoId] = useState('');
   const [modeAuto, setModeAuto] = useState('virement');
   const [optCroiseLeft1, setOptCroiseLeft1] = useState('membre_mois');
@@ -656,7 +656,7 @@ export default function App() {
 
       let locauxActuels = [];
       try {
-        const rawLoc = localStorage.getItem('muziki_membres_locaux');
+        const rawLoc = __muzikiScopedGet("muziki_membres_locaux");
         locauxActuels = rawLoc ? JSON.parse(rawLoc) : [];
         if (!Array.isArray(locauxActuels)) locauxActuels = [];
       } catch {
@@ -833,7 +833,7 @@ export default function App() {
     }
     setNotificationsMembres((prev) => {
       const maj = [{ id: Date.now() + Math.random(), membreNom: nomMembre, mode: labelMode, montant: montantNum, annee: anneeNum, message: msgMembre, date: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }, ...prev].slice(0, 40);
-      try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(maj)); } catch {}
+      try { __muzikiScopedSet("muziki_notifications_membres", JSON.stringify(maj)); } catch {}
       return maj;
     });
     showToast('Notif Tresorier & Membre (' + nomMembre + ' - ' + labelMode + ')');
@@ -845,7 +845,7 @@ export default function App() {
     const nouvelleLigne = { id: Date.now(), membreId, membreNom: nomMembre, montant: montantNum, annee: anneeNum, mode: modePaiement, automatique: true, date: new Date().toISOString() };
     setHistoriqueCotisations((prev) => {
       const maj = [...prev, nouvelleLigne];
-      try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj)); } catch {}
+      try { __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(maj)); } catch {}
       return maj;
     });
     await validerPaiement(membreId, nomMembre, modePaiement);
@@ -858,7 +858,7 @@ export default function App() {
       setDeviseInscription(dev);
     }
     try {
-      localStorage.setItem('muziki_devise_defaut', dev);
+      __muzikiScopedSet("muziki_devise_defaut", dev);
     } catch {}
     if (typeof showToast === 'function') {
       showToast('Devise active : ' + dev);
@@ -1078,7 +1078,7 @@ export default function App() {
       setMembresLocaux((prev) => {
         const maj = [...prev, nouveauMembreObjet];
         try {
-          localStorage.setItem('muziki_membres_locaux', JSON.stringify(maj));
+          __muzikiScopedSet("muziki_membres_locaux", JSON.stringify(maj));
         } catch {}
         return maj;
       });
@@ -1552,7 +1552,7 @@ export default function App() {
                                 if (typeof setHistoriqueCotisations === 'function') {
                                   setHistoriqueCotisations((prev) => {
                                     const next = [mvt, ...(prev || [])];
-                                    try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(next)); } catch {}
+                                    try { __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(next)); } catch {}
                                     return next;
                                   });
                                 }
@@ -1564,7 +1564,7 @@ export default function App() {
                                       message: 'Confirmation automatique : votre virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') est bien encaisse.',
                                       date: new Date().toLocaleString(),
                                     }, ...(prev || [])];
-                                    try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(next)); } catch {}
+                                    try { __muzikiScopedSet("muziki_notifications_membres", JSON.stringify(next)); } catch {}
                                     return next;
                                   });
                                 }
@@ -2499,7 +2499,7 @@ export default function App() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                   <button type="button" onClick={() => { if (typeof ouvrirModaleEditionMembre === 'function') ouvrirModaleEditionMembre(m); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'err-cot-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'CORRECTION_PROFIL', detail: 'Ouverture correction profil/cotisation pour ' + nomM }, ...(p || [])]); }} style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #94a3b8', backgroundColor: '#f1f5f9', color: '#0f172a', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Modifier profil</button>
                   <button type="button" onClick={() => { if (typeof setEncaissementModal === 'function') setEncaissementModal({ membreId: m.id || null, membreNom: nomM, montant: String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20), annee: anneeActuelle, mode: 'especes' }); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Encaisser (Esp./Cheque)</button>
-                  <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement → Encaisser</button>
+                  <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { __muzikiScopedSet("muziki_notifications_membres", JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement → Encaisser</button>
                 </div>
               </div>
             );
@@ -4639,7 +4639,7 @@ export default function App() {
                   setHistoriqueCotisations((prev) => {
                     const maj = [...prev, nouvelleLigne];
                     try {
-                      localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj));
+                      __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(maj));
                     } catch {}
                     return maj;
                   });
@@ -4707,7 +4707,7 @@ export default function App() {
 
   function getSupportEmail() {
     try {
-      const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+      const cfg = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
       if (cfg && typeof cfg.emailSupport === "string" && cfg.emailSupport.trim()) {
         return cfg.emailSupport.trim();
       }
@@ -5077,7 +5077,7 @@ export default function App() {
 
       let pays = window.MUZIKI_PAYS_ACTIF || "";
       try {
-        const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+        const cfg = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
         if (cfg && cfg.pays) pays = cfg.pays;
       } catch {}
       const th = themeForCountry(pays);

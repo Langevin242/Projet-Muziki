@@ -37,7 +37,7 @@ export const SUPPORTED_CURRENCIES = {
 
 function detectInitialCurrency() {
   try {
-    const saved = localStorage.getItem("muziki_display_currency");
+    const saved = __muzikiScopedGet("muziki_display_currency");
     if (saved && SUPPORTED_CURRENCIES[saved]) {
       return saved;
     }
@@ -62,7 +62,7 @@ export function CurrencyProvider({ children }) {
     if (!SUPPORTED_CURRENCIES[nextCode]) return;
     setCurrency(nextCode);
     try {
-      localStorage.setItem("muziki_display_currency", nextCode);
+      __muzikiScopedSet("muziki_display_currency", nextCode);
     } catch {}
   };
 

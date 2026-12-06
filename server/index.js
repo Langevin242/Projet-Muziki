@@ -968,7 +968,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 app.delete("/api/members/:id", async (req, res) => {
   const { id } = req.params;
   const hard = req.query.hard === "true";
-  const assocId = req.associationId || req.headers["x-association-id"] || req.query.association_id;
+  const assocId = req.associationId || req.headers["x-association-id"];
 
   if (!assocId) {
     return res.status(400).json({ error: "ID association manquant" });
@@ -998,7 +998,7 @@ app.delete("/api/members/:id", async (req, res) => {
 
 app.post("/api/members/:id/restore", async (req, res) => {
   const { id } = req.params;
-  const assocId = req.associationId || req.headers["x-association-id"] || req.query.association_id;
+  const assocId = req.associationId || req.headers["x-association-id"];
 
   if (!assocId) {
     return res.status(400).json({ error: "ID association manquant" });
@@ -1131,42 +1131,89 @@ app.get("/api/dashboard", async (req, res) => {
   });
 });
 
-app.get("/api/documents", async (_req, res) => {
-  return res.json(__muzikiMemoryStore.documents);
+function resolveScopedAssociationId(req) {
+  return (
+    req.associationId ||
+    req.auth?.association_id ||
+    req.header("X-Association-ID") ||
+    req.headers["x-association-id"] ||
+    null
+  );
+}
+
+function getScopedMemoryBucket(req) {
+  const assocId = resolveScopedAssociationId(req);
+  if (!assocId) return null;
+  if (!globalThis.__muzikiMemoryByAssoc) {
+    globalThis.__muzikiMemoryByAssoc = new Map();
+  }
+  if (!globalThis.__muzikiMemoryByAssoc.has(assocId)) {
+    globalThis.__muzikiMemoryByAssoc.set(assocId, {
+      documents: [],
+      depenses: [],
+      prets: [],
+      absences: [],
+    });
+  }
+  return { assocId, bucket: globalThis.__muzikiMemoryByAssoc.get(assocId) };
+}
+
+app.get("/api/documents", async (req, res) => {
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  return res.json(scoped.bucket.documents);
 });
 
 app.post("/api/documents", async (req, res) => {
-  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
-  __muzikiMemoryStore.documents.unshift(item);
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  const { association_id: _ignoredAssoc, ...safeBody } = req.body || {};
+  const item = { id: Date.now().toString(), association_id: scoped.assocId, created_at: new Date().toISOString(), ...safeBody };
+  scoped.bucket.documents.unshift(item);
   return res.status(201).json(item);
 });
 
-app.get("/api/depenses", async (_req, res) => {
-  return res.json(__muzikiMemoryStore.depenses);
+app.get("/api/depenses", async (req, res) => {
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  return res.json(scoped.bucket.depenses);
 });
 
 app.post("/api/depenses", async (req, res) => {
-  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
-  __muzikiMemoryStore.depenses.unshift(item);
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  const { association_id: _ignoredAssoc, ...safeBody } = req.body || {};
+  const item = { id: Date.now().toString(), association_id: scoped.assocId, created_at: new Date().toISOString(), ...safeBody };
+  scoped.bucket.depenses.unshift(item);
   return res.status(201).json(item);
 });
 
-app.get("/api/prets", async (_req, res) => {
-  return res.json(__muzikiMemoryStore.prets);
+app.get("/api/prets", async (req, res) => {
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  return res.json(scoped.bucket.prets);
 });
 
 app.post("/api/prets", async (req, res) => {
-  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
-  __muzikiMemoryStore.prets.unshift(item);
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  const { association_id: _ignoredAssoc, ...safeBody } = req.body || {};
+  const item = { id: Date.now().toString(), association_id: scoped.assocId, created_at: new Date().toISOString(), ...safeBody };
+  scoped.bucket.prets.unshift(item);
   return res.status(201).json(item);
 });
 
-app.get("/api/absences", async (_req, res) => {
-  return res.json(__muzikiMemoryStore.absences);
+app.get("/api/absences", async (req, res) => {
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  return res.json(scoped.bucket.absences);
 });
 
 app.post("/api/absences", async (req, res) => {
-  const item = { id: Date.now().toString(), created_at: new Date().toISOString(), ...(req.body || {}) };
-  __muzikiMemoryStore.absences.unshift(item);
+  const scoped = getScopedMemoryBucket(req);
+  if (!scoped) return res.status(400).json({ error: "association_id requis." });
+  const { association_id: _ignoredAssoc, ...safeBody } = req.body || {};
+  const item = { id: Date.now().toString(), association_id: scoped.assocId, created_at: new Date().toISOString(), ...safeBody };
+  scoped.bucket.absences.unshift(item);
   return res.status(201).json(item);
 });

@@ -67,7 +67,7 @@ if (typeof window !== "undefined") {
 export function CoucheInstallationMuziki() {
   const [configInstallation, setConfigInstallation] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+      const saved = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
       return saved && typeof saved === "object" ? saved : null;
     } catch {
       return null;
@@ -76,7 +76,7 @@ export function CoucheInstallationMuziki() {
   const [afficherModalInstall, setAfficherModalInstall] = useState(false);
   const [formInstall, setFormInstall] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+      const saved = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
       return {
         montantMensuel: saved?.montantMensuel ?? "20",
         devise: saved?.devise ?? "EUR",
@@ -114,8 +114,8 @@ export function CoucheInstallationMuziki() {
       setFormInstall((prev) => ({ ...prev, themeId }));
       setConfigInstallation((prev) => ({ ...(prev || {}), themeId }));
       try {
-        const saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
-        localStorage.setItem("muziki_config_installation", JSON.stringify({ ...(saved || {}), themeId }));
+        const saved = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
+        __muzikiScopedSet("muziki_config_installation", JSON.stringify({ ...(saved || {}), themeId }));
       } catch {
         window.alert("Les couleurs ont été appliquées, mais n'ont pas pu être enregistrées sur cet appareil.");
       }
@@ -130,14 +130,14 @@ export function CoucheInstallationMuziki() {
       localStorage.removeItem("muziki_stripe_pk");
       localStorage.removeItem("muziki_admin");
       localStorage.removeItem("muziki_installations_suivi");
-      const saved = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+      const saved = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
       if (saved && typeof saved === "object") {
         const cleaned = { ...saved };
         delete cleaned.carteTitulaire;
         delete cleaned.carteNumero;
         delete cleaned.carteExpiration;
         delete cleaned.carteCvc;
-        localStorage.setItem("muziki_config_installation", JSON.stringify(cleaned));
+        __muzikiScopedSet("muziki_config_installation", JSON.stringify(cleaned));
       }
     } catch {
       setPaiementStripe({
@@ -205,7 +205,7 @@ export function CoucheInstallationMuziki() {
           if (finAbonnement <= Date.now()) {
             throw new Error("La période Stripe retournée est déjà expirée.");
           }
-          localStorage.setItem("muziki_abonnement_actif", "true");
+          __muzikiScopedSet("muziki_abonnement_actif", "true");
           localStorage.setItem("muziki_abonnement_fin", String(finAbonnement));
           window.dispatchEvent(new Event("muziki:billing-verified"));
           setPaiementStripe({
@@ -269,7 +269,7 @@ export function CoucheInstallationMuziki() {
       themeId: formInstall.themeId || "nantes-ardoise",
     };
     try {
-      localStorage.setItem("muziki_config_installation", JSON.stringify(savedData));
+      __muzikiScopedSet("muziki_config_installation", JSON.stringify(savedData));
     } catch {
       setPaiementStripe({
         statut: "error",
@@ -528,7 +528,7 @@ export function CoucheInstallationMuziki() {
               setFormInstall((p) => ({ ...p, themeId: newTheme }));
               setConfigInstallation((prev) => {
                 const updated = { ...(prev || {}), themeId: newTheme };
-                try { localStorage.setItem("muziki_config_installation", JSON.stringify(updated)); } catch {}
+                try { __muzikiScopedSet("muziki_config_installation", JSON.stringify(updated)); } catch {}
                 return updated;
               });
             }}
