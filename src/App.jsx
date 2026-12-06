@@ -1751,6 +1751,22 @@ export default function App() {
             >
               Accueil
             </button>
+            <button
+              onClick={() => setShowMemberPortal(true)}
+              style={{
+                background: '#2563EB',
+                border: '1px solid #1D4ED8',
+                borderRadius: '8px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                color: '#FFFFFF',
+                padding: '5px 12px',
+                fontWeight: '700',
+                marginLeft: '6px',
+              }}
+            >
+              Connexion / Inscription
+            </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1803,46 +1819,14 @@ export default function App() {
                 <__muzikiRenderMemberPortalV2 onClose={() => setShowMemberPortal(false)} />
               </div>
             ) : (
-              <>
-                <div style={{ backgroundColor: '#EFF6FF', borderLeft: '6px solid #2563EB', borderRadius: '12px', padding: '20px 18px', marginBottom: '18px' }}>
-                  <div style={{ fontSize: '11px', fontWeight: '800', letterSpacing: '0.06em', color: '#2563EB', marginBottom: '4px' }}>ACCES MEMBRE</div>
-                  <div style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a', marginBottom: '4px' }}>Deja membre ?</div>
-                  <div style={{ fontSize: '13px', color: '#475569', marginBottom: '14px', lineHeight: '1.5' }}>
-                    Connectez-vous pour suivre vos cotisations, consulter vos presences, payer en ligne et voir les comptes rendus de l'association.
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowMemberPortal(true)}
-                    style={{ backgroundColor: '#2563EB', color: '#FFFFFF', padding: '12px 20px', borderRadius: '10px', fontWeight: '700', fontSize: '14px', border: 'none', cursor: 'pointer', width: '100%', boxShadow: '0 4px 14px rgba(37,99,235,0.3)' }}
-                  >
-                    Se connecter
-                  </button>
-                  <div style={{ marginTop: '10px', fontSize: '12px', color: '#64748b', textAlign: 'center' }}>
-                    Pas encore de compte ? Contactez votre bureau.
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '18px' }}>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }} />
-                  <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: '600', letterSpacing: '0.1em' }}>OU</span>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }} />
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div style={{ backgroundColor: '#F59E0B', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(245,158,11,0.25)' }} onClick={() => naviguer('president', 'dashboard')}>
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>President</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#FEF3C7' }}>Pilotage & ODJ/PV</p>
-                  </div>
-                  <div style={{ backgroundColor: '#10B981', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(16,185,129,0.25)' }} onClick={() => naviguer('tresorier', 'dashboard_tresorier')}>
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Tresorier</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#D1FAE5' }}>Finances & Transparence</p>
-                  </div>
-                  <div style={{ backgroundColor: '#8B5CF6', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(139,92,246,0.25)' }} onClick={() => naviguer('secretaire', 'odj_pv')}>
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Secretaire</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#EDE9FE' }}>Membres & Documents</p>
-                  </div>
-                </div>
-              </>
+              <div style={{ textAlign: 'center', padding: '40px 20px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+                <p style={{ color: '#64748b', fontSize: '15px', marginBottom: '16px' }}>
+                  Connectez-vous pour accéder à votre espace personnel.
+                </p>
+                <p style={{ color: '#94a3b8', fontSize: '13px' }}>
+                  Utilisez le bouton "Connexion / Inscription" dans la barre de navigation en haut.
+                </p>
+              </div>
             )}
           </>
         )}
