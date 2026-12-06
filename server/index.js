@@ -1017,7 +1017,6 @@ app.post("/api/members/:id/restore", async (req, res) => {
   }
 });
 // --- MUZIKI MODULE MEMBRE V2 (AUTH, IDENTIFIANT ASSOC, PASSATION, EVENEMENTS & RAPPELS J-2) ---
-const crypto = require("crypto");
 
 function normalizeMemberLoginBase(nom, prenom) {
   const cleanNom = String(nom || "")

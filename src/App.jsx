@@ -341,6 +341,33 @@ function __muzikiIsPureMemberRole(roleValue) {
 function __muzikiRenderMemberPortalV2(props = {}) {
   return <MemberPortalV2 {...props} />;
 }
+function __muzikiPortalEntryBar({ onOpenMemberPortal, isPureMember }) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14, marginBottom: 14 }}>
+      <button
+        type="button"
+        onClick={onOpenMemberPortal}
+        style={{
+          padding: "10px 16px",
+          borderRadius: 10,
+          border: "none",
+          background: "#2563EB",
+          color: "#ffffff",
+          fontWeight: 700,
+          fontSize: 13,
+          cursor: "pointer",
+        }}
+      >
+        Espace Membre (5 onglets)
+      </button>
+      {isPureMember ? (
+        <span style={{ alignSelf: "center", fontSize: 12, color: "#475569" }}>
+          Mode Membre actif : modules bureau masqués.
+        </span>
+      ) : null}
+    </div>
+  );
+}
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
