@@ -396,12 +396,25 @@ function __muzikiPortalEntryBar({ onOpenMemberPortal, isPureMember }) {
             </div>
           </div>
         )}
+      {showPasswordModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', maxWidth: '400px', width: '90%' }}>
+            <h3>Accès</h3>
+            <form onSubmit={(e) => { e.preventDefault(); if (passwordInput === 'muziki2026') { setShowPasswordModal(false); setShowMemberPortal(true); } else { setPasswordError('Mot de passe incorrect.'); } }}>
+              <input type="password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="Mot de passe" required />
+              {passwordError ? <div>{passwordError}</div> : null}
+              <button type="submit">Se connecter</button>
+              <button type="button" onClick={() => setShowPasswordModal(false)}>Annuler</button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
-    const [showMemberPortal, setShowMemberPortal] = useState(false);
+  const [showMemberPortal, setShowMemberPortal] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [passwordInput, setPasswordInput] = useState('');
