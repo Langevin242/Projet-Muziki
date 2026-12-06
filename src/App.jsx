@@ -107,6 +107,13 @@ function getEtatEssai() {
   }
 }
 
+function __muzikiScopedGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function __muzikiScopedSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* stockage indisponible */ }
+}
+
 function genererReponseIA(question) {
   const txt = question.toLowerCase();
   if (txt.includes('modifier') || txt.includes('contacter') || txt.includes('whatsapp')) {
@@ -366,52 +373,15 @@ function __muzikiPortalEntryBar({ onOpenMemberPortal, isPureMember }) {
         </span>
       ) : null}
 
-        {showPasswordModal && (
-          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-            <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', maxWidth: '400px', width: '90%', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
-              <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '18px' }}>
-                Accès {passwordTarget === 'membre' ? 'Membre' : passwordTarget === 'president' ? 'Président' : passwordTarget === 'tresorier' ? 'Trésorier' : 'Secrétaire'}
-              </h3>
-              <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>Veuillez saisir votre mot de passe pour accéder à cet espace.</p>
-              <form onSubmit={handlePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <input
-                  type="password"
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  placeholder="Mot de passe"
-                  required
-                  autoFocus
-                  style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
-                />
-                {passwordError ? <div style={{ color: '#dc2626', fontSize: '13px', fontWeight: '600' }}>{passwordError}</div> : null}
-                <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
-                  <button type="submit" style={{ flex: 1, padding: '10px', backgroundColor: '#2563EB', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', cursor: 'pointer' }}>
-                    Se connecter
-                  </button>
-                  <button type="button" onClick={() => { setShowPasswordModal(false); setPasswordInput(''); setPasswordError(''); }} style={{ padding: '10px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: 'pointer' }}>
-                    Annuler
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-      {showPasswordModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', maxWidth: '400px', width: '90%' }}>
-            <h3>Accès</h3>
-            <form onSubmit={(e) => { e.preventDefault(); if (passwordInput === 'muziki2026') { setShowPasswordModal(false); setShowMemberPortal(true); } else { setPasswordError('Mot de passe incorrect.'); } }}>
-              <input type="password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="Mot de passe" required />
-              {passwordError ? <div>{passwordError}</div> : null}
-              <button type="submit">Se connecter</button>
-              <button type="button" onClick={() => setShowPasswordModal(false)}>Annuler</button>
-            </form>
-          </div>
-        </div>
-      )}
+              {isPureMember ? (
+        <span style={{ alignSelf: "center", fontSize: 12, color: "#475569" }}>
+          Mode Membre actif : modules bureau masqués.
+        </span>
+      ) : null}
     </div>
   );
 }
+
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
   const [showMemberPortal, setShowMemberPortal] = useState(false);
