@@ -1829,6 +1829,7 @@ export default function App() {
             >
               Connexion / Inscription
             </button>
+            
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
