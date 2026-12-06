@@ -53,30 +53,9 @@ export default function MemberDashboard({ member, token, devise }) {
       <h2 style={{ fontSize: '20px', color: '#1e293b', marginBottom: '16px' }}>Bonjour {member?.nom || 'Membre'} 👋</h2>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
-        <div style={{ backgroundColor: '#f8fafc', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-          <p style={{ margin: 0, fontSize: '12px', color: '#64748b', fontWeight: 'bold' }}>TRESORERIE DE L'ASSO</p>
-          <p style={{ margin: '8px 0 0 0', fontSize: '24px', fontWeight: '800', color: '#0f172a' }}>
-            {stats.soldeAsso.toLocaleString()} {devise || '€'}
-          </p>
-        </div>
+        
 
-        <div style={{ backgroundColor: stats.monStatut === 'paye' ? '#ecfdf5' : '#fef2f2', padding: '16px', borderRadius: '12px', border: `1px solid ${stats.monStatut === 'paye' ? '#10b981' : '#ef4444'}` }}>
-          <p style={{ margin: 0, fontSize: '12px', color: '#64748b', fontWeight: 'bold' }}>MA COTISATION</p>
-          <p style={{ margin: '8px 0 0 0', fontSize: '24px', fontWeight: '800', color: stats.monStatut === 'paye' ? '#047857' : '#b91c1c' }}>
-            {stats.monStatut === 'paye' ? 'À JOUR ✅' : 'EN RETARD ⚠️'}
-          </p>
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#eff6ff', padding: '16px', borderRadius: '12px', border: '1px solid #bfdbfe', marginBottom: '20px' }}>
-        <div>
-          <p style={{ margin: 0, fontSize: '12px', color: '#1e40af', fontWeight: 'bold' }}>FORCE DU RESEAU</p>
-          <p style={{ margin: '4px 0 0 0', fontSize: '16px', fontWeight: '700', color: '#1e3a8a' }}>
-            {stats.membresActifs} membres actifs
-          </p>
-        </div>
-        <div style={{ fontSize: '28px' }}>👥</div>
-      </div>
+      
 
       <div style={{ backgroundColor: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
         <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: '#1e293b' }}>📅 Prochaine Réunion</h3>
@@ -105,6 +84,33 @@ export default function MemberDashboard({ member, token, devise }) {
           <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>Aucun document publié récemment.</p>
         )}
       </div>
+    
+      <div style={{ backgroundColor: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
+        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: '#1e293b' }}>Envoyer un message au bureau</h3>
+        <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#64748b' }}>
+          Une question ? Un imprevu ? Contactez directement le responsable concerne.
+        </p>
+        <form onSubmit={(e) => { e.preventDefault(); alert('Message envoye au bureau (simulation)'); }} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <select style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', backgroundColor: '#f8fafc', color: '#0f172a' }}>
+            <option value="">Choisir le destinataire...</option>
+            <option value="president">President</option>
+            <option value="tresorier">Tresorier</option>
+            <option value="secretaire">Secretaire</option>
+          </select>
+          <textarea
+            placeholder="Ecrivez votre message ici..."
+            rows="3"
+            style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', resize: 'vertical', fontFamily: 'inherit' }}
+          ></textarea>
+          <button
+            type="submit"
+            style={{ backgroundColor: '#2563EB', color: '#ffffff', padding: '10px', borderRadius: '8px', border: 'none', fontWeight: '700', cursor: 'pointer', fontSize: '14px' }}
+          >
+            Envoyer le message
+          </button>
+        </form>
+      </div>
+
     </div>
   );
 }
