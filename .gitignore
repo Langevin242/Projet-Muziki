@@ -32,3 +32,8 @@
 
 dist/
 .muziki_backups/
+
+node_modules/
+server/node_modules/
+dist/
+.muziki_backups/
