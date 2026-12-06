@@ -702,6 +702,11 @@ export default function App() {
 
   const chargerDonnees = async () => {
     const archivesActives = chargerArchivesDepuisStorage();
+ const token = localStorage.getItem('muziki_api_auth_context');
+    if (!token) {
+      console.log('[Muziki] Pas de token, chargement des données ignoré');
+      return;
+    }
     setMembresRetires(archivesActives);
     const overridesActuels = chargerOverridesMembres();
     setOverridesMembres(overridesActuels);
