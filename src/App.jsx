@@ -3668,6 +3668,22 @@ export default function App() {
           </>
         )}
       </main>
+      {showPasswordModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+          <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', maxWidth: '400px', width: '90%' }}>
+            <h3>Accès {passwordTarget === 'membre' ? 'Membre' : passwordTarget === 'president' ? 'Président' : passwordTarget === 'tresorier' ? 'Trésorier' : 'Secrétaire'}</h3>
+            <p style={{ fontSize: '13px', color: '#64748b' }}>Veuillez saisir votre mot de passe.</p>
+            <form onSubmit={handlePasswordSubmit}>
+              <input type="password" autoFocus value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="Mot de passe" required style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', width: '100%', marginBottom: '10px', boxSizing: 'border-box' }} />
+              {passwordError ? <div style={{ color: 'red', marginBottom: '8px' }}>{passwordError}</div> : null}
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button type="submit" style={{ flex: 1, padding: '10px', backgroundColor: '#2563EB', color: '#fff', border: 'none', borderRadius: '8px' }}>Se connecter</button>
+                <button type="button" onClick={() => setShowPasswordModal(false)} style={{ padding: '10px', backgroundColor: '#f1f5f9', border: 'none', borderRadius: '8px' }}>Annuler</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODALE MODIFIER MEMBRE */}
       {membreAEditer && (
