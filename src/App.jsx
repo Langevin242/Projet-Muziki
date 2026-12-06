@@ -371,13 +371,7 @@ function __muzikiPortalEntryBar({ onOpenMemberPortal, isPureMember }) {
         <span style={{ alignSelf: "center", fontSize: 12, color: "#475569" }}>
           Mode Membre actif : modules bureau masqués.
         </span>
-      ) : null}
-
-              {isPureMember ? (
-        <span style={{ alignSelf: "center", fontSize: 12, color: "#475569" }}>
-          Mode Membre actif : modules bureau masqués.
-        </span>
-      ) : null}
+     ) : null}
     </div>
   );
 }
