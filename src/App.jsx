@@ -365,12 +365,74 @@ function __muzikiPortalEntryBar({ onOpenMemberPortal, isPureMember }) {
           Mode Membre actif : modules bureau masqués.
         </span>
       ) : null}
+
+        {showPasswordModal && (
+          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+            <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', maxWidth: '400px', width: '90%', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
+              <h3 style={{ marginTop: 0, color: '#1e293b', fontSize: '18px' }}>
+                Accès {passwordTarget === 'membre' ? 'Membre' : passwordTarget === 'president' ? 'Président' : passwordTarget === 'tresorier' ? 'Trésorier' : 'Secrétaire'}
+              </h3>
+              <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '16px' }}>Veuillez saisir votre mot de passe pour accéder à cet espace.</p>
+              <form onSubmit={handlePasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <input
+                  type="password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Mot de passe"
+                  required
+                  autoFocus
+                  style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px' }}
+                />
+                {passwordError ? <div style={{ color: '#dc2626', fontSize: '13px', fontWeight: '600' }}>{passwordError}</div> : null}
+                <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+                  <button type="submit" style={{ flex: 1, padding: '10px', backgroundColor: '#2563EB', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', cursor: 'pointer' }}>
+                    Se connecter
+                  </button>
+                  <button type="button" onClick={() => { setShowPasswordModal(false); setPasswordInput(''); setPasswordError(''); }} style={{ padding: '10px', backgroundColor: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: 'pointer' }}>
+                    Annuler
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
     </div>
   );
 }
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
-  const [showMemberPortal, setShowMemberPortal] = useState(false);
+    const [showMemberPortal, setShowMemberPortal] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [passwordTarget, setPasswordTarget] = useState(null);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+
+  const handlePasswordSubmit = (e) => {
+    e.preventDefault();
+    setPasswordError('');
+    
+    // Simulation de vérification (à remplacer par un appel API réel plus tard)
+    // Mot de passe unique pour la démo : "muziki2026"
+    const MOT_DE_PASSE_UNIQUE = 'muziki2026';
+    
+    if (passwordInput === MOT_DE_PASSE_UNIQUE) {
+      const target = passwordTarget;
+      setShowPasswordModal(false);
+      setPasswordInput('');
+      
+      if (target === 'membre') {
+        setShowMemberPortal(true);
+      } else if (target === 'president') {
+        naviguer('president', 'dashboard');
+      } else if (target === 'tresorier') {
+        naviguer('tresorier', 'dashboard_tresorier');
+      } else if (target === 'secretaire') {
+        naviguer('secretaire', 'odj_pv');
+      }
+    } else {
+      setPasswordError('Mot de passe incorrect.');
+    }
+  };
 
 
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
@@ -1819,14 +1881,48 @@ export default function App() {
                 <__muzikiRenderMemberPortalV2 onClose={() => setShowMemberPortal(false)} />
               </div>
             ) : (
-              <div style={{ textAlign: 'center', padding: '40px 20px', backgroundColor: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
-                <p style={{ color: '#64748b', fontSize: '15px', marginBottom: '16px' }}>
-                  Connectez-vous pour accéder à votre espace personnel.
+              <>
+                <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '16px' }}>
+                  Bienvenue sur <strong>Muziki</strong>
+                  {!etatEssai.abonne && !etatEssai.expire && (
+                    <span> • Essai gratuit complet ({etatEssai.joursRestants}j restants)</span>
+                  )}
                 </p>
-                <p style={{ color: '#94a3b8', fontSize: '13px' }}>
-                  Utilisez le bouton "Connexion / Inscription" dans la barre de navigation en haut.
-                </p>
-              </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div
+                    style={{ backgroundColor: '#2563EB', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(37,99,235,0.25)' }}
+                    onClick={() => { setPasswordTarget('membre'); setShowPasswordModal(true); }}
+                  >
+                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Membre</h2>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#DBEAFE' }}>Accéder à mon espace personnel</p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: '#F59E0B', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(245,158,11,0.25)' }}
+                    onClick={() => { setPasswordTarget('president'); setShowPasswordModal(true); }}
+                  >
+                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Président</h2>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#FEF3C7' }}>Pilotage & ODJ/PV</p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: '#10B981', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(16,185,129,0.25)' }}
+                    onClick={() => { setPasswordTarget('tresorier'); setShowPasswordModal(true); }}
+                  >
+                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Trésorier</h2>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#D1FAE5' }}>Finances & Transparence</p>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: '#8B5CF6', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(139,92,246,0.25)' }}
+                    onClick={() => { setPasswordTarget('secretaire'); setShowPasswordModal(true); }}
+                  >
+                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Secrétaire</h2>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#EDE9FE' }}>Membres & Documents</p>
+                  </div>
+                </div>
+              </>
             )}
           </>
         )}
