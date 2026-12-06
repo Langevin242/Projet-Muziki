@@ -1798,59 +1798,96 @@ export default function App() {
               )}
             </p>
 
-            {showMemberPortal && (
-              <div style={{ marginBottom: '20px' }}>
-                <__muzikiRenderMemberPortalV2 onClose={() => setShowMemberPortal(false)} />
+            <div
+              style={{
+                ...cardStyle,
+                background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                color: '#f8fafc',
+                borderColor: '#334155',
+                padding: '14px 16px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#38bdf8' }}>
+                  TRESORIE PREDICTIVE
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
+                  SANTE {scoreSanteFinanciere}/100
+                </span>
               </div>
-            )}
+              <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
+                Projection 30j : <strong>{projection30j.toLocaleString()} ${deviseDefaut}</strong> • API :{' '}
+                <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
+              </p>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => naviguer('secretaire', 'membres')}
+                  style={{
+                    padding: '5px 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #475569',
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    color: '#ffffff',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Gerer membres
+                </button>
+                <button
+                  type="button"
+                  onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+                  style={{
+                    padding: '5px 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #10b981',
+                    backgroundColor: 'rgba(16,185,129,0.18)',
+                    color: '#6ee7b7',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Radar &amp; Simulateur
+                </button>
+              </div>
+            </div>
 
-            {!showMemberPortal && (
-              <>
-                <div style={{ marginBottom: '24px', textAlign: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowMemberPortal(true)}
-                    style={{
-                      backgroundColor: '#2563EB',
-                      color: '#FFFFFF',
-                      padding: '16px 32px',
-                      borderRadius: '10px',
-                      fontWeight: 'bold',
-                      fontSize: '16px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      width: '100%',
-                      boxShadow: '0 4px 14px rgba(37,99,235,0.4)'
-                    }}
-                  >
-                    Acceder a mon Espace Membre
-                  </button>
-                </div>
-
-                {!__muzikiIsPureMemberRole(window.__MUZIKI_ACTIVE_ROLE__) && (
-                  <>
-                    <div
-                      style={{ ...cardStyle, backgroundColor: '#1E3A8A', borderLeft: `6px solid ${colors.president.primary}`, cursor: 'pointer', padding: '22px 20px' }}
-                      onClick={() => naviguer('president', 'dashboard')}
-                    >
-                      <h2 style={{ margin: 0, fontSize: '19px', color: '#FFFFFF' }}>President</h2>
-                    </div>
-                    <div
-                      style={{ ...cardStyle, backgroundColor: '#1E3A8A', borderLeft: `6px solid ${colors.tresorier.primary}`, cursor: 'pointer', padding: '22px 20px' }}
-                      onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
-                    >
-                      <h2 style={{ margin: 0, fontSize: '19px', color: '#FFFFFF' }}>Tresorier</h2>
-                    </div>
-                    <div
-                      style={{ ...cardStyle, backgroundColor: '#1E3A8A', borderLeft: `6px solid ${colors.secretaire.primary}`, cursor: 'pointer', padding: '22px 20px' }}
-                      onClick={() => naviguer('secretaire', 'odj_pv')}
-                    >
-                      <h2 style={{ margin: 0, fontSize: '19px', color: '#FFFFFF' }}>Secretaire</h2>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.president.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('president', 'dashboard')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>President</h2>
+            </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.tresorier.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Tresorier</h2>
+            </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.secretaire.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('secretaire', 'odj_pv')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secretaire</h2>
+            </div>
           </>
         )}
 

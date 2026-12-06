@@ -1,0 +1,418 @@
+﻿import React, { useState, useEffect } from "react";
+import axios from "axios";
+
+const API = import.meta.env?.VITE_API_URL || "http://localhost:8000";
+const SUPPORT_EMAIL = "langevincom@gmail.com";
+const COTISATION_MENSUELLE = 2000;
+const STORAGE_ARCHIVES_KEY = "muziki_archives_ex_membres";
+const STORAGE_OVERRIDES_KEY = "muziki_membres_overrides";
+const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+const MOIS_LISTE = ["Jan", "Fev", "Mar", "Avr", "Mai", "Juin", "Juil", "Aou", "Sep", "Oct", "Nov", "Dec"];
+const MOTIFS_RETRAIT = [
+  { value: "demission", label: "Démission" },
+  { value: "radiation", label: "Radiation" },
+  { value: "suspension", label: "Suspension" },
+  { value: "deces", label: "Décès" },
+];
+const STATUTS_RETIRES = ["demission", "radiation", "suspension", "deces"];
+
+function chargerArchivesDepuisStorage() {
+  try {
+    const brut = localStorage.getItem(STORAGE_ARCHIVES_KEY);
+    if (!brut) return [];
+    const parsed = JSON.parse(brut);
+    return Array.isArray(parsed) ? parsed.filter(i => !i.expireAt || Number(i.expireAt) > Date.now()) : [];
+  } catch { return []; }
+}
+
+function sauvegarderArchivesDansStorage(liste) {
+  try { localStorage.setItem(STORAGE_ARCHIVES_KEY, JSON.stringify(liste)); } catch {}
+}
+
+function chargerOverridesMembres() {
+  try { const b = localStorage.getItem(STORAGE_OVERRIDES_KEY); return b ? JSON.parse(b) : {}; } catch { return {}; }
+}
+function sauvegarderOverridesMembres(o) {
+  try { localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(o || {})); } catch {}
+}
+
+export default function App() {
+  const [vue, setVue] = useState("hub");
+  const [sousPage, setSousPage] = useState("dashboard");
+  const [membres, setMembres] = useState([]);
+  const [membresRetires, setMembresRetires] = useState(() => chargerArchivesDepuisStorage());
+  const [overridesMembres, setOverridesMembres] = useState(() => chargerOverridesMembres());
+  const [docs, setDocs] = useState([]);
+  const [depenses, setDepenses] = useState([]);
+  const [prets, setPrets] = useState([]);
+  const [absences, setAbsences] = useState([]);
+  const [moisParMembre, setMoisParMembre] = useState({});
+  const [recherche, setRecherche] = useState("");
+  const [toast, setToast] = useState({ show: false, message: "" });
+
+  const [formNom, setFormNom] = useState("");
+  const [formTel, setFormTel] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formAdresse, setFormAdresse] = useState("");
+
+  const [depMotif, setDepMotif] = useState("");
+  const [depMontant, setDepMontant] = useState("");
+  const [pretNom, setPretNom] = useState("");
+  const [pretMontant, setPretMontant] = useState("");
+  const [pretMotif, setPretMotif] = useState("");
+
+  const [docTitre, setDocTitre] = useState("");
+  const [docType, setDocType] = useState("ordre_du_jour");
+  const [docDate, setDocDate] = useState("");
+  const [docContenu, setDocContenu] = useState("");
+
+  const [actionMotif, setActionMotif] = useState(null);
+  const [motifRetraitChoisi, setMotifRetraitChoisi] = useState("demission");
+  const [detailRetrait, setDetailRetrait] = useState("");
+  const [membreAEditer, setMembreAEditer] = useState(null);
+  const [formEdit, setFormEdit] = useState({ nom: "", telephone: "", email: "", adresse: "" });
+
+  const [motionVote, setMotionVote] = useState("Adoption du budget");
+  const [votesPour, setVotesPour] = useState(0);
+  const [votesContre, setVotesContre] = useState(0);
+  const [votesAbstention, setVotesAbstention] = useState(0);
+
+  const [banqueReliee, setBanqueReliee] = useState(false);
+  const [banqueNom, setBanqueNom] = useState("Rawbank / EquityBCDC");
+  const [notificationsBanque, setNotificationsBanque] = useState([]);
+  const [titreReunion, setTitreReunion] = useState("Reunion mensuelle Muziki");
+  const [noteReunion, setNoteReunion] = useState("");
+
+  const showToast = (message) => {
+    setToast({ show: true, message });
+    setTimeout(() => setToast({ show: false, message: "" }), 3000);
+  };
+
+  const naviguer = (v, sp) => { setVue(v); setSousPage(sp); };
+
+  const chargerDonnees = async () => {
+    try {
+      const [rMembres, rDocs, rDep, rPrets, rAbs] = await Promise.all([
+        axios.get(`${API}/api/membres`),
+        axios.get(`${API}/api/documents`),
+        axios.get(`${API}/api/depenses`),
+        axios.get(`${API}/api/prets`),
+        axios.get(`${API}/api/absences`),
+      ]);
+      const overrides = chargerOverridesMembres();
+      const archives = chargerArchivesDepuisStorage();
+      const idsRetires = new Set(archives.map(a => String(a.id)));
+      const nomsRetires = new Set(archives.map(a => (a.nom || "").trim().toLowerCase()));
+      const liste = (rMembres.data || [])
+        .filter(m => !STATUTS_RETIRES.includes((m.statut || "").toLowerCase()))
+        .filter(m => !idsRetires.has(String(m.id)))
+        .filter(m => !nomsRetires.has((m.nom || "").trim().toLowerCase()))
+        .map(m => { const ov = overrides[String(m.id)]; return ov ? { ...m, ...ov } : m; });
+      setMembres(liste);
+      setDocs(Array.isArray(rDocs.data) ? rDocs.data : []);
+      setDepenses(Array.isArray(rDep.data) ? rDep.data : []);
+      setPrets(Array.isArray(rPrets.data) ? rPrets.data : []);
+      setAbsences(Array.isArray(rAbs.data) ? rAbs.data : []);
+      setMembresRetires(archives);
+      setOverridesMembres(overrides);
+      setMoisParMembre(prev => {
+        const next = { ...prev };
+        liste.forEach((m, idx) => {
+          if (!next[m.id]) next[m.id] = Array.isArray(m.mois_cotises) ? m.mois_cotises : (m.statut === "paye" ? MOIS_LISTE.slice(0, Math.min(12, (idx % 6) + 1)) : []);
+        });
+        return next;
+      });
+    } catch (e) {
+      console.error("Erreur de chargement des données:", e);
+    }
+  };
+
+  useEffect(() => { chargerDonnees(); }, []);
+
+  const getMoisMembre = (m, idx) => moisParMembre[m.id] || (Array.isArray(m.mois_cotises) ? m.mois_cotises : (m.statut === "paye" ? MOIS_LISTE.slice(0, Math.min(12, (idx % 6) + 1)) : []));
+  const getTotalCotise = (m, idx) => getMoisMembre(m, idx).length * COTISATION_MENSUELLE;
+  const getPretsDuMembre = (nom) => prets.filter(p => (p.nom_membre || "").trim().toLowerCase() === (nom || "").trim().toLowerCase());
+  const getTotalPrets = (nom) => getPretsDuMembre(nom).reduce((s, p) => s + (Number(p.montant) || 0), 0);
+
+  const estMembreAJour = (m, idx) => m.statut === "paye" || getMoisMembre(m, idx).length > 0;
+  const membresAJour = membres.filter((m, i) => estMembreAJour(m, i));
+  const membresNonAJour = membres.filter((m, i) => !estMembreAJour(m, i));
+
+  const soldeCompte = depenses.reduce((a, d) => a - (Number(d.montant) || 0), membres.reduce((a, m, i) => a + getTotalCotise(m, i), 0));
+  const totalPrets = prets.reduce((a, p) => a + (Number(p.montant) || 0), 0);
+  const totalDepenses = depenses.reduce((a, d) => a + (Number(d.montant) || 0), 0);
+  const tauxRecouvrement = membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
+
+  const ajouterMembre = async (e) => {
+    e.preventDefault();
+    if (!formNom.trim()) return showToast("Le nom est obligatoire.");
+    try {
+      const resp = await axios.post(`${API}/api/members`, {
+        nom: formNom.trim(), telephone: formTel.trim(), email: formEmail.trim(), adresse: formAdresse.trim()
+      });
+      setMembres(prev => [...prev, resp.data]);
+      showToast("Membre ajouté avec succès.");
+      setFormNom(""); setFormTel(""); setFormEmail(""); setFormAdresse("");
+      chargerDonnees();
+    } catch { showToast("Erreur lors de l'ajout du membre."); }
+  };
+
+  const sauvegarderEditionMembre = async (e) => {
+    e.preventDefault();
+    if (!membreAEditer) return;
+    try {
+      await axios.put(`${API}/api/membres/${membreAEditer.id}`, formEdit);
+      const ov = { ...overridesMembres, [String(membreAEditer.id)]: formEdit };
+      setOverridesMembres(ov); sauvegarderOverridesMembres(ov);
+      setMembres(prev => prev.map(m => String(m.id) === String(membreAEditer.id) ? { ...m, ...formEdit } : m));
+      showToast("Membre mis à jour.");
+      setMembreAEditer(null);
+    } catch { showToast("Erreur lors de la mise à jour."); }
+  };
+
+  const confirmerRetrait = async (e) => {
+    e.preventDefault();
+    if (!actionMotif) return;
+    try {
+      await axios.patch(`${API}/api/membres/${actionMotif.id}/statut`, { statut: motifRetraitChoisi, motif: detailRetrait });
+    } catch {}
+    const now = Date.now();
+    const nouvelArchive = {
+      id: actionMotif.id, nom: actionMotif.nom, telephone: actionMotif.telephone, email: actionMotif.email,
+      motif: MOTIFS_RETRAIT.find(m => m.value === motifRetraitChoisi)?.label || motifRetraitChoisi,
+      detail: detailRetrait, date: new Date(now).toLocaleDateString("fr-FR"),
+      archiveAt: now, expireAt: now + DUREE_ARCHIVE_MS
+    };
+    const maj = [nouvelArchive, ...membresRetires.filter(r => String(r.id) !== String(actionMotif.id))];
+    setMembresRetires(maj); sauvegarderArchivesDansStorage(maj);
+    setMembres(prev => prev.filter(m => String(m.id) !== String(actionMotif.id)));
+    showToast(`${actionMotif.nom} archivé pour 2 ans.`);
+    setActionMotif(null); setDetailRetrait("");
+  };
+
+  const ajouterDepense = async (e) => {
+    e.preventDefault();
+    try {
+      await axios.post(`${API}/api/depenses`, { motif: depMotif, montant: parseFloat(depMontant) });
+      setDepMotif(""); setDepMontant(""); chargerDonnees();
+      showToast("Dépense enregistrée.");
+    } catch { showToast("Erreur ajout dépense."); }
+  };
+
+  const ajouterPret = async (e) => {
+    e.preventDefault();
+    try {
+      await axios.post(`${API}/api/prets`, { nom_membre: pretNom, montant: parseFloat(pretMontant), motif: pretMotif });
+      setPretNom(""); setPretMontant(""); setPretMotif(""); chargerDonnees();
+      showToast("Prêt enregistré.");
+    } catch { showToast("Erreur ajout prêt."); }
+  };
+
+  const ajouterDoc = async (e) => {
+    e.preventDefault();
+    try {
+      await axios.post(`${API}/api/documents`, { titre: docTitre, type_doc: docType, date_evenement: docDate, contenu: docContenu });
+      setDocTitre(""); setDocDate(""); setDocContenu(""); chargerDonnees();
+      showToast("Document publié.");
+    } catch { showToast("Erreur publication."); }
+  };
+
+  const validerPaiement = async (id, nom) => {
+    try {
+      await axios.post(`${API}/api/payer/${id}?mode=especes`);
+      const moisCourant = MOIS_LISTE[new Date().getMonth()];
+      setMoisParMembre(prev => {
+        const actuels = prev[id] || [];
+        return { ...prev, [id]: actuels.includes(moisCourant) ? actuels : [...actuels, moisCourant] };
+      });
+      showToast(`Cotisation validée pour ${nom}.`);
+      chargerDonnees();
+    } catch { showToast("Erreur validation paiement."); }
+  };
+
+  const colors = {
+    president: { primary: "#F59E0B", bg: "#FFFBEB", text: "#B45309" },
+    tresorier: { primary: "#10B981", bg: "#ECFDF5", text: "#047857" },
+    secretaire: { primary: "#6366F1", bg: "#EEF2FF", text: "#4338CA" },
+  };
+
+  const cardStyle = { backgroundColor: "white", borderRadius: "14px", border: "1px solid #e2e8f0", padding: "14px", marginBottom: "12px", boxShadow: "0 1px 2px rgba(0,0,0,0.02)" };
+  const inputStyle = { width: "100%", padding: "9px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", marginBottom: "8px", boxSizing: "border-box", fontSize: "13px" };
+  const btnStyle = (color) => ({ width: "100%", backgroundColor: color, color: "white", border: "none", padding: "10px", borderRadius: "8px", fontSize: "13px", fontWeight: "700", cursor: "pointer", marginBottom: "6px" });
+  const miniBtn = { padding: "5px 9px", borderRadius: "6px", border: "1px solid #cbd5e1", background: "white", fontSize: "11px", fontWeight: "700", cursor: "pointer" };
+
+  return (
+    <div style={{ fontFamily: "system-ui, sans-serif", backgroundColor: "#f8fafc", minHeight: "100vh", paddingBottom: "40px" }}>
+      {toast.show && (<div style={{ position: "fixed", top: "16px", left: "50%", transform: "translateX(-50%)", backgroundColor: "#1e293b", color: "white", padding: "10px 18px", borderRadius: "24px", fontSize: "12px", zIndex: 100, maxWidth: "90%" }}>{toast.message}</div>)}
+
+      <header style={{ backgroundColor: "white", borderBottom: "1px solid #e2e8f0", padding: "12px 16px", position: "sticky", top: 0, zIndex: 10 }}>
+        <div style={{ maxWidth: "520px", margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", gap: "6px" }}>
+            <button onClick={() => naviguer("hub", "dashboard")} style={{ ...miniBtn, background: vue === "hub" ? "#e2e8f0" : "white" }}>Accueil</button>
+            <button onClick={() => naviguer("president", "dashboard")} style={{ ...miniBtn, background: vue === "president" ? colors.president.bg : "white", color: vue === "president" ? colors.president.text : "#1e293b" }}>Président</button>
+            <button onClick={() => naviguer("tresorier", "dashboard_tresorier")} style={{ ...miniBtn, background: vue === "tresorier" ? colors.tresorier.bg : "white", color: vue === "tresorier" ? colors.tresorier.text : "#1e293b" }}>Trésorier</button>
+            <button onClick={() => naviguer("secretaire", "membres")} style={{ ...miniBtn, background: vue === "secretaire" ? colors.secretaire.bg : "white", color: vue === "secretaire" ? colors.secretaire.text : "#1e293b" }}>Secrétaire</button>
+          </div>
+          <span style={{ fontWeight: "800", fontSize: "15px" }}>Muziki</span>
+        </div>
+      </header>
+
+      <main style={{ maxWidth: "520px", margin: "0 auto", padding: "16px" }}>
+        {vue === "hub" && (
+          <div>
+            <h2 style={{ fontSize: "18px", marginBottom: "12px" }}>Bienvenue sur Muziki</h2>
+            <div style={{ ...cardStyle, borderLeft: `5px solid ${colors.president.primary}`, cursor: "pointer" }} onClick={() => naviguer("president", "dashboard")}>
+              <h3 style={{ margin: 0 }}>Président</h3><p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "#64748b" }}>Dashboard et votes flash</p>
+            </div>
+            <div style={{ ...cardStyle, borderLeft: `5px solid ${colors.tresorier.primary}`, cursor: "pointer" }} onClick={() => naviguer("tresorier", "dashboard_tresorier")}>
+              <h3 style={{ margin: 0 }}>Trésorier</h3><p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "#64748b" }}>Cotisations et dépenses</p>
+            </div>
+            <div style={{ ...cardStyle, borderLeft: `5px solid ${colors.secretaire.primary}`, cursor: "pointer" }} onClick={() => naviguer("secretaire", "membres")}>
+              <h3 style={{ margin: 0 }}>Secrétaire</h3><p style={{ margin: "4px 0 0 0", fontSize: "12px", color: "#64748b" }}>Membres et documents</p>
+            </div>
+          </div>
+        )}
+
+        {vue === "president" && (
+          <div>
+            <div style={{ ...cardStyle, background: "#fff", padding: "14px" }}>
+              <h3 style={{ margin: "0 0 8px 0", color: colors.president.primary }}>Dashboard Président</h3>
+              <p style={{ margin: "4px 0", fontSize: "13px" }}>Solde : <strong>{soldeCompte.toLocaleString()} FCFA</strong></p>
+              <p style={{ margin: "4px 0", fontSize: "13px" }}>Membres à jour : <strong>{membresAJour.length}/{membres.length}</strong></p>
+              <p style={{ margin: "4px 0", fontSize: "13px" }}>Prêts en cours : <strong>{totalPrets.toLocaleString()} FCFA</strong></p>
+            </div>
+
+            <div style={{ ...cardStyle, borderLeft: `4px solid ${colors.president.primary}` }}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Vote flash</h4>
+              <input placeholder="Motion..." value={motionVote} onChange={e => setMotionVote(e.target.value)} style={inputStyle} />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "4px", marginBottom: "8px" }}>
+                <button onClick={() => setVotesPour(v => v + 1)} style={{ ...miniBtn, background: "#dcfce7", color: "#166534" }}>Pour ({votesPour})</button>
+                <button onClick={() => setVotesContre(v => v + 1)} style={{ ...miniBtn, background: "#fee2e2", color: "#991b1b" }}>Contre ({votesContre})</button>
+                <button onClick={() => setVotesAbstention(v => v + 1)} style={{ ...miniBtn, background: "#f1f5f9", color: "#334155" }}>Abst. ({votesAbstention})</button>
+              </div>
+              <p style={{ fontSize: "11px", textAlign: "center" }}>Total : {votesPour + votesContre + votesAbstention} vote(s)</p>
+            </div>
+          </div>
+        )}
+
+        {vue === "tresorier" && (
+          <div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px", marginBottom: "10px" }}>
+              <div style={{ ...cardStyle, marginBottom: 0, background: colors.tresorier.bg }}>
+                <p style={{ margin: 0, fontSize: "11px", color: colors.tresorier.text }}>SOLDE</p>
+                <p style={{ margin: "4px 0 0 0", fontWeight: "800", fontSize: "15px" }}>{soldeCompte.toLocaleString()} F</p>
+              </div>
+              <div style={{ ...cardStyle, marginBottom: 0, background: colors.tresorier.bg }}>
+                <p style={{ margin: 0, fontSize: "11px", color: colors.tresorier.text }}>RECOUVREMENT</p>
+                <p style={{ margin: "4px 0 0 0", fontWeight: "800", fontSize: "15px" }}>{tauxRecouvrement}%</p>
+              </div>
+            </div>
+
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Membres en retard</h4>
+              {membresNonAJour.length === 0 ? <p style={{ fontSize: "12px", color: "#047857" }}>Tous à jour</p> : membresNonAJour.map(m => (
+                <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px", background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: "6px", marginBottom: "5px", fontSize: "12px" }}>
+                  <span>{m.nom}</span>
+                  <button onClick={() => validerPaiement(m.id, m.nom)} style={{ ...miniBtn, background: "#10b981", color: "white", border: "none" }}>Encaisser</button>
+                </div>
+              ))}
+            </div>
+
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Ajouter une dépense</h4>
+              <form onSubmit={ajouterDepense}>
+                <input placeholder="Motif" value={depMotif} onChange={e => setDepMotif(e.target.value)} style={inputStyle} required />
+                <input type="number" placeholder="Montant" value={depMontant} onChange={e => setDepMontant(e.target.value)} style={inputStyle} required />
+                <button type="submit" style={btnStyle("#dc2626")}>Enregistrer</button>
+              </form>
+            </div>
+
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Ajouter un prêt</h4>
+              <form onSubmit={ajouterPret}>
+                <input placeholder="Nom du membre" value={pretNom} onChange={e => setPretNom(e.target.value)} style={inputStyle} required />
+                <input type="number" placeholder="Montant" value={pretMontant} onChange={e => setPretMontant(e.target.value)} style={inputStyle} required />
+                <input placeholder="Motif" value={pretMotif} onChange={e => setPretMotif(e.target.value)} style={inputStyle} required />
+                <button type="submit" style={btnStyle("#1e293b")}>Enregistrer</button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {vue === "secretaire" && (
+          <div>
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Ajouter un membre</h4>
+              <form onSubmit={ajouterMembre}>
+                <input placeholder="Nom complet" value={formNom} onChange={e => setFormNom(e.target.value)} style={inputStyle} required />
+                <input placeholder="Téléphone" value={formTel} onChange={e => setFormTel(e.target.value)} style={inputStyle} />
+                <input placeholder="Email" value={formEmail} onChange={e => setFormEmail(e.target.value)} style={inputStyle} />
+                <input placeholder="Adresse" value={formAdresse} onChange={e => setFormAdresse(e.target.value)} style={inputStyle} />
+                <button type="submit" style={btnStyle(colors.secretaire.primary)}>Ajouter</button>
+              </form>
+            </div>
+
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Membres ({membres.length})</h4>
+              <input placeholder="Rechercher un membre..." value={recherche} onChange={e => setRecherche(e.target.value)} style={inputStyle} />
+              {membres.filter(m => (m.nom || "").toLowerCase().includes(recherche.toLowerCase())).map(m => (
+                <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px", background: "#f8fafc", borderRadius: "6px", marginBottom: "5px" }}>
+                  <div>
+                    <p style={{ margin: 0, fontWeight: "700", fontSize: "13px" }}>{m.nom}</p>
+                    <p style={{ margin: "2px 0 0 0", fontSize: "11px", color: "#64748b" }}>{m.telephone || m.email || "—"}</p>
+                  </div>
+                  <div style={{ display: "flex", gap: "4px" }}>
+                    <button onClick={() => { setMembreAEditer(m); setFormEdit({ nom: m.nom || "", telephone: m.telephone || "", email: m.email || "", adresse: m.adresse || "" }); }} style={miniBtn}>Modifier</button>
+                    <button onClick={() => setActionMotif(m)} style={{ ...miniBtn, background: "#fee2e2", color: "#991b1b", border: "1px solid #fca5a5" }}>Retirer</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={cardStyle}>
+              <h4 style={{ margin: "0 0 8px 0" }}>Publier un document</h4>
+              <form onSubmit={ajouterDoc}>
+                <input placeholder="Titre" value={docTitre} onChange={e => setDocTitre(e.target.value)} style={inputStyle} required />
+                <select value={docType} onChange={e => setDocType(e.target.value)} style={inputStyle}>
+                  <option value="ordre_du_jour">Ordre du jour</option>
+                  <option value="compte_rendu">Compte rendu</option>
+                </select>
+                <input type="date" value={docDate} onChange={e => setDocDate(e.target.value)} style={inputStyle} />
+                <textarea placeholder="Contenu" value={docContenu} onChange={e => setDocContenu(e.target.value)} style={{ ...inputStyle, height: "70px" }} required></textarea>
+                <button type="submit" style={btnStyle("#0f766e")}>Publier</button>
+              </form>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {actionMotif && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", zIndex: 200 }}>
+          <form onSubmit={confirmerRetrait} style={{ background: "white", borderRadius: "12px", padding: "20px", maxWidth: "400px", width: "100%" }}>
+            <h3 style={{ marginTop: 0 }}>Retirer {actionMotif.nom} ?</h3>
+            <select value={motifRetraitChoisi} onChange={e => setMotifRetraitChoisi(e.target.value)} style={inputStyle}>
+              {MOTIFS_RETRAIT.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+            <textarea placeholder="Détails (optionnel)" value={detailRetrait} onChange={e => setDetailRetrait(e.target.value)} style={{ ...inputStyle, height: "60px" }} />
+            <button type="submit" style={btnStyle("#dc2626")}>Confirmer</button>
+            <button type="button" onClick={() => setActionMotif(null)} style={{ ...btnStyle("#f1f5f9"), color: "#1e293b" }}>Annuler</button>
+          </form>
+        </div>
+      )}
+
+      {membreAEditer && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", zIndex: 200 }}>
+          <form onSubmit={sauvegarderEditionMembre} style={{ background: "white", borderRadius: "12px", padding: "20px", maxWidth: "400px", width: "100%" }}>
+            <h3 style={{ marginTop: 0 }}>Modifier {membreAEditer.nom}</h3>
+            <input placeholder="Nom" value={formEdit.nom} onChange={e => setFormEdit({ ...formEdit, nom: e.target.value })} style={inputStyle} required />
+            <input placeholder="Téléphone" value={formEdit.telephone} onChange={e => setFormEdit({ ...formEdit, telephone: e.target.value })} style={inputStyle} />
+            <input placeholder="Email" value={formEdit.email} onChange={e => setFormEdit({ ...formEdit, email: e.target.value })} style={inputStyle} />
+            <input placeholder="Adresse" value={formEdit.adresse} onChange={e => setFormEdit({ ...formEdit, adresse: e.target.value })} style={inputStyle} />
+            <button type="submit" style={btnStyle(colors.secretaire.primary)}>Enregistrer</button>
+            <button type="button" onClick={() => setMembreAEditer(null)} style={{ ...btnStyle("#f1f5f9"), color: "#1e293b" }}>Annuler</button>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
