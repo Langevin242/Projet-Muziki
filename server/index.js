@@ -1016,6 +1016,370 @@ app.post("/api/members/:id/restore", async (req, res) => {
     return res.status(500).json({ error: "Erreur restauration." });
   }
 });
+// --- MUZIKI MODULE MEMBRE V2 (AUTH, IDENTIFIANT ASSOC, PASSATION, EVENEMENTS & RAPPELS J-2) ---
+const crypto = require("crypto");
+
+function normalizeMemberLoginBase(nom, prenom) {
+  const cleanNom = String(nom || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const cleanPrenom = String(prenom || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const initial = cleanPrenom ? cleanPrenom.slice(0, 1) : "";
+  return `${cleanNom}${initial}` || "membre";
+}
+
+function hashMemberSecret(secret) {
+  return crypto.createHash("sha256").update(String(secret || "")).digest("hex");
+}
+
+function verifyMemberSecret(secret, storedHash) {
+  if (!secret || !storedHash) return false;
+  if (storedHash.includes(":")) {
+    const [salt, keyHex] = storedHash.split(":");
+    if (!salt || !keyHex) return false;
+    const derived = crypto.scryptSync(String(secret), salt, 64).toString("hex");
+    return crypto.timingSafeEqual(Buffer.from(derived, "hex"), Buffer.from(keyHex, "hex"));
+  }
+  const sha = hashMemberSecret(secret);
+  if (sha.length !== storedHash.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(sha), Buffer.from(storedHash));
+}
+
+function makeScryptPasswordHash(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+async function generateUniqueMemberLogin(dbClient, associationId, nom, prenom, excludeMemberId = null) {
+  const base = normalizeMemberLoginBase(nom, prenom);
+  const existing = await dbClient.query(
+    `SELECT LOWER(member_login) AS login_lower
+     FROM public.members
+     WHERE association_id = $1
+       AND member_login IS NOT NULL
+       AND ($2::uuid IS NULL OR id <> $2::uuid)`,
+    [associationId, excludeMemberId],
+  );
+  const taken = new Set(existing.rows.map((r) => r.login_lower));
+  if (!taken.has(base)) return base;
+  let idx = 1;
+  while (taken.has(`${base}${idx}`)) {
+    idx += 1;
+  }
+  return `${base}${idx}`;
+}
+
+app.post("/api/member-portal/login", async (req, res) => {
+  try {
+    const assocId = req.associationId || req.header("X-Association-ID") || req.body?.association_id;
+    const identifier = String(req.body?.identifier || req.body?.login || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    if (!assocId || !uuidPattern.test(String(assocId)) || !identifier || !password) {
+      return res.status(400).json({ error: "Identifiant, mot de passe et association_id requis." });
+    }
+
+    const found = await pool.query(
+      `SELECT id, association_id, first_name, last_name, email, phone, status, details,
+              member_login, password_hash, must_change_password, archived_at
+       FROM public.members
+       WHERE association_id = $1
+         AND archived_at IS NULL
+         AND (LOWER(member_login) = $2 OR LOWER(COALESCE(email, '')) = $2)
+       LIMIT 1`,
+      [assocId, identifier],
+    );
+    if (!found.rowCount) {
+      return res.status(401).json({ error: "Identifiant ou mot de passe invalide." });
+    }
+
+    const member = found.rows[0];
+    const defaultPwd = String(process.env.MUZIKI_DEFAULT_MEMBER_PASSWORD || "Muziki@2026");
+    const passwordOk = member.password_hash
+      ? verifyMemberSecret(password, member.password_hash)
+      : password === defaultPwd;
+
+    if (!passwordOk) {
+      return res.status(401).json({ error: "Identifiant ou mot de passe invalide." });
+    }
+
+    const rawSessionToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = hashMemberSecret(rawSessionToken);
+    const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+
+    await pool.query(
+      `INSERT INTO public.member_sessions
+         (association_id, member_id, session_token_hash, device_label, user_agent, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        assocId,
+        member.id,
+        tokenHash,
+        String(req.body?.deviceLabel || req.header("X-Device-Label") || "Navigateur"),
+        String(req.get("user-agent") || ""),
+        expiresAt,
+      ],
+    );
+
+    await pool.query(
+      `UPDATE public.members SET last_login_at = NOW() WHERE id = $1 AND association_id = $2`,
+      [member.id, assocId],
+    );
+
+    return res.json({
+      memberSessionToken: rawSessionToken,
+      expiresAt,
+      mustChangePassword: Boolean(member.must_change_password),
+      member: {
+        id: member.id,
+        association_id: member.association_id,
+        first_name: member.first_name,
+        last_name: member.last_name,
+        member_login: member.member_login,
+        email: member.email,
+        phone: member.phone,
+        status: member.status,
+        details: member.details || {},
+      },
+    });
+  } catch (err) {
+    console.error("Erreur connexion Espace Membre:", err.message);
+    return res.status(500).json({ error: "Erreur lors de la connexion membre." });
+  }
+});
+
+app.post("/api/member-portal/change-password", async (req, res) => {
+  try {
+    const assocId = req.associationId || req.header("X-Association-ID");
+    const rawToken = String(req.body?.memberSessionToken || req.header("X-Member-Session") || "").trim();
+    const newPassword = String(req.body?.newPassword || "");
+    if (!assocId || !uuidPattern.test(String(assocId)) || !rawToken || newPassword.length < 6) {
+      return res.status(400).json({ error: "Session membre et nouveau mot de passe (min. 6 caracteres) requis." });
+    }
+
+    const tokenHash = hashMemberSecret(rawToken);
+    const sess = await pool.query(
+      `SELECT member_id
+       FROM public.member_sessions
+       WHERE association_id = $1
+         AND session_token_hash = $2
+         AND revoked_at IS NULL
+         AND expires_at > NOW()
+       LIMIT 1`,
+      [assocId, tokenHash],
+    );
+    if (!sess.rowCount) {
+      return res.status(401).json({ error: "Session membre expiree ou invalide." });
+    }
+
+    const memberId = sess.rows[0].member_id;
+    const newHash = makeScryptPasswordHash(newPassword);
+
+    await pool.query(
+      `UPDATE public.members
+       SET password_hash = $1,
+           must_change_password = FALSE,
+           password_updated_at = NOW()
+       WHERE id = $2 AND association_id = $3`,
+      [newHash, memberId, assocId],
+    );
+
+    return res.json({ ok: true, mustChangePassword: false });
+  } catch (err) {
+    console.error("Erreur changement mot de passe membre:", err.message);
+    return res.status(500).json({ error: "Impossible de mettre a jour le mot de passe." });
+  }
+});
+
+app.post("/api/office/handover", requirePresident, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const roleCode = String(req.body?.roleCode || "").trim().toLowerCase();
+    const newMemberId = String(req.body?.newMemberId || "").trim();
+    const reason = String(req.body?.reason || "").trim() || null;
+
+    if (!["president", "tresorier", "secretaire"].includes(roleCode) || !uuidPattern.test(newMemberId)) {
+      return res.status(400).json({ error: "roleCode (president|tresorier|secretaire) et newMemberId valides requis." });
+    }
+
+    await client.query("BEGIN");
+
+    const targetMember = await client.query(
+      `SELECT id, first_name, last_name, email
+       FROM public.members
+       WHERE id = $1 AND association_id = $2 AND archived_at IS NULL`,
+      [newMemberId, req.associationId],
+    );
+    if (!targetMember.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Membre cible introuvable dans cette association." });
+    }
+
+    const currentAssign = await client.query(
+      `SELECT id, member_id
+       FROM public.office_role_assignments
+       WHERE association_id = $1 AND role_code = $2 AND is_active = TRUE
+       FOR UPDATE`,
+      [req.associationId, roleCode],
+    );
+    const previousMemberId = currentAssign.rowCount ? currentAssign.rows[0].member_id : null;
+
+    if (currentAssign.rowCount) {
+      await client.query(
+        `UPDATE public.office_role_assignments
+         SET is_active = FALSE, ended_at = NOW()
+         WHERE association_id = $1 AND role_code = $2 AND is_active = TRUE`,
+        [req.associationId, roleCode],
+      );
+    }
+
+    await client.query(
+      `INSERT INTO public.office_role_assignments
+         (association_id, member_id, role_code, is_active, assigned_by_user_id)
+       VALUES ($1, $2, $3, TRUE, $4::uuid)`,
+      [req.associationId, newMemberId, roleCode, uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null],
+    );
+
+    const handoverRes = await client.query(
+      `INSERT INTO public.office_handovers
+         (association_id, role_code, previous_member_id, new_member_id, reason, performed_by_user_id)
+       VALUES ($1, $2, $3, $4, $5, $6::uuid)
+       RETURNING id, role_code, previous_member_id, new_member_id, reason, handed_over_at`,
+      [
+        req.associationId,
+        roleCode,
+        previousMemberId,
+        newMemberId,
+        reason,
+        uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
+      ],
+    );
+
+    await client.query("COMMIT");
+    return res.status(201).json({ handover: handoverRes.rows[0] });
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Erreur passation de bureau:", err.message);
+    return res.status(500).json({ error: "Erreur lors de la passation de role." });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/office/handovers", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT h.id, h.role_code, h.previous_member_id, h.new_member_id, h.reason, h.handed_over_at,
+              m_new.first_name AS new_first_name, m_new.last_name AS new_last_name,
+              m_prev.first_name AS prev_first_name, m_prev.last_name AS prev_last_name
+       FROM public.office_handovers h
+       LEFT JOIN public.members m_new ON m_new.id = h.new_member_id AND m_new.association_id = h.association_id
+       LEFT JOIN public.members m_prev ON m_prev.id = h.previous_member_id AND m_prev.association_id = h.association_id
+       WHERE h.association_id = $1
+       ORDER BY h.handed_over_at DESC
+       LIMIT 100`,
+      [req.associationId],
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    console.error("Erreur lecture historique passations:", err.message);
+    return res.status(500).json({ error: "Impossible de charger l'historique des passations." });
+  }
+});
+
+app.get("/api/events", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, association_id, event_type, title, description, location, starts_at, created_at
+       FROM public.association_events
+       WHERE association_id = $1
+       ORDER BY starts_at ASC`,
+      [req.associationId],
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    console.error("Erreur chargement evenements:", err.message);
+    return res.status(500).json({ error: "Impossible de charger les evenements." });
+  }
+});
+
+app.post("/api/events", async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const eventType = String(req.body?.event_type || req.body?.type || "reunion").trim().toLowerCase();
+    const title = String(req.body?.title || "").trim();
+    const description = String(req.body?.description || "").trim() || null;
+    const location = String(req.body?.location || "").trim() || null;
+    const startsAtRaw = req.body?.starts_at || req.body?.date;
+
+    if (!["reunion", "assemblee", "fete", "mariage", "anniversaire"].includes(eventType) || !title || !startsAtRaw) {
+      return res.status(400).json({ error: "event_type, title et starts_at sont requis." });
+    }
+
+    const startDate = new Date(startsAtRaw);
+    if (Number.isNaN(startDate.getTime())) {
+      return res.status(400).json({ error: "Date d'evenement invalide." });
+    }
+
+    await client.query("BEGIN");
+
+    const evRes = await client.query(
+      `INSERT INTO public.association_events
+         (association_id, event_type, title, description, location, starts_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, association_id, event_type, title, description, location, starts_at, created_at`,
+      [req.associationId, eventType, title, description, location, startDate.toISOString()],
+    );
+    const ev = evRes.rows[0];
+
+    const j2Date = new Date(startDate.getTime() - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+    const formattedDate = startDate.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" });
+    const reminderText = `Rappel J-2 (${ev.event_type}) : ${ev.title} — ${formattedDate}${ev.location ? ` (${ev.location})` : ""}.`;
+
+    await client.query(
+      `INSERT INTO public.whatsapp_j2_reminders
+         (association_id, event_id, reminder_date, message_text, status)
+       VALUES ($1, $2, $3::date, $4, 'pending')
+       ON CONFLICT (association_id, event_id, reminder_date) DO NOTHING`,
+      [req.associationId, ev.id, j2Date, reminderText],
+    );
+
+    await client.query("COMMIT");
+    return res.status(201).json(ev);
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Erreur creation evenement:", err.message);
+    return res.status(500).json({ error: "Impossible de creer l'evenement." });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/reminders/j2", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT r.id, r.event_id, r.reminder_date, r.message_text, r.status, r.sent_at,
+              e.event_type, e.title, e.location, e.starts_at
+       FROM public.whatsapp_j2_reminders r
+       JOIN public.association_events e ON e.id = r.event_id AND e.association_id = r.association_id
+       WHERE r.association_id = $1
+       ORDER BY r.reminder_date ASC, e.starts_at ASC`,
+      [req.associationId],
+    );
+    return res.json(result.rows);
+  } catch (err) {
+    console.error("Erreur lecture rappels J-2:", err.message);
+    return res.status(500).json({ error: "Impossible de charger les rappels J-2." });
+  }
+});
+// --- FIN MUZIKI MODULE MEMBRE V2 ---
+
 app.listen(port, () => {
     console.log(`Muziki API listening on port ${port}`);
     try { mailConfig(); } catch (error) { console.error("Configuration des e-mails :", error.message); }

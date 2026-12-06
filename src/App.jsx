@@ -1,3 +1,4 @@
+import MemberPortalV2 from "./components/MemberPortalV2";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -332,6 +333,14 @@ function masquerDeviseRole() {
   return false;
 }
 
+// --- MUZIKI RBAC STRICT : MASQUAGE DES MODULES BUREAU POUR LE ROLE MEMBRE ---
+function __muzikiIsPureMemberRole(roleValue) {
+  const r = String(roleValue || "").trim().toLowerCase();
+  return r === "membre" || r === "member";
+}
+function __muzikiRenderMemberPortalV2(props = {}) {
+  return <MemberPortalV2 {...props} />;
+}
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
 
