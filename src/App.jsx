@@ -1814,7 +1814,7 @@ export default function App() {
               Accueil
             </button>
             <button
-              onClick={() => setShowMemberPortal(true)}
+              onClick={() => { setPasswordTarget('membre'); setShowPasswordModal(true); }}
               style={{
                 background: '#2563EB',
                 border: '1px solid #1D4ED8',
