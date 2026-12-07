@@ -706,6 +706,15 @@ export default function App() {
 
   const ouvrirAccesCentral = (destination = null) => {
     setDestinationConnexion(destination);
+    if (Array.isArray(destination)) {
+      const rolesInscription = {
+        president: 'president',
+        tresorier: 'tresorier',
+        secretaire: 'secretaire',
+        membre: 'membre',
+      };
+      setSignupRole(rolesInscription[destination[0]] || 'president');
+    }
     setModeAcces('connexion');
     setLoginFeedback('');
     setModalAcces('accueil');
@@ -729,7 +738,7 @@ export default function App() {
       return;
     }
     if (nouvelleVue !== 'hub' && !canOpenApiModule(sessionActive, nouvelleVue)) {
-      showToast(`Ce compte ne peut accéder qu’à son module ${String(sessionActive?.role || '').toLowerCase()}.`);
+      ouvrirAccesCentral([nouvelleVue, nouvelleSousPage]);
       return;
     }
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
@@ -2167,10 +2176,10 @@ export default function App() {
                 <button
                   key={role.key}
                   type="button"
-                  disabled={!autorise}
-                  aria-disabled={!autorise}
-                  title={autorise ? `Ouvrir le module ${role.label}` : `Module ${role.label} verrouillé`}
-                  onClick={() => naviguer(role.key, role.target[1])}
+                  aria-haspopup={!autorise ? 'dialog' : undefined}
+                  aria-label={autorise ? `Ouvrir le module ${role.label}` : `Ouvrir la connexion pour le module ${role.label}`}
+                  title={autorise ? `Ouvrir le module ${role.label}` : `Connexion requise pour ${role.label}`}
+                  onClick={() => autorise ? naviguer(role.key, role.target[1]) : ouvrirAccesCentral(role.target)}
                   style={{
                     ...cardStyle,
                     display: 'block',
@@ -2181,27 +2190,32 @@ export default function App() {
                       ? `linear-gradient(135deg, ${role.color.primary} 0%, ${role.color.text} 100%)`
                       : `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
                     color: vue === role.key ? '#ffffff' : '#0f172a',
-                    cursor: autorise ? 'pointer' : 'not-allowed',
-                    opacity: autorise ? 1 : 0.58,
-                    filter: autorise ? 'none' : 'grayscale(35%)',
+                    cursor: 'pointer',
+                    opacity: autorise ? 1 : 0.76,
+                    filter: autorise ? 'none' : 'saturate(72%)',
                     padding: '20px',
                     boxShadow: `0 8px 18px ${role.color.primary}22`,
-                    transition: 'transform 150ms ease, box-shadow 150ms ease',
+                    transition: 'transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, opacity 160ms ease, filter 160ms ease',
                     textAlign: 'left',
                   }}
                   onMouseEnter={(e) => {
-                    if (!autorise) return;
-                    e.currentTarget.style.transform = 'translateY(-3px)';
-                    e.currentTarget.style.boxShadow = `0 12px 22px ${role.color.primary}44`;
+                    e.currentTarget.style.transform = 'translateY(-4px)';
+                    e.currentTarget.style.boxShadow = `0 14px 28px ${role.color.primary}44`;
+                    e.currentTarget.style.borderColor = role.color.primary;
+                    e.currentTarget.style.opacity = '1';
+                    e.currentTarget.style.filter = 'saturate(112%)';
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.transform = 'translateY(0)';
                     e.currentTarget.style.boxShadow = `0 8px 18px ${role.color.primary}22`;
+                    e.currentTarget.style.borderColor = role.color.primary;
+                    e.currentTarget.style.opacity = autorise ? '1' : '0.76';
+                    e.currentTarget.style.filter = autorise ? 'none' : 'saturate(72%)';
                   }}
                 >
                   <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
                   <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
-                    {autorise ? role.description : 'Verrouillé - connectez-vous avec le rôle autorisé'}
+                    {autorise ? role.description : apiSession ? 'Connexion avec le rôle correspondant requise' : 'Connexion requise - cliquer pour se connecter'}
                   </p>
                 </button>
               );
@@ -2212,17 +2226,7 @@ export default function App() {
 
         {vue === 'membre' && (
           <div className="muziki-member-dashboard">
-            {!memberSession ? (
-              <div style={{ ...cardStyle, borderTop: `6px solid ${colors.membre.primary}` }}>
-                <h2 style={{ margin: '0 0 6px 0', color: colors.membre.text }}>Espace Membre</h2>
-                <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: '#64748b' }}>
-                  Utilisez l’espace central Connexion - Inscription pour accéder à votre association.
-                </p>
-                <button type="button" onClick={() => ouvrirAccesCentral(['membre', 'dashboard_membre'])} style={btnPrimary(colors.membre.primary)}>
-                  Connexion - Inscription
-                </button>
-              </div>
-            ) : memberMustChangePassword ? (
+            {memberMustChangePassword ? (
               <div style={{ ...cardStyle, borderTop: '6px solid #dc2626' }}>
                 <h2 style={{ margin: '0 0 8px 0', color: '#991b1b' }}>Changer votre mot de passe</h2>
                 <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: '#64748b' }}>
@@ -2257,13 +2261,19 @@ export default function App() {
               </div>
             ) : (
               (() => {
-                const idx = membres.findIndex((m) => String(m.id || m.nom) === String(memberSession.id || memberSession.nom));
-                const membreConnecte = membres[idx] || memberSession;
+                const sessionMembreActive = memberSession || {
+                  id: apiSession?.userId || apiSession?.loginId || 'super-admin',
+                  nom: apiSession?.loginId || 'Super administrateur',
+                  email: apiSession?.loginId || '',
+                  statut: 'paye',
+                };
+                const idx = membres.findIndex((m) => String(m.id || m.nom) === String(sessionMembreActive.id || sessionMembreActive.nom));
+                const membreConnecte = membres[idx] || sessionMembreActive;
                 const isLate = membreConnecte.statut !== 'paye';
                 const months = getMoisMembre(membreConnecte, idx >= 0 ? idx : 0);
                 const memberAbsences = (absences || []).filter((a) => {
                   const name = a?.nom || a?.membreNom || a?.memberName || '';
-                  return String(name).trim().toLowerCase() === String(memberSession.nom).trim().toLowerCase();
+                  return String(name).trim().toLowerCase() === String(sessionMembreActive.nom).trim().toLowerCase();
                 });
                 const hasTwoAbsences = memberAbsences.length >= 2;
                 let reunion = null;
@@ -2275,7 +2285,7 @@ export default function App() {
                   <RoleModuleOverview
                     role="Membre"
                     accent={colors.membre.primary}
-                    title={`Espace de ${memberSession.nom}`}
+                    title={`Espace de ${sessionMembreActive.nom}`}
                     ticker={`${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
                     metrics={[
                       { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
@@ -2287,7 +2297,7 @@ export default function App() {
                       { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
                       { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
                       { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
-                      { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${memberSession.nom}. Statut : ${isLate ? 'non à jour' : 'à jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${memberSession.nom}`)}`; } },
+                      { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non à jour' : 'à jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
                     ]}
                     onExport={() => exporterDonneesModule('Membre')}
                     onArchive={() => archiverModule('Membre')}
@@ -3911,6 +3921,11 @@ export default function App() {
                 Fermer
               </button>
             </div>
+            {destinationConnexion && (
+              <p style={{ margin: '0 0 10px', padding: '8px 10px', borderRadius: 8, background: '#eff6ff', color: '#1e3a8a', fontSize: 12, fontWeight: 700 }}>
+                Module demandé : {String(destinationConnexion[0] || '').charAt(0).toUpperCase() + String(destinationConnexion[0] || '').slice(1)}
+              </p>
+            )}
             <div style={{ display: 'flex', gap: '6px', marginBottom: '14px' }}>
               <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary(modeAcces === 'connexion' ? '#0f766e' : '#e2e8f0'), color: modeAcces === 'connexion' ? '#fff' : '#334155', flex: 1, marginBottom: 0, padding: '8px' }}>Connexion</button>
               <button type="button" onClick={() => { setModeAcces('inscription'); setLoginFeedback(''); }} style={{ ...btnPrimary(modeAcces === 'inscription' ? '#0f766e' : '#e2e8f0'), color: modeAcces === 'inscription' ? '#fff' : '#334155', flex: 1, marginBottom: 0, padding: '8px' }}>Inscription</button>
