@@ -10,6 +10,7 @@ export default function RoleModuleOverview({
   onOpenSettings,
   onExport,
   onArchive,
+  onTickerClick,
 }) {
   const [openMenu, setOpenMenu] = useState("");
 
@@ -27,7 +28,9 @@ export default function RoleModuleOverview({
         }}
       >
         <div className="muziki-ticker-track" style={{ paddingLeft: 0 }}>
-          <span
+          <button
+            type="button"
+            onClick={onTickerClick}
             style={{
               display: "block",
               boxSizing: "border-box",
@@ -36,10 +39,16 @@ export default function RoleModuleOverview({
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
+              border: 0,
+              background: "transparent",
+              color: "inherit",
+              font: "inherit",
+              cursor: onTickerClick ? "pointer" : "default",
+              textAlign: "left",
             }}
           >
             {ticker}
-          </span>
+          </button>
         </div>
       </div>
 

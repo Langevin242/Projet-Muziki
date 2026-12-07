@@ -1474,15 +1474,26 @@ app.post("/api/transactions", async (req, res) => {
 app.get("/api/messages", async (req, res) => {
   try {
     const recipientId = String(req.query.recipientId || "").trim();
+    const channel = ["inter_members", "inter_modules"].includes(String(req.query.channel || ""))
+      ? String(req.query.channel)
+      : "inter_modules";
     let query = `
       SELECT id, association_id, author_id, author_name, author_role,
-             recipient_type, recipient_id, body, created_at
+             recipient_type, recipient_id, channel, body, created_at,
+             EXISTS (
+               SELECT 1 FROM association_message_reads r
+               WHERE r.association_id = association_messages.association_id
+                 AND r.message_id = association_messages.id
+                 AND r.reader_id = $2
+             ) AS is_read
       FROM association_messages
       WHERE association_id = $1
+        AND channel = $3
         AND (recipient_type = 'common' OR recipient_id = $2 OR author_id = $2)
       ORDER BY created_at DESC
       LIMIT 500`;
-    const result = await pool.query(query, [req.associationId, recipientId || null]);
+    const readerId = uuidPattern.test(recipientId) ? recipientId : null;
+    const result = await pool.query(query, [req.associationId, readerId, channel]);
     return res.json(result.rows.reverse());
   } catch (error) {
     console.error("Could not load association messages:", error.message);
@@ -1493,6 +1504,9 @@ app.get("/api/messages", async (req, res) => {
 app.post("/api/messages", async (req, res) => {
   const body = String(req.body?.body || "").trim().slice(0, 5000);
   if (!body) return res.status(400).json({ error: "Message vide." });
+  const channel = ["inter_members", "inter_modules"].includes(String(req.body?.channel || ""))
+    ? String(req.body.channel)
+    : "inter_modules";
   const recipientType = String(req.body?.recipientType || "common").trim();
   const recipientId = recipientType === "member" ? String(req.body?.recipientId || "").trim() : null;
   if (recipientId && !uuidPattern.test(recipientId)) {
@@ -1502,10 +1516,10 @@ app.post("/api/messages", async (req, res) => {
     const authorId = uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null;
     const result = await pool.query(
       `INSERT INTO association_messages
-       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, body)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, channel, body)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, association_id, author_id, author_name, author_role,
-                 recipient_type, recipient_id, body, created_at`,
+                 recipient_type, recipient_id, channel, body, created_at`,
       [
         req.associationId,
         authorId,
@@ -1513,6 +1527,7 @@ app.post("/api/messages", async (req, res) => {
         String(req.auth?.role || req.body?.authorRole || "member").slice(0, 40),
         recipientType === "member" ? "member" : "common",
         recipientId,
+        channel,
         body,
       ],
     );
@@ -1520,6 +1535,62 @@ app.post("/api/messages", async (req, res) => {
   } catch (error) {
     console.error("Could not save association message:", error.message);
     return res.status(500).json({ error: "Impossible d'envoyer le message." });
+  }
+});
+
+app.get("/api/messages/unread", async (req, res) => {
+  const readerId = String(req.query.readerId || "").trim();
+  if (!uuidPattern.test(readerId)) return res.json({ count: 0, messages: [] });
+  try {
+    const result = await pool.query(
+      `SELECT m.id, m.author_name, m.author_role, m.channel, m.body, m.created_at
+       FROM association_messages m
+       WHERE m.association_id = $1
+         AND m.author_id IS DISTINCT FROM $2
+         AND (m.recipient_type = 'common' OR m.recipient_id = $2 OR m.recipient_type = 'member')
+         AND NOT EXISTS (
+           SELECT 1 FROM association_message_reads r
+           WHERE r.association_id = m.association_id
+             AND r.message_id = m.id
+             AND r.reader_id = $2
+         )
+       ORDER BY m.created_at DESC
+       LIMIT 100`,
+      [req.associationId, readerId],
+    );
+    return res.json({ count: result.rows.length, messages: result.rows });
+  } catch (error) {
+    console.error("Could not load unread messages:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les messages non lus." });
+  }
+});
+
+app.post("/api/messages/read", async (req, res) => {
+  const readerId = String(req.body?.readerId || "").trim();
+  if (!uuidPattern.test(readerId)) return res.status(400).json({ error: "Lecteur invalide." });
+  const messageIds = Array.isArray(req.body?.messageIds) ? req.body.messageIds.filter((id) => uuidPattern.test(String(id))) : [];
+  try {
+    if (messageIds.length) {
+      await pool.query(
+        `INSERT INTO association_message_reads (association_id, message_id, reader_id)
+         SELECT $1, id, $2 FROM association_messages
+         WHERE association_id = $1 AND id = ANY($3::uuid[])
+         ON CONFLICT DO NOTHING`,
+        [req.associationId, readerId, messageIds],
+      );
+    } else {
+      await pool.query(
+        `INSERT INTO association_message_reads (association_id, message_id, reader_id)
+         SELECT $1, id, $2 FROM association_messages
+         WHERE association_id = $1
+         ON CONFLICT DO NOTHING`,
+        [req.associationId, readerId],
+      );
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("Could not mark messages read:", error.message);
+    return res.status(500).json({ error: "Impossible de mettre à jour le statut de lecture." });
   }
 });
 

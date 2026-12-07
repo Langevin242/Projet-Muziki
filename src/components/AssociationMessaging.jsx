@@ -5,11 +5,12 @@ export default function AssociationMessaging({ apiUrl, associationId, role, user
   const [messages, setMessages] = useState([]);
   const [body, setBody] = useState("");
   const [recipientId, setRecipientId] = useState("");
+  const [channel, setChannel] = useState("inter_modules");
 
   const loadMessages = async () => {
     if (!associationId) return;
     try {
-      const response = await axios.get(`${apiUrl}/api/messages`, { params: { recipientId: recipientId || userId || "" } });
+      const response = await axios.get(`${apiUrl}/api/messages`, { params: { recipientId: recipientId || userId || "", channel } });
       setMessages(Array.isArray(response.data) ? response.data : []);
     } catch {
       setMessages([]);
@@ -20,7 +21,16 @@ export default function AssociationMessaging({ apiUrl, associationId, role, user
     loadMessages();
     const timer = window.setInterval(loadMessages, 3000);
     return () => window.clearInterval(timer);
-  }, [associationId, recipientId, apiUrl, userId]);
+  }, [associationId, recipientId, apiUrl, userId, channel]);
+
+  useEffect(() => {
+    if (!associationId || !userId) return;
+    const unreadIds = messages
+      .filter((message) => !message.is_read && message.author_id !== userId)
+      .map((message) => message.id);
+    if (!unreadIds.length) return;
+    axios.post(`${apiUrl}/api/messages/read`, { readerId: userId, messageIds: unreadIds }).catch(() => {});
+  }, [messages, apiUrl, associationId, userId]);
 
   const sendMessage = async (event) => {
     event.preventDefault();
@@ -30,6 +40,7 @@ export default function AssociationMessaging({ apiUrl, associationId, role, user
       body: text,
       recipientType: recipientId ? "member" : "common",
       recipientId: recipientId || null,
+      channel,
       authorName: userName || role || "Utilisateur",
     });
     setBody("");
@@ -39,6 +50,10 @@ export default function AssociationMessaging({ apiUrl, associationId, role, user
   return (
     <div style={{ display: "flex", flexDirection: "column", height: 390, minHeight: 0 }}>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <select value={channel} onChange={(event) => setChannel(event.target.value)} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: 8 }}>
+          <option value="inter_modules">Inter-modules</option>
+          <option value="inter_members">Inter-membres</option>
+        </select>
         <select value={recipientId} onChange={(event) => setRecipientId(event.target.value)} style={{ flex: 1, border: "1px solid #cbd5e1", borderRadius: 8, padding: 8 }}>
           <option value="">Canal commun de l'association</option>
           {members.map((member, index) => (
@@ -54,7 +69,10 @@ export default function AssociationMessaging({ apiUrl, associationId, role, user
           <div key={message.id} style={{ marginBottom: 8, padding: "8px 10px", borderRadius: 10, background: "#fff", border: "1px solid #e2e8f0" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8, color: "#475569", fontSize: 11 }}>
               <strong>{message.author_name || "Utilisateur"} · {message.author_role || "member"}</strong>
-              <span>{message.created_at ? new Date(message.created_at).toLocaleString("fr-FR") : ""}</span>
+              <span>
+                {message.created_at ? new Date(message.created_at).toLocaleString("fr-FR") : ""}
+                {message.author_id === userId ? ` · ${message.is_read ? "Lu" : "Envoyé"}` : ` · ${message.is_read ? "Lu" : "Non lu"}`}
+              </span>
             </div>
             <div style={{ marginTop: 4, color: "#0f172a", whiteSpace: "pre-wrap" }}>{message.body}</div>
           </div>

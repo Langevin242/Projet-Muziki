@@ -667,6 +667,7 @@ export default function App() {
   const [docApercuImpression, setDocApercuImpression] = useState(null);
 
   const [supportOuvert, setSupportOuvert] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useState([]);
   const [ongletSupport, setOngletSupport] = useState('ia');
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
@@ -680,6 +681,26 @@ export default function App() {
     setToast({ show: true, message });
     setTimeout(() => setToast({ show: false, message: '' }), 3200);
   };
+
+  useEffect(() => {
+    if (!apiSession?.associationId || !apiSession?.userId) {
+      setUnreadMessages([]);
+      return undefined;
+    }
+    const chargerMessagesNonLus = async () => {
+      try {
+        const response = await axios.get(`${API}/api/messages/unread`, {
+          params: { readerId: apiSession.userId },
+        });
+        setUnreadMessages(Array.isArray(response.data?.messages) ? response.data.messages : []);
+      } catch {
+        setUnreadMessages([]);
+      }
+    };
+    chargerMessagesNonLus();
+    const timer = window.setInterval(chargerMessagesNonLus, 4000);
+    return () => window.clearInterval(timer);
+  }, [apiSession?.associationId, apiSession?.userId]);
 
   const verifierAccesEcriture = () => {
     return true;
@@ -731,6 +752,11 @@ export default function App() {
     } catch {
       showToast('Montant attendu enregistré localement. Synchronisation API à la reprise.');
     }
+  };
+
+  const ouvrirMessagerieAssociation = () => {
+    setSupportOuvert(true);
+    setOngletSupport('association');
   };
 
   const ouvrirAccesCentral = (destination = null) => {
@@ -2428,7 +2454,8 @@ export default function App() {
                     role="Membre"
                     accent={colors.membre.primary}
                     title={`Espace de ${sessionMembreActive.nom}`}
-                    ticker={`${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
+                    ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
+                    onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
                     metrics={[
                       { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
                       { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', background: '#eff6ff' },
@@ -2457,7 +2484,8 @@ export default function App() {
               role="Président"
               accent={colors.president.primary}
               title="Pilotage de l’association"
-              ticker={`${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
+              ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
+              onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
                 { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.president.text, background: colors.president.bg },
                 { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
@@ -2851,7 +2879,8 @@ export default function App() {
               role="Trésorier"
               accent={colors.tresorier.primary}
               title="Trésorerie, cotisations et rapports"
-              ticker={`Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'} /// Recouvrement : ${indicateurRecouvrement} /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
+              ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'} /// Recouvrement : ${indicateurRecouvrement} /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
+              onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
                 { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.tresorier.text, background: colors.tresorier.bg },
                 { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
@@ -3142,7 +3171,8 @@ export default function App() {
               role="Secrétaire"
               accent={colors.secretaire.primary}
               title="Administration et vie associative"
-              ticker={`${membres.length} membre(s) actifs /// ${ordresDuJour.length} ordre(s) du jour /// ${comptesRendus.length} procès-verbal(aux) /// Prochaine réunion : ${dateReunion}`}
+              ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${membres.length} membre(s) actifs /// ${ordresDuJour.length} ordre(s) du jour /// ${comptesRendus.length} procès-verbal(aux) /// Prochaine réunion : ${dateReunion}`}
+              onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
                 { label: 'Membres actifs', value: membres.length, color: colors.secretaire.text, background: colors.secretaire.bg },
                 { label: 'Ordres du jour', value: ordresDuJour.length, color: '#2563eb', background: '#eff6ff' },
