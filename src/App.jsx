@@ -2221,6 +2221,9 @@ export default function App() {
               {apiSession?.associationName ? <> · Association : <strong>{apiSession.associationName}</strong></> : ''}
               {apiSession?.role ? <> · Rôle : <strong>{String(apiSession.role).toLowerCase() === 'super_admin' ? 'Super administrateur' : apiSession.role}</strong></> : ''}
             </p>
+            <p style={{ margin: '-4px 0 12px', maxWidth: '980px', color: '#475569', fontSize: '13px', lineHeight: 1.55 }}>
+              Muziki est une plateforme web qui aide les associations à gérer en toute transparence leurs cotisations, leur trésorerie, leurs réunions et leurs échanges entre membres et bureaux selon les rôles.
+            </p>
             {String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
               <label style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', marginBottom: '12px', fontSize: '12px', fontWeight: '700' }}>
                 Association pilotée
@@ -2312,7 +2315,13 @@ export default function App() {
                   aria-haspopup={!autorise ? 'dialog' : undefined}
                   aria-label={autorise ? `Ouvrir le module ${role.label}` : `Ouvrir la connexion pour le module ${role.label}`}
                   title={autorise ? `Ouvrir le module ${role.label}` : `Connexion requise pour ${role.label}`}
-                  onClick={() => autorise ? naviguer(role.key, role.target[1]) : ouvrirAccesCentral(role.target)}
+                  onClick={() => {
+                    if (!apiSession || !autorise) {
+                      ouvrirAccesCentral(role.target);
+                      return;
+                    }
+                    naviguer(role.key, role.target[1]);
+                  }}
                   style={{
                     ...cardStyle,
                     display: 'block',
@@ -3661,7 +3670,7 @@ export default function App() {
           <div style={{ ...cardStyle, width: '100%', maxWidth: '420px', maxHeight: '86vh', overflowY: 'auto', margin: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <h2 style={{ margin: 0, fontSize: '18px' }}>
-                {modeAcces === 'oubli' ? 'Mot de passe oublié' : modeAcces === 'connexion' ? 'Connexion' : 'Inscription'}
+                {modeAcces === 'oubli' ? 'Connexion - Inscription · Mot de passe oublié' : 'Connexion - Inscription'}
               </h2>
               <button type="button" onClick={() => setModalAcces(null)} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', padding: '5px 9px', cursor: 'pointer' }}>
                 Fermer
