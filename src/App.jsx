@@ -506,7 +506,6 @@ export default function App() {
   });
   const [memberMustChangePassword, setMemberMustChangePassword] = useState(false);
   const [memberNewPassword, setMemberNewPassword] = useState('');
-  const [memberMenuOpen, setMemberMenuOpen] = useState('');
   const [associationLogo, setAssociationLogo] = useState(() => {
     try {
       return localStorage.getItem('muziki_association_logo_png') || '';
@@ -1336,34 +1335,92 @@ export default function App() {
     }
   };
 
-  const exporterSnapshotJson = () => {
-    const payload = {
-      exporteLe: new Date().toISOString(),
-      apiCible: API,
-      membres,
-      archivesExMembres: membresRetires,
-      overridesMembres,
-      depenses,
-      prets,
-      documents: docs,
-      voteReunion: {
-        motion: motionVote,
-        pour: votesPour,
-        contre: votesContre,
-        abstention: votesAbstention,
-      },
-    };
+  const telechargerObjetJson = (nomFichier, payload) => {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const lien = document.createElement('a');
     lien.href = url;
-    lien.setAttribute('download', `muziki-snapshot-${new Date().toISOString().slice(0, 10)}.json`);
+    lien.setAttribute('download', nomFichier);
     document.body.appendChild(lien);
     lien.click();
     document.body.removeChild(lien);
     URL.revokeObjectURL(url);
-    tracerAudit('SAUVEGARDE JSON', 'Snapshot JSON complet exporté');
-    showToast('Sauvegarde JSON telechargee');
+  };
+
+  const creerDonneesModule = (module) => {
+    const moduleNormalise = String(module || '').toLowerCase();
+    const metadonnees = {
+      exporteLe: new Date().toISOString(),
+      module,
+      association: apiSession?.associationName || '',
+    };
+
+    if (moduleNormalise === 'president') {
+      return {
+        ...metadonnees,
+        Archives: {
+          'Tresorerie-Cotisations': { membres, cotisations: historiqueCotisations, depenses, prets, devise: deviseDefaut },
+          'Ordres-du-jour-et-Proces-verbaux': { ordresDuJour, comptesRendus, dateReunion, vote: { motionVote, votesPour, votesContre, votesAbstention } },
+          'Membres-et-Presences': { membres, membresRetires, absences, roles: roleAssignments },
+          'Messagerie': { notifications: notificationsMembres },
+          'Parametres-et-Documents': { association: apiSession?.associationName || '', logo: associationLogo, deviseDefaut, documents: docs },
+        },
+      };
+    }
+
+    if (moduleNormalise === 'tresorier') {
+      return { ...metadonnees, cotisations: historiqueCotisations, membres, depenses, prets, devise: deviseDefaut };
+    }
+
+    if (moduleNormalise === 'secretaire') {
+      return { ...metadonnees, membres, membresRetires, absences, ordresDuJour, comptesRendus, documents: docs, dateReunion };
+    }
+
+    const identifiantMembre = String(memberSession?.id || memberSession?.nom || '').trim();
+    const nomMembre = String(memberSession?.nom || '').trim().toLowerCase();
+    return {
+      ...metadonnees,
+      membre: memberSession,
+      cotisations: historiqueCotisations.filter((item) => {
+        const identifiantPaiement = String(item?.memberId || item?.membreId || item?.member || item?.membre || '').trim();
+        return identifiantPaiement === identifiantMembre || identifiantPaiement.toLowerCase() === nomMembre;
+      }),
+      absences: absences.filter((item) => String(item?.nom || item?.membreNom || item?.memberName || '').trim().toLowerCase() === nomMembre),
+      documentsPublies: docs,
+    };
+  };
+
+  const exporterDonneesModule = (module) => {
+    const payload = creerDonneesModule(module);
+    const libelle = String(module || 'module').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    telechargerObjetJson(`muziki-${libelle}-${new Date().toISOString().slice(0, 10)}.json`, payload);
+    tracerAudit('EXPORT MODULE', `Données ${module} exportées`);
+    showToast(`Export ${module} téléchargé`);
+  };
+
+  const archiverModule = (module) => {
+    const record = {
+      module,
+      archivedAt: new Date().toISOString(),
+      data: creerDonneesModule(module),
+    };
+    let archives = [];
+    try { archives = JSON.parse(localStorage.getItem('muziki_archives_modules') || '[]'); } catch { archives = []; }
+    archives = [record, ...(Array.isArray(archives) ? archives : [])].slice(0, 100);
+    localStorage.setItem('muziki_archives_modules', JSON.stringify(archives));
+    tracerAudit('ARCHIVAGE MODULE', `Archive locale créée pour ${module}`);
+    showToast(`Archive ${module} enregistrée dans Archives`);
+  };
+
+  const archiverExporterPresident = () => {
+    const structure = creerDonneesModule('President');
+    let archives = [];
+    try { archives = JSON.parse(localStorage.getItem('muziki_archives_application') || '[]'); } catch { archives = []; }
+    archives = [{ archivedAt: new Date().toISOString(), structure }, ...(Array.isArray(archives) ? archives : [])].slice(0, 50);
+    localStorage.setItem('muziki_archives_application', JSON.stringify(archives));
+    telechargerObjetJson(`Archives-Muziki-${new Date().toISOString().slice(0, 10)}.json`, structure);
+    tracerAudit('ARCHIVE GLOBALE', 'Application exportée et archivée par thèmes');
+    showToast('Archive globale organisée téléchargée');
   };
 
   const toggleLiaisonBancaire = () => {
@@ -1671,170 +1728,11 @@ export default function App() {
     supportOuvert;
   const peutAllerAvant = indexHist < historique.length - 1;
 
-  const texteNonAJour =
-    membresNonAJour.length > 0
-      ? `Membres non a jour (${membresNonAJour.length}) : ${membresNonAJour.map((m, idx) => {
-                      const nomM = resoudreNomMembreTransparent(m, idx, overridesMembres);
-                      const anneeCourante = String(new Date().getFullYear());
-                      const montantDefaut = String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20);
-                      return (
-                        <div
-                          key={m?.id ?? idx}
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '6px',
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: '#fff7ed',
-                            border: '1px solid #fed7aa',
-                            marginBottom: '6px',
-                            fontSize: '12px',
-                          }}
-                        >
-      <CoucheInstallationMuziki />
-                          <span style={{ fontWeight: '700', color: '#9a3412' }}>{nomM}</span>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (typeof ouvrirModaleEditionMembre === 'function') {
-                                  ouvrirModaleEditionMembre({ ...m, nom: nomM });
-                                }
-                                if (typeof setJournalAudit === 'function') {
-                                  setJournalAudit((prev) => [{
-                                    id: 'mod-cot-' + Date.now(),
-                                    heure: new Date().toLocaleTimeString(),
-                                    categorie: 'CORRECTION_PROFIL',
-                                    detail: 'Correction profil/cotisation pour ' + nomM,
-                                  }, ...(prev || [])]);
-                                }
-                              }}
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border: '1px solid #94a3b8',
-                                backgroundColor: '#f8fafc',
-                                color: '#0f172a',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Modifier profil
-                            </button>
-                            <button
-                              type="button"
-                              onClick={(e) => ouvrirModaleContactMembre(m, e)}
-                              style={{
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                border: '1px solid #cbd5e1',
-                                backgroundColor: '#ffffff',
-                                color: '#1e293b',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Contacter
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEncaissementModal({
-                                  membreId: m?.id ?? null,
-                                  membreNom: nomM,
-                                  montant: montantDefaut,
-                                  annee: anneeCourante,
-                                  mode: 'especes',
-                                })
-                              }
-                              style={{
-                                padding: '4px 9px',
-                                borderRadius: '6px',
-                                border: 'none',
-                                backgroundColor: '#10b981',
-                                color: '#ffffff',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Encaisser
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const mt = Number(montantDefaut) || 20;
-                                const refVir = 'VIR-' + Date.now().toString().slice(-6);
-                                const dateJour = new Date().toISOString().slice(0, 10);
-                                const mvt = {
-                                  id: 'vir-' + Date.now(),
-                                  membreId: m?.id ?? null,
-                                  membreNom: nomM,
-                                  montant: mt,
-                                  devise: deviseDefaut || 'EUR',
-                                  mode: 'virement',
-                                  annee: anneeCourante,
-                                  date: dateJour,
-                                  reference: refVir,
-                                  confirmationMembre: 'Confirme automatiquement au membre',
-                                };
-                                if (typeof setHistoriqueCotisations === 'function') {
-                                  setHistoriqueCotisations((prev) => {
-                                    const next = [mvt, ...(prev || [])];
-                                    try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(next)); } catch {}
-                                    return next;
-                                  });
-                                }
-                                if (typeof setNotificationsMembres === 'function') {
-                                  setNotificationsMembres((prev) => {
-                                    const next = [{
-                                      id: 'conf-vir-' + Date.now(),
-                                      membreNom: nomM,
-                                      message: 'Confirmation automatique : votre virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') est bien encaisse.',
-                                      date: new Date().toLocaleString(),
-                                    }, ...(prev || [])];
-                                    try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(next)); } catch {}
-                                    return next;
-                                  });
-                                }
-                                if (typeof ajouterNotificationBanque === 'function') {
-                                  ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' encaisse pour ' + nomM + ' (' + refVir + ').');
-                                }
-                                if (typeof setJournalAudit === 'function') {
-                                  setJournalAudit((prev) => [{
-                                    id: 'aud-vir-' + Date.now(),
-                                    heure: new Date().toLocaleTimeString(),
-                                    categorie: 'VIREMENT_ENCAISSE',
-                                    detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.',
-                                  }, ...(prev || [])]);
-                                }
-                                if (typeof showToast === 'function') {
-                                  showToast('Virement encaisse & membre confirme : ' + nomM);
-                                }
-                              }}
-                              style={{
-                                padding: '4px 9px',
-                                borderRadius: '6px',
-                                border: 'none',
-                                backgroundColor: '#1d4ed8',
-                                color: '#ffffff',
-                                fontSize: '11px',
-                                fontWeight: '700',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Virement → Encaisser
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    }).join(', ')}`
-      : 'Tous les membres sont a jour';
+  const texteNonAJour = membresNonAJour.length > 0
+    ? `Membres non à jour (${membresNonAJour.length}) : ${membresNonAJour
+      .map((m, idx) => resoudreNomMembreTransparent(m, idx, overridesMembres))
+      .join(', ')}`
+    : 'Tous les membres sont à jour';
 
   const texteAbsencesDeux =
     absencesRepetees.length > 0
@@ -1863,8 +1761,8 @@ export default function App() {
         [data-muziki-theme="sombre"] select,
         [data-muziki-theme="sombre"] textarea { background: #334155 !important; color: #f8fafc !important; border-color: #64748b !important; }
         @keyframes muzikiDefile {
-          0% { transform: translateX(18px); }
-          100% { transform: translateX(-50%); }
+          0% { transform: translate3d(0, 0, 0); }
+          100% { transform: translate3d(-50%, 0, 0); }
         }
         .muziki-ticker-track {
           display: inline-flex;
@@ -2236,47 +2134,51 @@ export default function App() {
               { key: 'tresorier', label: 'Tresorier', description: 'Gère les cotisations, dépenses, prêts et rapports.', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
               { key: 'secretaire', label: 'Secretaire', description: 'Centralise les membres, réunions, documents et PV.', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
               { key: 'membre', label: 'Membre', description: 'Suit les cotisations, présences et activités personnelles.', color: colors.membre, target: ['membre', 'dashboard_membre'] },
-            ].map((role) => (
-              <div
-                key={role.key}
-                aria-label={`${role.label}, illustration décorative`}
-                role="button"
-                tabIndex={0}
-                onClick={() => naviguer(role.key, role.target[1])}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    naviguer(role.key, role.target[1]);
-                  }
-                }}
-                style={{
-                  ...cardStyle,
-                  border: `2px solid ${role.color.primary}`,
-                  borderLeft: `10px solid ${role.color.primary}`,
-                  background: vue === role.key
-                    ? `linear-gradient(135deg, ${role.color.primary} 0%, ${role.color.text} 100%)`
-                    : `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
-                  color: vue === role.key ? '#ffffff' : '#0f172a',
-                  cursor: 'pointer',
-                  padding: '20px',
-                  boxShadow: `0 8px 18px ${role.color.primary}22`,
-                  transition: 'transform 150ms ease, box-shadow 150ms ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = `0 12px 22px ${role.color.primary}44`;
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = `0 8px 18px ${role.color.primary}22`;
-                }}
-              >
-                <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
-                <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
-                  {role.description}
-                </p>
-              </div>
-            ))}
+            ].map((role) => {
+              const autorise = canOpenApiModule(apiSession, role.key);
+              return (
+                <button
+                  key={role.key}
+                  type="button"
+                  disabled={!autorise}
+                  aria-disabled={!autorise}
+                  title={autorise ? `Ouvrir le module ${role.label}` : `Module ${role.label} verrouillé`}
+                  onClick={() => naviguer(role.key, role.target[1])}
+                  style={{
+                    ...cardStyle,
+                    display: 'block',
+                    width: '100%',
+                    border: `2px solid ${role.color.primary}`,
+                    borderLeft: `10px solid ${role.color.primary}`,
+                    background: vue === role.key
+                      ? `linear-gradient(135deg, ${role.color.primary} 0%, ${role.color.text} 100%)`
+                      : `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
+                    color: vue === role.key ? '#ffffff' : '#0f172a',
+                    cursor: autorise ? 'pointer' : 'not-allowed',
+                    opacity: autorise ? 1 : 0.58,
+                    filter: autorise ? 'none' : 'grayscale(35%)',
+                    padding: '20px',
+                    boxShadow: `0 8px 18px ${role.color.primary}22`,
+                    transition: 'transform 150ms ease, box-shadow 150ms ease',
+                    textAlign: 'left',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!autorise) return;
+                    e.currentTarget.style.transform = 'translateY(-3px)';
+                    e.currentTarget.style.boxShadow = `0 12px 22px ${role.color.primary}44`;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.boxShadow = `0 8px 18px ${role.color.primary}22`;
+                  }}
+                >
+                  <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
+                  <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
+                    {autorise ? role.description : 'Verrouillé - connectez-vous avec le rôle autorisé'}
+                  </p>
+                </button>
+              );
+            })}
             </div>
           </>
         )}
@@ -2329,8 +2231,9 @@ export default function App() {
             ) : (
               (() => {
                 const idx = membres.findIndex((m) => String(m.id || m.nom) === String(memberSession.id || memberSession.nom));
-                const isLate = memberSession.statut !== 'paye';
-                const months = getMoisMembre(memberSession, idx >= 0 ? idx : 0);
+                const membreConnecte = membres[idx] || memberSession;
+                const isLate = membreConnecte.statut !== 'paye';
+                const months = getMoisMembre(membreConnecte, idx >= 0 ? idx : 0);
                 const memberAbsences = (absences || []).filter((a) => {
                   const name = a?.nom || a?.membreNom || a?.memberName || '';
                   return String(name).trim().toLowerCase() === String(memberSession.nom).trim().toLowerCase();
@@ -2339,83 +2242,29 @@ export default function App() {
                 let reunion = null;
                 try { reunion = JSON.parse(localStorage.getItem('muziki_prochaine_reunion') || 'null'); } catch {}
                 const reunionText = reunion?.dateReunion
-                  ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` à ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` — ${reunion.lieuAutre}` : ''}`
+                  ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` à ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` - ${reunion.lieuAutre}` : ''}`
                   : `Prochaine activité : ${dateReunion || 'à confirmer'}`;
-                const menuItems = [
-                  { key: 'cotisations', title: 'Cotisations', color: '#2563eb', content: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}` : 'Aucune cotisation enregistrée' },
-                  { key: 'presences', title: 'Présences', color: '#059669', content: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s)` : 'Aucune absence enregistrée' },
-                  { key: 'reunions_pv', title: 'Réunions et procès-verbaux', color: '#7c3aed', content: `${reunionText}\n\n${comptesRendus.length > 0 ? `${comptesRendus[0].titre}\n${comptesRendus[0].contenu || ''}` : 'Aucun procès-verbal publié'}` },
-                  { key: 'profil_demandes', title: 'Profil et demandes', color: '#ea580c', content: `Membre : ${memberSession.nom}\nStatut : ${memberSession.statut || 'à confirmer'}\nDemandes : utilisez les options ci-dessous pour contacter le bureau.` },
-                ];
                 return (
-                  <>
-                    {isLate && (
-                      <div style={{ background: '#dc2626', color: '#fff', borderRadius: '999px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '8px 13px', fontWeight: '900', marginBottom: '12px', boxShadow: '0 6px 14px #dc262655' }}>
-                        <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#ffffff' }} />
-                        Pas à jour de tes cotisations
-                      </div>
-                    )}
-                    <div className="muziki-ticker-wrap" style={{ overflow: 'hidden', background: '#0f172a', color: '#f8fafc', borderRadius: '12px', marginBottom: '14px', padding: '9px 0' }}>
-                      <div className="muziki-ticker-track">
-                        <span style={{ padding: '0 24px', fontSize: '12px', fontWeight: '700' }}>
-                          {isLate ? 'Cotisations : pas à jour' : 'Cotisations : à jour'} /// {hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Absences consécutives : aucune alerte'} /// {reunionText}
-                        </span>
-                        <span style={{ padding: '0 24px', fontSize: '12px', fontWeight: '700' }}>
-                          {isLate ? 'Cotisations : pas à jour' : 'Cotisations : à jour'} /// {hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Absences consécutives : aucune alerte'} /// {reunionText}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="muziki-member-dashboard" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
-                      {[
-                        { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', bg: '#eff6ff' },
-                        { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', bg: '#ecfdf5' },
-                        { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', bg: '#f5f3ff' },
-                      ].map((card) => (
-                        <div key={card.label} style={{ background: card.bg, border: `1px solid ${card.color}33`, borderRadius: '12px', padding: '12px 8px', textAlign: 'center' }}>
-                          <div style={{ fontSize: '10px', color: card.color, fontWeight: '800' }}>{card.label}</div>
-                          <div style={{ fontSize: '14px', color: '#0f172a', fontWeight: '900', marginTop: '4px' }}>{card.value}</div>
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="muziki-no-print" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                      <select
-                        defaultValue=""
-                        onChange={(e) => {
-                          const role = e.target.value;
-                          if (!role) return;
-                          const target = role === 'President' ? 'langevincom@gmail.com' : role === 'Secretaire' ? 'langevincom@gmail.com' : 'langevincom@gmail.com';
-                          window.location.href = `mailto:${target}?subject=${encodeURIComponent(`Message au ${role} - ${memberSession.nom}`)}`;
-                        }}
-                        style={{ ...inputStyle, flex: '1 1 160px', marginBottom: 0 }}
-                      >
-                        <option value="">Contacter…</option>
-                        <option value="President">Président</option>
-                        <option value="Secretaire">Secrétaire</option>
-                        <option value="Tresorier">Trésorier</option>
-                      </select>
-                      <button type="button" onClick={() => window.print()} style={{ ...btnPrimary('#2563eb'), width: 'auto', marginBottom: 0, padding: '9px 12px' }}>Exporter en PDF</button>
-                      <button type="button" onClick={() => window.print()} style={{ ...btnPrimary('#334155'), width: 'auto', marginBottom: 0, padding: '9px 12px' }}>Imprimer</button>
-                    </div>
-
-                    {menuItems.map((item) => (
-                      <div key={item.key} style={{ border: `2px solid ${item.color}22`, borderLeft: `7px solid ${item.color}`, borderRadius: '12px', background: '#ffffff', marginBottom: '9px', overflow: 'hidden' }}>
-                        <button
-                          type="button"
-                          onClick={() => setMemberMenuOpen((prev) => prev === item.key ? '' : item.key)}
-                          style={{ width: '100%', border: 'none', background: `${item.color}12`, color: item.color, padding: '13px', fontWeight: '900', textAlign: 'left', cursor: 'pointer' }}
-                        >
-                          {memberMenuOpen === item.key ? '▼' : '▶'} {item.title}
-                        </button>
-                        {memberMenuOpen === item.key && (
-                          <div style={{ padding: '12px', whiteSpace: 'pre-line', fontSize: '12px', color: '#334155', lineHeight: 1.6 }}>
-                            {item.content}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </>
+                  <RoleModuleOverview
+                    role="Membre"
+                    accent={colors.membre.primary}
+                    title={`Espace de ${memberSession.nom}`}
+                    ticker={`${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
+                    metrics={[
+                      { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
+                      { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', background: '#eff6ff' },
+                      { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', background: '#ecfdf5' },
+                      { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', background: '#f5f3ff' },
+                    ]}
+                    menus={[
+                      { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
+                      { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
+                      { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
+                      { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${memberSession.nom}. Statut : ${isLate ? 'non à jour' : 'à jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${memberSession.nom}`)}`; } },
+                    ]}
+                    onExport={() => exporterDonneesModule('Membre')}
+                    onArchive={() => archiverModule('Membre')}
+                  />
                 );
               })()
             )}
@@ -2443,68 +2292,11 @@ export default function App() {
                 { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, documents publiés et transparence financière.', actionLabel: 'Voir la synthèse financière', onClick: () => naviguer('president', 'dashboard') },
               ]}
               onOpenSettings={() => naviguer('president', 'parametres')}
+              onExport={() => exporterDonneesModule('President')}
+              onArchive={archiverExporterPresident}
             />
             {sousPage === 'dashboard' && (
               <>
-                <div
-                  className="muziki-ticker-wrap"
-                  style={{
-                    backgroundColor: '#fef3c7',
-                    border: '1px solid #f59e0b',
-                    borderRadius: '10px',
-                    padding: '8px 0',
-                    marginBottom: '14px',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div className="muziki-ticker-track">
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', paddingRight: '24px' }}>
-                      {bandeauMessage}
-                    </span>
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: '#92400e', paddingRight: '24px' }}>
-                      {bandeauMessage}
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.president.bg, borderColor: colors.president.primary }}>
-                    <p style={{ fontSize: '12px', color: colors.president.text, margin: 0, fontWeight: '600' }}>
-                      Solde du compte
-                    </p>
-                    <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
-                      {formaterMonnaie(soldeCompte, deviseDefaut)}
-                    </p>
-                  </div>
-                  <div style={{ ...cardStyle, marginBottom: 0 }}>
-                    <p style={{ fontSize: '12px', color: '#64748b', margin: 0, fontWeight: '600' }}>
-                      Membres inscrits
-                    </p>
-                    <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
-                      {membres.length} ({membresAJour.length} a jour)
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '14px' }}>
-                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
-                    <p style={{ fontSize: '11px', color: '#64748b', margin: 0, fontWeight: '600' }}>
-                      Membres non a jour
-                    </p>
-                    <p style={{ fontSize: '16px', fontWeight: '800', margin: '3px 0 0 0', color: '#ea580c' }}>
-                      {membresNonAJour.length}
-                    </p>
-                  </div>
-                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
-                    <p style={{ fontSize: '11px', color: '#64748b', margin: 0, fontWeight: '600' }}>
-                      Projection 30j
-                    </p>
-                    <p style={{ fontSize: '15px', fontWeight: '800', margin: '3px 0 0 0', color: '#047857' }}>
-                      {formaterMonnaie(projection30j, deviseDefaut)}
-                    </p>
-                  </div>
-                </div>
-
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
                     Synthese Presidentielle
@@ -2872,6 +2664,8 @@ export default function App() {
                 { key: 'engagements', title: 'Prêts, dettes et dépenses', description: 'Gestion des engagements, dépenses et contrôles de caisse.', actionLabel: 'Ouvrir prêts et dépenses', onClick: () => naviguer('tresorier', 'prets') },
                 { key: 'rapports', title: 'Banque et rapports', description: 'Liaison bancaire, préparation des réunions, export et WhatsApp.', actionLabel: 'Ouvrir banque et rapports', onClick: () => naviguer('tresorier', 'banque_rapport') },
               ]}
+              onExport={() => exporterDonneesModule('Tresorier')}
+              onArchive={() => archiverModule('Tresorier')}
             />
             {sousPage === 'dashboard_tresorier' && (
               <>
@@ -2991,7 +2785,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={exporterSnapshotJson}
+                    onClick={() => exporterDonneesModule('Tresorier')}
                     style={{
                       flex: 1,
                       minWidth: '100px',
@@ -3803,6 +3597,8 @@ export default function App() {
                 { key: 'documents', title: 'Publication de documents', description: 'Créer et diffuser les ordres du jour, procès-verbaux et activités.', actionLabel: 'Publier un document', onClick: () => naviguer('secretaire', 'docs') },
                 { key: 'agenda', title: 'Agenda et communications', description: 'Prochaine réunion, rappels, informations et coordination avec le bureau.', actionLabel: 'Ouvrir Ordre du jour et procès-verbal', onClick: () => naviguer('secretaire', 'odj_pv') },
               ]}
+              onExport={() => exporterDonneesModule('Secretaire')}
+              onArchive={() => archiverModule('Secretaire')}
             />
             {sousPage === 'odj_pv' && (
               <>
@@ -3962,12 +3758,23 @@ export default function App() {
                     </button>
                   </form>
 
-                  <input
-                    placeholder="Rechercher un membre..."
-                    value={recherche}
-                    onChange={(e) => setRecherche(e.target.value)}
-                    style={inputStyle}
-                  />
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <input
+                      placeholder="Rechercher un membre..."
+                      value={recherche}
+                      onChange={(e) => setRecherche(e.target.value)}
+                      style={{ ...inputStyle, flex: '1 1 220px', marginBottom: 0 }}
+                    />
+                    <select
+                      value={filtreStatut}
+                      onChange={(e) => setFiltreStatut(e.target.value)}
+                      style={{ ...inputStyle, width: 'auto', marginBottom: 0 }}
+                    >
+                      <option value="tous">Tous les statuts</option>
+                      <option value="paye">À jour</option>
+                      <option value="retard">Non à jour</option>
+                    </select>
+                  </div>
 
                   {membres
                     .filter((m) => {
@@ -3978,7 +3785,10 @@ export default function App() {
                             (r?.nom || '').trim().toLowerCase() === (m?.nom || '').trim().toLowerCase())
                       );
                       if (estRetire) return false;
-                      return (m.nom || '').toLowerCase().includes(recherche.toLowerCase());
+                      if (!String(m.nom || '').toLowerCase().includes(recherche.toLowerCase())) return false;
+                      if (filtreStatut === 'paye') return m?.statut === 'paye';
+                      if (filtreStatut === 'retard') return m?.statut !== 'paye';
+                      return true;
                     })
                     .map((m, idx) => {
                       const detteM = getTotalPretsDuMembre(m?.nom);
@@ -3991,17 +3801,14 @@ export default function App() {
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                             <div>
                               <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
-                              <p
-                                style={{
-                                  fontSize: '12px',
-                                  color: m?.statut === 'paye' ? '#059669' : '#ea580c',
-                                  fontWeight: '600',
-                                  margin: '2px 0 0 0',
-                                }}
-                              >
-                                {m?.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}
-                                {detteM > 0 ? ` • Dette : ${detteM.toLocaleString()} ${deviseDefaut}` : ''}
-                              </p>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '5px 0 0 0', flexWrap: 'wrap' }}>
+                                {m?.statut === 'paye' ? (
+                                  <><span title="À jour" style={{ width: 10, height: 10, borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} /><span style={{ fontSize: '12px', color: '#2563eb', fontWeight: '800' }}>À jour</span></>
+                                ) : (
+                                  <span style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 999, padding: '2px 7px', fontSize: '11px', fontWeight: '900' }}>Alerte - non à jour</span>
+                                )}
+                                {detteM > 0 ? <span style={{ fontSize: '11px', color: '#ea580c', fontWeight: '700' }}>Dette : {detteM.toLocaleString()} {deviseDefaut}</span> : null}
+                              </div>
                               {(m?.telephone || m?.email) && (
                                 <p style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 0 0' }}>
                                   {m?.telephone || ''} {m?.telephone && m?.email ? '• ' : ''}
@@ -6133,190 +5940,6 @@ export default function App() {
 /* MUZIKI_STEP2_THREE_PILLARS (désactivé pour diagnostic) */
 
 /* MUZIKI_FIX_INSERT_BEFORE (désactivé pour diagnostic) */
-
-/* MUZIKI_SOLDE_TABS_FIX_START */
-(function initMuzikiSoldeAndTabsFix() {
-  if (typeof window === "undefined") return;
-
-  const BAR_ID = "muziki-president-tabs-bar";
-  const TABS = [
-    { key: "synthese", label: "Synth\u00e8se" },
-    { key: "membres", label: "Membres" },
-    { key: "cotisations", label: "Cotisations" },
-    { key: "odj_pv", label: "Ordre du jour et procès-verbal" },
-    { key: "archives", label: "Archives" }
-  ];
-
-  const computeCanonicalSolde = () => {
-    try {
-      const rawJournal = localStorage.getItem("muziki_journal_encaissements");
-      if (rawJournal) {
-        const parsed = JSON.parse(rawJournal);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const sum = parsed.reduce((acc, item) => acc + (Number(item && item.montant) || 0), 0);
-          if (sum > 0) return sum;
-        }
-      }
-      const rawHorodates = localStorage.getItem("muziki_encaissements_horodates");
-      if (rawHorodates) {
-        const parsedH = JSON.parse(rawHorodates);
-        if (Array.isArray(parsedH) && parsedH.length > 0) {
-          const sumH = parsedH.reduce((acc, item) => acc + (Number(item && item.montant) || 0), 0);
-          if (sumH > 0) return sumH;
-        }
-      }
-    } catch (_) {}
-    return null;
-  };
-
-  const syncSoldeDisplay = () => {
-    const canonical = computeCanonicalSolde();
-    if (canonical === null) return;
-
-    const cards = Array.from(document.querySelectorAll("div, section, article"));
-    cards.forEach((el) => {
-      if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return;
-      const txt = (el.textContent || "").trim();
-      if (/Solde du compte/i.test(txt) && txt.length < 120) {
-        const numNodes = Array.from(el.querySelectorAll("*")).filter((n) => {
-          const t = (n.textContent || "").trim();
-          return /^0\s*EUR$/i.test(t) && n.children.length === 0;
-        });
-        numNodes.forEach((n) => {
-          n.textContent = canonical + " EUR";
-        });
-      }
-    });
-  };
-
-  const isPresidentContext = () => {
-    const bodyText = document.body ? document.body.innerText || "" : "";
-    return /Synth\u00e8se Pr\u00e9sidentielle|Solde du compte|Membres inscrits|Ordre du jour et procès-verbal/i.test(bodyText);
-  };
-
-  const navigateOrScroll = (key, label) => {
-    const candidates = Array.from(document.querySelectorAll("button, a, [role=tab]")).filter(
-      (el) => !el.closest("#" + BAR_ID) && !el.closest("#muziki-external-widgets-host")
-    );
-
-    const matchBtn = candidates.find((el) => {
-      const t = (el.textContent || "").trim().toLowerCase();
-      if (!t) return false;
-      if (key === "odj_pv") return t.includes("odj") || t.includes("pv");
-      if (key === "synthese") return t.includes("synth") || t.includes("solde");
-      if (key === "membres") return t.includes("membre");
-      if (key === "cotisations") return t.includes("cotisation") || t.includes("tr\u00e9sor") || t.includes("tresor");
-      if (key === "archives") return t.includes("archiv") || t.includes("historique") || t.includes("ex-membre");
-      return t.includes(label.toLowerCase());
-    });
-
-    if (matchBtn) {
-      matchBtn.click();
-      return;
-    }
-
-    const sections = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, section"));
-    const targetSec = sections.find((el) => {
-      if (el.closest("#" + BAR_ID)) return false;
-      const t = (el.textContent || "").trim().toLowerCase();
-      if (t.length > 140) return false;
-      if (key === "synthese") return t.includes("synth\u00e8se pr\u00e9sidentielle") || t.includes("solde du compte");
-      if (key === "cotisations") return t.includes("tr\u00e9sorerie") || t.includes("tresorerie") || t.includes("tableau crois\u00e9");
-      if (key === "odj_pv") return t.includes("odj") || t.includes("pv");
-      return false;
-    });
-
-    if (targetSec && typeof targetSec.scrollIntoView === "function") {
-      targetSec.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
-
-  const mountPresidentTabs = () => {
-    syncSoldeDisplay();
-
-    const existing = document.getElementById(BAR_ID);
-    if (!isPresidentContext()) {
-      if (existing) existing.remove();
-      return;
-    }
-
-    let bar = existing;
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = BAR_ID;
-      bar.setAttribute("role", "tablist");
-      bar.style.cssText = [
-        "display:flex",
-        "flex-wrap:wrap",
-        "gap:8px",
-        "padding:10px 12px",
-        "margin:10px auto",
-        "width:calc(100% - 24px)",
-        "max-width:960px",
-        "background:#f8fafc",
-        "border:1px solid #cbd5e1",
-        "border-radius:10px",
-        "box-sizing:border-box"
-      ].join(";");
-
-      TABS.forEach((tab, index) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.setAttribute("role", "tab");
-        btn.dataset.presTab = tab.key;
-        btn.textContent = tab.label;
-        btn.style.cssText = [
-          "padding:8px 12px",
-          "border-radius:8px",
-          "border:1px solid #0f766e",
-          "background:" + (index === 0 ? "#0f766e" : "#ffffff"),
-          "color:" + (index === 0 ? "#ffffff" : "#0f172a"),
-          "font-weight:700",
-          "font-size:13px",
-          "cursor:pointer",
-          "white-space:nowrap"
-        ].join(";");
-
-        btn.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          bar.querySelectorAll("button[data-pres-tab]").forEach((b) => {
-            const active = b === btn;
-            b.style.background = active ? "#0f766e" : "#ffffff";
-            b.style.color = active ? "#ffffff" : "#0f172a";
-          });
-          navigateOrScroll(tab.key, tab.label);
-        });
-
-        bar.appendChild(btn);
-      });
-    }
-
-    const anchor = Array.from(document.querySelectorAll("button, div, section")).find((el) => {
-      if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return false;
-      const t = (el.textContent || "").trim();
-      return /^Ordre du jour et procès-verbal$/i.test(t) || /Solde du compte/i.test(t);
-    });
-
-    if (anchor && anchor.parentElement && !anchor.parentElement.contains(bar)) {
-      anchor.parentElement.insertBefore(bar, anchor);
-    } else if (!bar.parentElement) {
-      const root = document.getElementById("root") || document.body;
-      root.insertBefore(bar, root.firstChild);
-    }
-  };
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountPresidentTabs);
-  } else {
-    mountPresidentTabs();
-  }
-
-  const observer = { observe() {}, disconnect() {}, takeRecords() { return []; } };
-  observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
-  setTimeout(mountPresidentTabs, 300);
-})();
-/* MUZIKI_SOLDE_TABS_FIX_END */
 
 /* MUZIKI_NEXT_MEETING_START */
 (function initMuzikiNextMeetingCreator() {

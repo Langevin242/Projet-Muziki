@@ -1,8 +1,12 @@
 export function canOpenApiModule(context, view) {
-  if (!context) return true;
+  if (!context) return false;
 
-  const role = String(context.role || "").toLowerCase();
-  if (role === "super_admin" || role === "superadmin") return true;
+  const role = String(context.role || "").trim().toLowerCase();
+  const loginId = String(context.loginId || context.email || "").trim().toLowerCase();
+  if (view === "hub") return true;
+  if (role === "super_admin" || role === "superadmin") {
+    return loginId === "langevincom@gmail.com";
+  }
 
   const moduleRoles = {
     president: ["president"],

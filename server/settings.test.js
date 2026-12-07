@@ -27,10 +27,10 @@ test("les paramètres et l'export exigent le rôle courant et la bonne associati
   const originalQuery = pool.query;
   const originalConnect = pool.connect;
   pool.query = async (sql, params) => {
-    if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role, session_version: sessionVersion }] };
-    if (sql.includes("WHERE LOWER(login_id)")) {
+    if (sql.includes("WHERE LOWER(u.login_id)")) {
       return params[0] === "ancien-identifiant" ? { rows: [{ id: "33333333-3333-4333-8333-333333333333", association_id: associationId, role, password_hash: storedPasswordHash, session_version: sessionVersion }] } : { rows: [] };
     }
+    if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role, session_version: sessionVersion }] };
     if (sql.includes("FROM subscriptions")) return { rowCount: 1, rows: [{ status: "active" }] };
     if (sql.includes("SELECT name, settings")) return { rowCount: 1, rows: [associations[params[0]]] };
     if (sql.includes("SELECT role, email FROM users")) return { rows: [{ role: "president", email: "a@example.org" }] };

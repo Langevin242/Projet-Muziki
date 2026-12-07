@@ -114,7 +114,7 @@ function welcomeMessage(from, to) {
   const bodyHtml = `
 <div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
   <div style="margin-bottom: 16px;">
-    <img src="${logoUrl}" alt="Logo Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
+    <img src="${logoUrl}" alt="Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
   </div>
   <p>Bienvenue sur Muziki !</p>
   <p>Votre espace de gestion associative est prêt. Connectez-vous pour organiser vos membres, suivre les cotisations et piloter la trésorerie.</p>
@@ -149,6 +149,11 @@ function welcomeMessage(from, to) {
     subject: "Bienvenue sur Muziki - lancez l'espace de votre association",
     text: bodyText,
     html: bodyHtml,
+    attachments: [{
+      filename: "notice-modules-muziki.txt",
+      content: bodyText,
+      contentType: "text/plain; charset=utf-8",
+    }],
   };
 }
 

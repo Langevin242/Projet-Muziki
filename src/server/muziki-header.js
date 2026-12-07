@@ -41,7 +41,7 @@ export function renderMuzikiHeader({
           <td width="56" style="width:56px; vertical-align:middle; padding-right:14px;">
             <img
               src="${safeLogoUrl}"
-              alt="Logo Muziki"
+              alt="Muziki"
               width="44"
               height="44"
               style="display:block; width:44px; height:44px; border-radius:10px; border:1px solid rgba(255,255,255,0.28); background-color:#257A8C; color:#FFFFFF; font-weight:bold; text-align:center; line-height:44px;"

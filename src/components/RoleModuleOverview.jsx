@@ -8,6 +8,8 @@ export default function RoleModuleOverview({
   metrics,
   menus,
   onOpenSettings,
+  onExport,
+  onArchive,
 }) {
   const [openMenu, setOpenMenu] = useState("");
 
@@ -108,7 +110,7 @@ export default function RoleModuleOverview({
       </div>
 
       <div className="muziki-module-accordions" style={{ display: "grid", gap: 9 }}>
-        {menus.map((menu) => {
+        {menus.slice(0, 4).map((menu) => {
           const isOpen = openMenu === menu.key;
           const color = menu.color || accent;
           return (
@@ -166,8 +168,36 @@ export default function RoleModuleOverview({
           );
         })}
       </div>
+
+      {(onExport || onArchive) && (
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          {onExport && (
+            <button type="button" onClick={onExport} style={actionButtonStyle(accent)}>
+              Exporter les données
+            </button>
+          )}
+          {onArchive && (
+            <button type="button" onClick={onArchive} style={actionButtonStyle(accent)}>
+              Archiver
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
+}
+
+function actionButtonStyle(accent) {
+  return {
+    border: `1px solid ${accent}55`,
+    borderRadius: 8,
+    background: "#fff",
+    color: accent,
+    padding: "8px 10px",
+    fontSize: 12,
+    fontWeight: 800,
+    cursor: "pointer",
+  };
 }
 
 function panelStyle(accent) {
