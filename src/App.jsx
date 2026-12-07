@@ -390,7 +390,57 @@ export default function App() {
     
     // Simulation de vérification (à remplacer par un appel API réel plus tard)
     // Mot de passe unique pour la démo : "muziki2026"
-    const MOT_DE_PASSE_UNIQUE = 'muziki2026';
+      const handleLoginSubmit = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      const res = await axios.post(`${API}/api/auth/login`, {
+        email: loginEmail.trim().toLowerCase(),
+        password: loginPassword,
+      });
+      const user = res.data;
+      if (user.token) {
+        localStorage.setItem('muziki_api_auth_context', JSON.stringify({ accessToken: user.token }));
+      }
+      setShowPasswordModal(false);
+      setLoginEmail('');
+      setLoginPassword('');
+      showToast(`Bienvenue ${user.email || 'utilisateur'} !`);
+      if (user.role === 'membre' || user.role === 'member') {
+        setShowMemberPortal(true);
+      } else if (user.role === 'president') {
+        naviguer('president', 'dashboard');
+      } else if (user.role === 'tresorier' || user.role === 'treasurer') {
+        naviguer('tresorier', 'dashboard_tresorier');
+      } else if (user.role === 'secretaire') {
+        naviguer('secretaire', 'odj_pv');
+      } else if (user.role === 'super_admin') {
+        showToast('Super Admin connecté');
+      }
+    } catch (err) {
+      setLoginError(err.response?.data?.error || 'Email ou mot de passe incorrect.');
+    }
+  };
+
+  const handleRegisterSubmit = async (e) => {
+    e.preventDefault();
+    setRegisterError('');
+    setRegisterSuccess('');
+    try {
+      await axios.post(`${API}/api/auth/register`, {
+        nom: registerNom.trim(),
+        email: registerEmail.trim().toLowerCase(),
+        password: registerPassword,
+        role: 'president',
+      });
+      setRegisterSuccess('Compte créé ! Vérifiez votre email pour valider votre compte.');
+      setRegisterNom('');
+      setRegisterEmail('');
+      setRegisterPassword('');
+    } catch (err) {
+      setRegisterError(err.response?.data?.error || 'Erreur lors de l\'inscription.');
+    }
+  };
     
     if (passwordInput === MOT_DE_PASSE_UNIQUE) {
       const target = passwordTarget;
@@ -408,6 +458,15 @@ export default function App() {
       }
     } else {
       setPasswordError('Mot de passe incorrect.');
+  const [modeAuth, setModeAuth] = useState('login');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [registerNom, setRegisterNom] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
+  const [registerPassword, setRegisterPassword] = useState('');
+  const [registerError, setRegisterError] = useState('');
+  const [registerSuccess, setRegisterSuccess] = useState('');
     }
   };
 
