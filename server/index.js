@@ -1563,6 +1563,99 @@ app.post("/api/depenses", async (req, res) => {
   return res.status(201).json(item);
 });
 
+app.get("/api/association/contribution", async (req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const contribution = Number(result.rows[0]?.settings?.contribution);
+    return res.json({
+      contribution: Number.isFinite(contribution) && contribution >= 0 ? contribution : 0,
+      currency: String(result.rows[0]?.settings?.currency || "EUR").toUpperCase(),
+    });
+  } catch (error) {
+    console.error("Could not load contribution target:", error.message);
+    return res.status(500).json({ error: "Impossible de charger le montant attendu." });
+  }
+});
+
+app.get("/api/cotisations", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT c.id, c.member_id, c.amount, c.currency, c.paid_at,
+              c.payment_method, c.reference,
+              m.first_name, m.last_name, m.details
+       FROM contributions c
+       LEFT JOIN members m ON m.id = c.member_id AND m.association_id = c.association_id
+       WHERE c.association_id = $1
+       ORDER BY c.paid_at DESC
+       LIMIT 5000`,
+      [req.associationId],
+    );
+    const rows = result.rows.map((row) => {
+      const marker = String(row.payment_method || "");
+      const typeMatch = marker.match(/^type:([^;]+)(?:;|$)/);
+      const modeMatch = marker.match(/(?:^|;)mode:([^;]+)(?:;|$)/);
+      const details = row.details && typeof row.details === "object" ? row.details : {};
+      return {
+        id: row.id,
+        membreId: row.member_id,
+        membreNom: [row.first_name, row.last_name].filter(Boolean).join(" ") || details.nom || "Membre",
+        montant: Number(row.amount) || 0,
+        devise: row.currency,
+        date: row.paid_at,
+        annee: new Date(row.paid_at).getFullYear(),
+        mode: modeMatch?.[1] || marker || "especes",
+        type: typeMatch?.[1] || "mensuelle",
+        reference: row.reference,
+      };
+    });
+    return res.json(rows);
+  } catch (error) {
+    console.error("Could not load contributions:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les cotisations." });
+  }
+});
+
+app.post("/api/cotisations", async (req, res) => {
+  const memberId = String(req.body?.membreId || req.body?.memberId || "").trim();
+  const amount = Number(req.body?.montant ?? req.body?.amount);
+  const currency = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  const mode = String(req.body?.mode || "especes").trim();
+  const type = String(req.body?.type || "mensuelle").trim().toLowerCase();
+  const reference = String(req.body?.reference || "").trim().slice(0, 255);
+  const paidAt = req.body?.date ? new Date(req.body.date) : new Date();
+  if (!uuidPattern.test(memberId) || !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) || Number.isNaN(paidAt.getTime())) {
+    return res.status(400).json({ error: "Cotisation invalide." });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO contributions
+         (association_id, member_id, amount, currency, paid_at, payment_method, reference)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, member_id, amount, currency, paid_at, payment_method, reference`,
+      [req.associationId, memberId, amount, currency, paidAt, `type:${type};mode:${mode}`, reference || null],
+    );
+    const row = result.rows[0];
+    return res.status(201).json({
+      id: row.id,
+      membreId: row.member_id,
+      montant: Number(row.amount),
+      devise: row.currency,
+      date: row.paid_at,
+      annee: new Date(row.paid_at).getFullYear(),
+      mode,
+      type,
+      reference: row.reference,
+    });
+  } catch (error) {
+    if (error.code === "23503") return res.status(404).json({ error: "Membre introuvable." });
+    console.error("Could not save contribution:", error.message);
+    return res.status(500).json({ error: "Impossible d'enregistrer la cotisation." });
+  }
+});
+
 app.get("/api/prets", async (req, res) => {
   const scoped = getScopedMemoryBucket(req);
   if (!scoped) return res.status(400).json({ error: "association_id requis." });

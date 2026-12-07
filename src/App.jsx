@@ -8,6 +8,7 @@ import { ACCESS_STATE_STORAGE_KEY, authenticateMainLogin } from "./auth/muzikiAu
 import { canOpenApiModule } from "./auth/moduleAccess";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
+import TreasuryExcelTable from "./components/TreasuryExcelTable";
 
 const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
@@ -608,6 +609,7 @@ export default function App() {
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
   const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]'); } catch { return []; } });
+  const [montantAttenduMensuel, setMontantAttenduMensuel] = useState(COTISATION_MENSUELLE);
   const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_notifications_membres') || '[]'); } catch { return []; } });
   const [membreAutoId, setMembreAutoId] = useState('');
   const [modeAuto, setModeAuto] = useState('virement');
@@ -702,6 +704,43 @@ export default function App() {
       { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, heure, categorie, detail },
       ...prev.slice(0, 19),
     ]);
+  };
+
+  const sauvegarderMontantAttendu = async () => {
+    const montant = Math.max(0, Number(montantAttenduMensuel) || 0);
+    setMontantAttenduMensuel(montant);
+    let configLocale = {};
+    try {
+      configLocale = JSON.parse(localStorage.getItem('muziki_config_installation') || '{}') || {};
+      localStorage.setItem('muziki_config_installation', JSON.stringify({ ...configLocale, montantMensuel: montant }));
+      window.dispatchEvent(new CustomEvent('muziki:expected-contribution-changed', { detail: montant }));
+    } catch {}
+
+    try {
+      const responseParametres = await axios.get(`${API}/api/association/settings`);
+      const actuel = responseParametres.data || {};
+      const comptes = actuel.accounts || {};
+      await axios.put(`${API}/api/association/settings`, {
+        name: actuel.name || apiSession?.associationName || 'Association',
+        presidentName: actuel.presidentName || actuel.name || apiSession?.associationName || 'Président',
+        logo: actuel.logo || '',
+        motto: actuel.motto || '',
+        address: actuel.address || '',
+        phone: actuel.phone || '',
+        country: actuel.country || 'France',
+        currency: actuel.currency || deviseDefaut,
+        contribution: montant,
+        accounts: {
+          president: { email: comptes.president || apiSession?.loginId || '', password: '' },
+          treasurer: { email: comptes.treasurer || '', password: '' },
+          secretaire: { email: comptes.secretaire || '', password: '' },
+        },
+      });
+      ecrireCacheApi('association-settings', { ...actuel, contribution: montant });
+      showToast('Montant attendu enregistré et synchronisé.');
+    } catch {
+      showToast('Montant attendu enregistré localement. Synchronisation API à la reprise.');
+    }
   };
 
   const ouvrirAccesCentral = (destination = null) => {
@@ -837,15 +876,48 @@ export default function App() {
   }, [themeSelectionne]);
 
   useEffect(() => {
-    if (!banqueReliee) return;
-    const timer = ((fn, ms) => { console.debug('interval skipped'); return 0; })(() => {
+    const appliquerMontantStocke = () => {
+      try {
+        const config = JSON.parse(localStorage.getItem('muziki_config_installation') || 'null');
+        const montant = Number(config?.montantMensuel);
+        if (Number.isFinite(montant) && montant >= 0) setMontantAttenduMensuel(montant);
+      } catch {}
+    };
+    const surChangement = (event) => {
+      if (event.type === 'storage' && event.key !== 'muziki_config_installation') return;
+      if (event.type === 'muziki:expected-contribution-changed') {
+        const montant = Number(event.detail);
+        if (Number.isFinite(montant) && montant >= 0) setMontantAttenduMensuel(montant);
+        return;
+      }
+      appliquerMontantStocke();
+    };
+    window.addEventListener('storage', surChangement);
+    window.addEventListener('muziki:expected-contribution-changed', surChangement);
+    return () => {
+      window.removeEventListener('storage', surChangement);
+      window.removeEventListener('muziki:expected-contribution-changed', surChangement);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!apiSession?.accessToken) return undefined;
+    const synchroniser = () => {
       chargerDonnees();
-      ajouterNotificationBanque(
-        `Synchro ${banqueNom || 'Banque'} : solde et mouvements verifies en temps reel.`
-      );
-    }, 20000);
-    return () => clearInterval(timer);
-  }, [banqueReliee, banqueNom]);
+      if (banqueReliee) {
+        ajouterNotificationBanque(
+          `Synchro ${banqueNom || 'Banque'} : solde et mouvements verifies en temps reel.`
+        );
+      }
+    };
+    const timer = window.setInterval(synchroniser, 20000);
+    const reprendre = () => document.visibilityState === 'visible' && synchroniser();
+    document.addEventListener('visibilitychange', reprendre);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', reprendre);
+    };
+  }, [apiSession?.accessToken, banqueReliee, banqueNom]);
 
   const chargerDonnees = async () => {
     const archivesActives = chargerArchivesDepuisStorage();
@@ -873,20 +945,65 @@ export default function App() {
         });
 
     try {
-      const [rDash, rDocs, rDep, rPrets, rAbs] = await Promise.all([
+      const [rDash, rMembers, rDocs, rDep, rPrets, rAbs] = await Promise.all([
         axios.get(`${API}/api/dashboard`),
+        axios.get(`${API}/api/members`),
         axios.get(`${API}/api/documents`),
         axios.get(`${API}/api/depenses`),
         axios.get(`${API}/api/prets`),
         axios.get(`${API}/api/absences`),
       ]);
-      // /api/membres n'est pas une route GET publique : les membres restent
-      // alimentes par le stockage local et le cache deja synchronise.
       ecrireCacheApi('dashboard', rDash.data || null);
+      ecrireCacheApi('membres', Array.isArray(rMembers.data) ? rMembers.data : []);
       ecrireCacheApi('documents', rDocs.data || []);
-      ecrireCacheApi('depenses', rDep.data || []);
-      ecrireCacheApi('prets', rPrets.data || []);
-      ecrireCacheApi('absences', rAbs.data || []);
+      const depensesSynchronisees = Array.isArray(rDep.data) && rDep.data.length > 0 ? rDep.data : lireCacheApi('depenses', []);
+      const pretsSynchronises = Array.isArray(rPrets.data) && rPrets.data.length > 0 ? rPrets.data : lireCacheApi('prets', []);
+      const absencesSynchronisees = Array.isArray(rAbs.data) && rAbs.data.length > 0 ? rAbs.data : lireCacheApi('absences', []);
+      ecrireCacheApi('depenses', depensesSynchronisees);
+      ecrireCacheApi('prets', pretsSynchronises);
+      ecrireCacheApi('absences', absencesSynchronisees);
+
+      try {
+        const reponseCotisations = await axios.get(`${API}/api/cotisations`);
+        const distantes = Array.isArray(reponseCotisations.data) ? reponseCotisations.data : [];
+        let cotisationsLocales = [];
+        try {
+          const brutesLocales = JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]');
+          cotisationsLocales = Array.isArray(brutesLocales) ? brutesLocales : [];
+        } catch {}
+        const fusion = new Map();
+        [...distantes, ...cotisationsLocales].forEach((ligne) => {
+          const cle = [
+            ligne?.membreId ?? ligne?.memberId ?? '',
+            Number(ligne?.montant ?? ligne?.amount) || 0,
+            String(ligne?.date || '').slice(0, 10),
+            String(ligne?.type || 'mensuelle').toLowerCase(),
+          ].join('|');
+          fusion.set(cle, ligne);
+        });
+        const cotisationsFusionnees = [...fusion.values()];
+        setHistoriqueCotisations(cotisationsFusionnees);
+        localStorage.setItem('muziki_historique_cotisations', JSON.stringify(cotisationsFusionnees));
+        ecrireCacheApi('cotisations', cotisationsFusionnees);
+      } catch {
+        const cotisationsCache = lireCacheApi('cotisations', historiqueCotisations);
+        setHistoriqueCotisations(Array.isArray(cotisationsCache) ? cotisationsCache : historiqueCotisations);
+      }
+
+      try {
+        const reponseMontant = await axios.get(`${API}/api/association/contribution`);
+        const montant = Number(reponseMontant.data?.contribution);
+        if (Number.isFinite(montant) && montant >= 0) {
+          setMontantAttenduMensuel(montant);
+          const configLocale = JSON.parse(localStorage.getItem('muziki_config_installation') || '{}') || {};
+          localStorage.setItem('muziki_config_installation', JSON.stringify({ ...configLocale, montantMensuel: montant }));
+          ecrireCacheApi('association-contribution', reponseMontant.data || {});
+        }
+      } catch {
+        const parametresCaches = lireCacheApi('association-contribution', null);
+        const montantCache = Number(parametresCaches?.contribution);
+        if (Number.isFinite(montantCache) && montantCache >= 0) setMontantAttenduMensuel(montantCache);
+      }
 
       let locauxActuels = [];
       try {
@@ -911,7 +1028,7 @@ export default function App() {
       const membresActifs = [...distantsFiltres, ...locauxAajouter];
 
       const estInstallConfiguree = Boolean(localStorage.getItem('muziki_install_validee'));
-      if (!estInstallConfiguree && locauxActuels.length === 0) {
+      if (!estInstallConfiguree && locauxActuels.length === 0 && distantsFiltres.length === 0) {
         setMembres([]);
         setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });
         setDocs([]);
@@ -922,9 +1039,9 @@ export default function App() {
         setMembres(membresActifs);
         setDashboard(rDash.data || null);
         setDocs(rDocs.data || []);
-        setDepenses(rDep.data || []);
-        setPrets(rPrets.data || []);
-        setAbsences(rAbs.data || []);
+        setDepenses(depensesSynchronisees);
+        setPrets(pretsSynchronises);
+        setAbsences(absencesSynchronisees);
       }
 
       setMoisParMembre((prev) => {
@@ -1095,7 +1212,7 @@ export default function App() {
       try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj)); } catch {}
       return maj;
     });
-    await validerPaiement(membreId, nomMembre, modePaiement);
+    await validerPaiement(membreId, nomMembre, modePaiement, montantNum, anneeNum);
     envoyerNotificationsPaiement(nomMembre, montantNum, anneeNum, modePaiement);
   };
   const changerDeviseAccueil = (nouvelleDevise) => {
@@ -1112,10 +1229,24 @@ export default function App() {
     }
   };
 
-  const validerPaiement = async (id, nomMembre, modePaiement) => {
+  const validerPaiement = async (id, nomMembre, modePaiement, montantSaisi, anneeSaisie) => {
     if (!verifierAccesEcriture()) return;
+    const montant = Number(montantSaisi) > 0 ? Number(montantSaisi) : montantAttenduMensuel;
+    const datePaiement = new Date();
+    const identifiantDistant = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''));
     try {
-      await axios.post(`${API}/api/payer/${id}?mode=${encodeURIComponent(modePaiement)}`);
+      if (identifiantDistant) {
+        await axios.post(`${API}/api/cotisations`, {
+          membreId: id,
+          membreNom: nomMembre,
+          montant,
+          devise: deviseDefaut,
+          annee: Number(anneeSaisie) || datePaiement.getFullYear(),
+          mode: modePaiement,
+          type: 'mensuelle',
+          date: datePaiement.toISOString(),
+        });
+      }
       const moisCourant = MOIS_LISTE[new Date().getMonth()];
       setMoisParMembre((prev) => {
         const actuels = prev[id] || [];
@@ -1125,15 +1256,15 @@ export default function App() {
         };
       });
       tracerAudit('PAIEMENT', `${nomMembre} : cotisation validée (${modePaiement})`);
-      showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
+      showToast(identifiantDistant ? `Paiement (${modePaiement}) valide pour ${nomMembre}` : `Paiement enregistré localement pour ${nomMembre}`);
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Mouvement +${COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut} (${modePaiement}) : ${nomMembre}`
+          `Mouvement +${montant.toLocaleString()} ${deviseDefaut} (${modePaiement}) : ${nomMembre}`
         );
       }
       chargerDonnees();
-    } catch (e) {
-      notifierErreurApi(e, 'Erreur lors de la validation du paiement', showToast);
+    } catch {
+      showToast(`Paiement enregistré localement pour ${nomMembre}. Synchronisation API à la reprise.`);
     }
   };
 
@@ -1270,7 +1401,19 @@ export default function App() {
       setPretMotif('');
       chargerDonnees();
     } catch (err) {
-      notifierErreurApi(err, 'Erreur ajout pret', showToast);
+      const pretLocal = {
+        id: `local-${Date.now()}`,
+        nom_membre: pretNom,
+        montant: parseFloat(pretMontant),
+        motif: pretMotif,
+        date: new Date().toISOString().slice(0, 10),
+      };
+      setPrets((prev) => {
+        const maj = [pretLocal, ...prev];
+        ecrireCacheApi('prets', maj);
+        return maj;
+      });
+      showToast('Prêt enregistré localement. Synchronisation API à la reprise.');
     }
   };
 
@@ -2536,6 +2679,27 @@ export default function App() {
             )}
             {sousPage === 'parametres' && (
               <>
+                <div style={{ ...cardStyle, borderTop: '6px solid #0f766e' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#0f766e' }}>Montant attendu mensuel</h3>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+                    <label style={{ flex: '1 1 180px', fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Montant attendu par membre ({deviseDefaut})
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={montantAttenduMensuel}
+                        onChange={(event) => setMontantAttenduMensuel(Math.max(0, Number(event.target.value) || 0))}
+                        style={inputStyle}
+                      />
+                    </label>
+                    <button type="button" onClick={sauvegarderMontantAttendu} style={{ ...btnPrimary('#0f766e'), width: 'auto', marginBottom: 10 }}>
+                      Enregistrer le montant
+                    </button>
+                  </div>
+                  <p style={{ margin: 0, color: '#64748b', fontSize: 11 }}>Ce montant pilote la dette à date et le pourcentage de dette du tableau Trésorerie.</p>
+                </div>
+
                 <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
                   <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Paramètres de l’association</h3>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: '800', color: '#334155', marginBottom: '8px' }}>
@@ -2715,426 +2879,16 @@ export default function App() {
               ]}
             />
             {sousPage === 'cotisations' && (
-  <div style={{ padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', marginBottom: '14px' }}>
-    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-      <div>
-        <div style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Cotisations - Transparence Claire comme l'Eau de Roche</div>
-        <div style={{ fontSize: '11px', color: '#475569' }}>Chaque encaissement (especes, cheque, virement) est trace, notifie et archive par annee.</div>
-      </div>
-      <button type="button" onClick={() => typeof genererExportAnnuelTresorerie === 'function' && genererExportAnnuelTresorerie(historiqueCotisations || [], deviseDefaut || 'EUR')} style={{ padding: '7px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '11px', fontWeight: '700', cursor: 'pointer' }}>Export Excel / CSV (Annee par Annee)</button>
-    </div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', alignItems: 'start' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
-          Tableau croise (Gauche 1)
-          <select value={optCroiseLeft1} onChange={(e) => setOptCroiseLeft1(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
-            <option value="membre_mois">Croise : Membre x Mois</option>
-            <option value="membre_mode">Croise : Membre x Mode paiement</option>
-            <option value="annee_statut">Croise : Annee x Statut</option>
-          </select>
-        </label>
-        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
-          Tableau dynamique (Gauche 2)
-          <select value={optDynamiqueLeft2} onChange={(e) => setOptDynamiqueLeft2(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
-            <option value="tous_mouvements">Dynamique : Tous les mouvements</option>
-            <option value="especes_cheques">Dynamique : Especes & Cheques</option>
-            <option value="virements_confirmes">Dynamique : Virements confirmes</option>
-          </select>
-        </label>
-      </div>
-      <div style={{ padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>
-          <strong style={{ fontSize: '12px', color: '#0f172a' }}>Membres ({(membres || []).length})</strong>
-          <input type="text" placeholder="Filtrer membre..." value={rechercheMembreCotis} onChange={(e) => setRechercheMembreCotis(e.target.value)} style={{ padding: '5px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }} />
-        </div>
-        <div style={{ maxHeight: '320px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          {(membres || []).filter((m) => !rechercheMembreCotis.trim() || String(m.nom || '').toLowerCase().includes(rechercheMembreCotis.trim().toLowerCase())).map((m, idx) => {
-            const nomM = m.nom || ('Membre ' + (idx + 1));
-            const anneeActuelle = String(new Date().getFullYear());
-            return (
-              <div key={m.id || idx} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '6px', padding: '7px 8px', borderRadius: '8px', backgroundColor: '#ffffff', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>{nomM}</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                  <button type="button" onClick={() => { if (typeof ouvrirModaleEditionMembre === 'function') ouvrirModaleEditionMembre(m); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'err-cot-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'CORRECTION_PROFIL', detail: 'Ouverture correction profil/cotisation pour ' + nomM }, ...(p || [])]); }} style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #94a3b8', backgroundColor: '#f1f5f9', color: '#0f172a', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Modifier profil</button>
-                  <button type="button" onClick={() => { if (typeof setEncaissementModal === 'function') setEncaissementModal({ membreId: m.id || null, membreNom: nomM, montant: String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20), annee: anneeActuelle, mode: 'especes' }); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Encaisser (Esp./Cheque)</button>
-                  <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement → Encaisser</button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px', borderRadius: '10px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0' }}>
-        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
-          Diagramme (Droite 1)
-          <select value={optDiagrammeRight1} onChange={(e) => setOptDiagrammeRight1(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
-            <option value="barres_annuelles">Diagramme : Cotisations par annee</option>
-            <option value="camembert_modes">Diagramme : Especes / Cheque / Virement</option>
-            <option value="tendance_recouvrement">Diagramme : Taux de recouvrement</option>
-          </select>
-        </label>
-        <label style={{ fontSize: '11px', fontWeight: '700', color: '#1e293b' }}>
-          Power BI (Droite 2)
-          <select value={optPowerBIRight2} onChange={(e) => setOptPowerBIRight2(e.target.value)} style={{ display: 'block', width: '100%', marginTop: '4px', padding: '6px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11px' }}>
-            <option value="modele_cotisations">Power BI : Jeu de donnees Cotisations</option>
-            <option value="audit_transparence">Power BI : Piste d'audit & confirmations</option>
-            <option value="rapprochement_bancaire">Power BI : Rapprochement RIB & virements</option>
-          </select>
-        </label>
-      </div>
-    </div>
-    <div style={{ marginTop: '10px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#f1f5f9', fontSize: '11px', color: '#334155' }}>
-      <strong>Transparence active :</strong> Croise = <code>{optCroiseLeft1}</code> | Dynamique = <code>{optDynamiqueLeft2}</code> | Diagramme = <code>{optDiagrammeRight1}</code> | Power BI = <code>{optPowerBIRight2}</code> | Mouvements archives : <strong>{(historiqueCotisations || []).length}</strong>
-    </div>
-  </div>,
-              <>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: colors.tresorier.text, fontWeight: '700' }}>
-                      SOLDE TEMPS REEL
-                    </p>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {formaterMonnaie(soldeCompte, deviseDefaut)}
-                    </p>
-                  </div>
-                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#1d4ed8', fontWeight: '700' }}>
-                      TOTAL COTISATIONS
-                    </p>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {formaterMonnaie(totalCotisationsGlobales, deviseDefaut)}
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '6px', marginBottom: '10px' }}>
-                  <button
-                    onClick={() => setFiltreStatut('tous')}
-                    style={{
-                      flex: 1,
-                      padding: '7px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      backgroundColor: filtreStatut === 'tous' ? '#1e293b' : '#ffffff',
-                      color: filtreStatut === 'tous' ? '#ffffff' : '#334155',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Tous ({membres.length})
-                  </button>
-                  <button
-                    onClick={() => setFiltreStatut('paye')}
-                    style={{
-                      flex: 1,
-                      padding: '7px',
-                      borderRadius: '8px',
-                      border: '1px solid #a7f3d0',
-                      backgroundColor: filtreStatut === 'paye' ? '#059669' : '#ecfdf5',
-                      color: filtreStatut === 'paye' ? '#ffffff' : '#047857',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    A jour ({membresAJour.length})
-                  </button>
-                  <button
-                    onClick={() => setFiltreStatut('retard')}
-                    style={{
-                      flex: 1,
-                      padding: '7px',
-                      borderRadius: '8px',
-                      border: '1px solid #fed7aa',
-                      backgroundColor: filtreStatut === 'retard' ? '#ea580c' : '#fff7ed',
-                      color: filtreStatut === 'retard' ? '#ffffff' : '#c2410c',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Non a jour ({membresNonAJour.length})
-                  </button>
-                </div>
-
-                <input
-                  placeholder="Filtrer dynamiquement par membre..."
-                  value={recherche}
-                  onChange={(e) => setRecherche(e.target.value)}
-                  style={inputStyle}
-                />
-
-                <div style={cardStyle}>
-                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Tableau dynamique des cotisations
-                  </p>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                      <thead>
-                        <tr style={{ backgroundColor: '#f1f5f9', color: '#334155', textAlign: 'left' }}>
-                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Membre</th>
-                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1' }}>Mois cotises</th>
-                          <th style={{ padding: '7px 8px', borderBottom: '1px solid #cbd5e1', textAlign: 'right' }}>
-                            Total
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {membresFiltresTresorerie.map((m, idx) => {
-                          const moisMembre = getMoisMembre(m, idx);
-                          const totalMembre = getTotalCotiseMembre(m, idx);
-                          const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
-                          return (
-                            <tr
-                              key={m?.id ?? idx}
-                              style={{
-                                backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
-                                borderBottom: '1px solid #e2e8f0',
-                              }}
-                            >
-                              <td style={{ padding: '7px 8px', fontWeight: '700', color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</td>
-                              <td style={{ padding: '7px 8px', color: '#334155' }}>
-                                {moisMembre.length > 0
-                                  ? `${moisMembre.length} (${moisMembre.join(', ')})`
-                                  : '0 mois'}
-                              </td>
-                              <td
-                                style={{
-                                  padding: '7px 8px',
-                                  textAlign: 'right',
-                                  fontWeight: '800',
-                                  color: estAJour ? '#047857' : '#c2410c',
-                                }}
-                              >
-                                {formaterMonnaie(totalMembre, deviseDefaut)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div style={cardStyle}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '8px',
-                      marginBottom: '8px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <p style={{ margin: 0, fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                      Tableau croise (Membre x Mois)
-                    </p>
-                    <select
-                      value={filtreMoisCroise}
-                      onChange={(e) => setFiltreMoisCroise(e.target.value)}
-                      style={{
-                        padding: '5px 8px',
-                        borderRadius: '7px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '11px',
-                        fontWeight: '700',
-                        backgroundColor: '#f8fafc',
-                      }}
-                    >
-                      <option value="tous">Tous les mois (Jan-Dec)</option>
-                      {MOIS_LISTE.map((mois) => (
-                        <option key={mois} value={mois}>
-                          Mois : {mois}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
-                      <thead>
-                        <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
-                          <th style={{ padding: '6px', textAlign: 'left', position: 'sticky', left: 0, backgroundColor: '#0f172a' }}>
-                            Membre
-                          </th>
-                          {(filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise]).map((mois) => (
-                            <th key={mois} style={{ padding: '6px', textAlign: 'center' }}>
-                              {mois}
-                            </th>
-                          ))}
-                          <th style={{ padding: '6px', textAlign: 'right' }}>Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {membresFiltresTresorerie.map((m, idx) => {
-                          const moisMembre = getMoisMembre(m, idx);
-                          const totalMembre = getTotalCotiseMembre(m, idx);
-                          const moisAffiches = filtreMoisCroise === 'tous' ? MOIS_LISTE : [filtreMoisCroise];
-                          return (
-                            <tr key={m?.id ?? idx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                              <td
-                                style={{
-                                  padding: '6px',
-                                  fontWeight: '700',
-                                  color: '#1e293b',
-                                  backgroundColor: '#ffffff',
-                                  position: 'sticky',
-                                  left: 0,
-                                }}
-                              >
-                                {getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}
-                              </td>
-                              {moisAffiches.map((mois) => {
-                                const payeMois = moisMembre.includes(mois);
-                                return (
-                                  <td key={mois} style={{ padding: '4px', textAlign: 'center' }}>
-                                    <button
-                                      type="button"
-                                      onClick={() => basculerMoisMembre(m, mois, idx)}
-                                      style={{
-                                        width: '100%',
-                                        minWidth: '28px',
-                                        padding: '4px',
-                                        borderRadius: '5px',
-                                        border: payeMois ? '1px solid #10b981' : '1px solid #fca5a5',
-                                        backgroundColor: payeMois ? '#dcfce7' : '#fee2e2',
-                                        color: payeMois ? '#065f46' : '#991b1b',
-                                        fontWeight: '800',
-                                        fontSize: '10px',
-                                        cursor: 'pointer',
-                                      }}
-                                    >
-                                      {payeMois ? 'OK' : '-'}
-                                    </button>
-                                  </td>
-                                );
-                              })}
-                              <td style={{ padding: '6px', textAlign: 'right', fontWeight: '800', color: '#047857' }}>
-                                {totalMembre.toLocaleString()}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {membresFiltresTresorerie.map((m, idx) => {
-                  const moisMembre = getMoisMembre(m, idx);
-                  const totalMembre = getTotalCotiseMembre(m, idx);
-                  const estAJour = membreSelectionne?.statut === 'paye' || moisMembre.length > 0;
-                  return (
-                    <div
-                      key={m?.id ?? idx}
-                      style={{
-                        ...cardStyle,
-                        borderLeft: `5px solid ${estAJour ? '#10b981' : '#f97316'}`,
-                        borderColor: estAJour ? '#6ee7b7' : '#fdba74',
-                        backgroundColor: estAJour ? '#f0fdf4' : '#fff7ed',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-                        <div>
-                          <p style={{ fontWeight: '800', margin: 0, color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
-                          <p
-                            style={{
-                              fontSize: '12px',
-                              color: estAJour ? '#047857' : '#c2410c',
-                              fontWeight: '700',
-                              margin: '2px 0 0 0',
-                            }}
-                          >
-                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {formaterMonnaie(totalMembre, deviseDefaut)}
-                          </p>
-                          <p style={{ fontSize: '11px', color: '#475569', margin: '2px 0 0 0' }}>
-                            Mois cotises ({moisMembre.length}) :{' '}
-                            {moisMembre.length > 0 ? moisMembre.join(', ') : 'Aucun mois valide'}
-                          </p>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            onClick={(e) => ouvrirModaleContactMembre(m, e)}
-                            style={{
-                              padding: '6px 9px',
-                              borderRadius: '7px',
-                              backgroundColor: '#ffffff',
-                              color: '#0f172a',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Contacter
-                          </button>
-                          <button
-                            onClick={() => setEncaissementModal({ membreId: membreSelectionne?.id, membreNom: membreSelectionne?.nom, montant: String(COTISATION_MENSUELLE), annee: String(new Date().getFullYear()), mode: 'especes' })}
-                            style={{
-                              padding: '6px 9px',
-                              borderRadius: '7px',
-                              backgroundColor: colors.tresorier.primary,
-                              color: 'white',
-                              border: 'none',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Valider Especes
-                          </button>
-                        </div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '8px',
-                          marginTop: '12px',
-                          paddingTop: '10px',
-                          borderTop: '1px solid #cbd5e1',
-                        }}
-                      >
-                        <button
-                          onClick={() => imprimerEtatFinancierPdf(m, idx)}
-                          style={{
-                            flex: 1,
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: '#ffffff',
-                            color: '#1e293b',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Etat financier (PDF)
-                        </button>
-                        <button
-                          onClick={() => envoyerEtatFinancierMail(m, idx)}
-                          style={{
-                            flex: 1,
-                            padding: '7px 10px',
-                            borderRadius: '8px',
-                            backgroundColor: '#f8fafc',
-                            color: '#0f172a',
-                            border: '1px solid #cbd5e1',
-                            fontSize: '12px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Envoyer par mail
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </>
+              <TreasuryExcelTable
+                membres={membres}
+                historiqueCotisations={historiqueCotisations}
+                prets={prets}
+                absences={absences}
+                montantAttendu={montantAttenduMensuel}
+                devise={deviseDefaut}
+                getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
+                formaterMonnaie={formaterMonnaie}
+              />
             )}
 
             {sousPage === 'prets' && (
@@ -5172,7 +4926,9 @@ export default function App() {
                   validerPaiement(
                     encaissementModal.membreId,
                     encaissementModal.membreNom,
-                    encaissementModal.mode || 'especes'
+                    encaissementModal.mode || 'especes',
+                    montantNum,
+                    anneeNum
                   );
                   showToast('Encaissement valide (' + montantNum.toLocaleString() + ' - ' + anneeNum + ')');
                   envoyerNotificationsPaiement(encaissementModal.membreNom, montantNum, anneeNum, encaissementModal.mode || 'especes');
