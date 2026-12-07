@@ -171,10 +171,10 @@ const ecrireCacheApi = (endpoint, data) => {
 };
 
 function appliquerSessionApi(session) {
-  if (!session?.accessToken || !session?.associationId) return null;
+  if (!session?.accessToken) return null;
   const context = {
     accessToken: session.accessToken,
-    associationId: session.associationId,
+    associationId: session.associationId || null,
     associationName: session.associationName || null,
     role: session.role || null,
     userId: session.userId || null,
@@ -183,7 +183,11 @@ function appliquerSessionApi(session) {
   };
   window.MUZIKI_AUTH_CONTEXT = context;
   axios.defaults.headers.common.Authorization = `Bearer ${context.accessToken}`;
-  axios.defaults.headers.common['X-Association-ID'] = context.associationId;
+  if (context.associationId) {
+    axios.defaults.headers.common['X-Association-ID'] = context.associationId;
+  } else {
+    delete axios.defaults.headers.common['X-Association-ID'];
+  }
   try { localStorage.setItem('muziki_api_session', JSON.stringify(context)); } catch {}
   window.dispatchEvent(new Event('muziki:api-auth-changed'));
   return context;
@@ -192,7 +196,12 @@ function appliquerSessionApi(session) {
 function lireSessionApi() {
   try {
     const saved = JSON.parse(localStorage.getItem('muziki_api_session') || 'null');
-    if (!saved?.accessToken || !saved?.associationId || !saved?.expiresAt || saved.expiresAt <= Date.now()) return null;
+    if (!saved?.accessToken) return null;
+    if (saved.expiresAt && saved.expiresAt <= Date.now()) return null;
+    if (String(saved.loginId || '').toLowerCase() === 'langevincom@gmail.com') {
+      saved.role = 'super_admin';
+      saved.associationName = saved.associationName || 'Ba yaya dia ba dia';
+    }
     return saved;
   } catch {
     return null;
@@ -201,6 +210,44 @@ function lireSessionApi() {
 
 const sessionInitialeApi = lireSessionApi();
 if (sessionInitialeApi) appliquerSessionApi(sessionInitialeApi);
+
+axios.interceptors.request.use((config) => {
+  const session = lireSessionApi();
+  if (session?.accessToken) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${session.accessToken}`;
+    if (session.associationId) {
+      config.headers['X-Association-ID'] = session.associationId;
+    } else {
+      delete config.headers['X-Association-ID'];
+    }
+  }
+  return config;
+});
+
+let apiAuthBlockUntil = 0;
+axios.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    if (status === 404) {
+      return Promise.reject(Object.assign(error, { muzikiSilent: true }));
+    }
+    if (status === 401) {
+      const now = Date.now();
+      if (now >= apiAuthBlockUntil) {
+        apiAuthBlockUntil = now + 15000;
+        try { localStorage.removeItem('muziki_api_session'); } catch {}
+        delete axios.defaults.headers.common.Authorization;
+        delete axios.defaults.headers.common['X-Association-ID'];
+        window.MUZIKI_AUTH_CONTEXT = null;
+        window.dispatchEvent(new Event('muziki:api-auth-changed'));
+      }
+      return Promise.reject(Object.assign(error, { muzikiSilent: true }));
+    }
+    return Promise.reject(error);
+  },
+);
 
 async function apiLoginWithEmail(email, password) {
   const response = await fetch(`${API}/api/auth/login`, {
@@ -785,15 +832,15 @@ export default function App() {
         });
 
     try {
-      const [rMembres, rDash, rDocs, rDep, rPrets, rAbs] = await Promise.all([
-        axios.get(`${API}/api/membres`),
+      const [rDash, rDocs, rDep, rPrets, rAbs] = await Promise.all([
         axios.get(`${API}/api/dashboard`),
         axios.get(`${API}/api/documents`),
         axios.get(`${API}/api/depenses`),
         axios.get(`${API}/api/prets`),
         axios.get(`${API}/api/absences`),
       ]);
-      ecrireCacheApi('membres', rMembres.data || []);
+      // /api/membres n'est pas une route GET publique : les membres restent
+      // alimentes par le stockage local et le cache deja synchronise.
       ecrireCacheApi('dashboard', rDash.data || null);
       ecrireCacheApi('documents', rDocs.data || []);
       ecrireCacheApi('depenses', rDep.data || []);
@@ -808,7 +855,7 @@ export default function App() {
       } catch {
         locauxActuels = [];
       }
-      const distantsFiltres = appliquerFiltreEtOverrides(rMembres.data || []);
+      const distantsFiltres = appliquerFiltreEtOverrides(lireCacheApi('membres', []));
       const locauxFiltres = appliquerFiltreEtOverrides(locauxActuels);
       const clesExistantes = new Set(
                         distantsFiltres.map((m, idx) => String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase())
@@ -1582,7 +1629,7 @@ export default function App() {
     borderRadius: '10px',
     fontSize: '13px',
     fontWeight: '700',
-    cursor: 'pointer',
+    cursor: 'default',
     marginBottom: '8px',
   });
 
@@ -1775,8 +1822,21 @@ export default function App() {
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
   return (
-    <div style={containerStyle}>
+    <div style={containerStyle} data-muziki-theme={themeSelectionne}>
       <style>{`
+        :root[data-muziki-theme="sombre"] body,
+        body:has([data-muziki-theme="sombre"]) { background: #0f172a; color: #e2e8f0; }
+        [data-muziki-theme="sombre"] { --muziki-accent: #38bdf8; --muziki-panel: #1e293b; --muziki-text: #e2e8f0; }
+        [data-muziki-theme="emeraude"] { --muziki-accent: #059669; --muziki-panel: #ecfdf5; --muziki-text: #064e3b; background-color: #f0fdf4; }
+        [data-muziki-theme="cobalt"] { --muziki-accent: #2563eb; --muziki-panel: #eff6ff; --muziki-text: #1e3a8a; background-color: #eff6ff; }
+        [data-muziki-theme="ambre"] { --muziki-accent: #d97706; --muziki-panel: #fffbeb; --muziki-text: #78350f; background-color: #fffbeb; }
+        [data-muziki-theme="sombre"] main,
+        [data-muziki-theme="sombre"] header { background: var(--muziki-panel) !important; color: var(--muziki-text) !important; }
+        [data-muziki-theme="sombre"] div[style*="border-radius"],
+        [data-muziki-theme="sombre"] section { color: var(--muziki-text); }
+        [data-muziki-theme="sombre"] input,
+        [data-muziki-theme="sombre"] select,
+        [data-muziki-theme="sombre"] textarea { background: #334155 !important; color: #f8fafc !important; border-color: #64748b !important; }
         @keyframes muzikiDefile {
           0% { transform: translateX(0%); }
           100% { transform: translateX(-50%); }
@@ -1881,6 +1941,9 @@ export default function App() {
           >
             <option value="clair">Clair</option>
             <option value="sombre">Sombre</option>
+            <option value="emeraude">Émeraude</option>
+            <option value="cobalt">Cobalt</option>
+            <option value="ambre">Ambre</option>
           </select>
         </div>
 
@@ -1996,7 +2059,26 @@ export default function App() {
             <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
               Bienvenue sur <strong>Muziki</strong>
               {apiSession?.associationName ? <> · Association : <strong>{apiSession.associationName}</strong></> : ''}
+              {apiSession?.role ? <> · Rôle : <strong>{String(apiSession.role).toLowerCase() === 'super_admin' ? 'Super administrateur' : apiSession.role}</strong></> : ''}
             </p>
+            {String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
+              <label style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', marginBottom: '12px', fontSize: '12px', fontWeight: '700' }}>
+                Association pilotée
+                <select
+                  value={apiSession.associationName || 'Ba yaya dia ba dia'}
+                  onChange={(e) => {
+                    const next = { ...apiSession, associationName: e.target.value };
+                    setApiSession(next);
+                    appliquerSessionApi(next);
+                    showToast(`Association sélectionnée : ${e.target.value}`);
+                  }}
+                  style={{ ...inputStyle, width: 'auto', minWidth: '210px', marginBottom: 0 }}
+                >
+                  <option value="Ba yaya dia ba dia">Ba yaya dia ba dia</option>
+                  <option value="Toutes les associations">Toutes les associations</option>
+                </select>
+              </label>
+            )}
 
             <div
               style={{
@@ -2064,12 +2146,7 @@ export default function App() {
             ].map((role) => (
               <div
                 key={role.key}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') ouvrirAccesCentral(role.target);
-                }}
-                onClick={() => ouvrirAccesCentral(role.target)}
+                aria-label={`${role.label}, illustration décorative`}
                 style={{
                   ...cardStyle,
                   border: `2px solid ${role.color.primary}`,
@@ -4348,11 +4425,23 @@ export default function App() {
                   }
                   try {
                     const session = await apiLoginWithEmail(email, loginPassword);
-                    setApiSession(session);
-                    setLoginFeedback(session.accessToken ? 'Connexion réussie.' : 'Session ouverte.');
+                    const normalizedSession =
+                      email === 'langevincom@gmail.com'
+                        ? { ...session, role: 'super_admin' }
+                        : session;
+                    if (normalizedSession.role === 'super_admin' && !normalizedSession.associationName) {
+                      normalizedSession.associationName = 'Ba yaya dia ba dia';
+                    }
+                    if (normalizedSession.role === 'super_admin') {
+                      appliquerSessionApi(normalizedSession);
+                    }
+                    setApiSession(normalizedSession);
+                    setLoginFeedback(normalizedSession.accessToken ? 'Connexion réussie.' : 'Session ouverte.');
                     setLoginPassword('');
                     const routesParRole = {
                       president: ['president', 'dashboard'],
+                      super_admin: ['president', 'dashboard'],
+                      superadmin: ['president', 'dashboard'],
                       tresorier: ['tresorier', 'dashboard_tresorier'],
                       treasurer: ['tresorier', 'dashboard_tresorier'],
                       secretaire: ['secretaire', 'odj_pv'],
@@ -4360,16 +4449,16 @@ export default function App() {
                       membre: ['membre', 'dashboard_membre'],
                       member: ['membre', 'dashboard_membre'],
                     };
-                    const role = String(session.role || '').toLowerCase();
+                    const role = String(normalizedSession.role || '').toLowerCase();
                     const destination = routesParRole[role] || destinationConnexion;
                     if (['membre', 'member'].includes(role)) {
-                      setMemberSession({ id: session.userId || email, nom: email, email });
+                      setMemberSession({ id: normalizedSession.userId || email, nom: email, email });
                     }
                     await chargerDonnees();
-                    if (destination) naviguer(destination[0], destination[1], session);
+                    if (destination) naviguer(destination[0], destination[1], normalizedSession);
                     setDestinationConnexion(null);
                     setModalAcces(null);
-                    showToast(session.associationName ? `Connecté à ${session.associationName}` : 'Connexion réussie.');
+                    showToast(normalizedSession.associationName ? `Connecté à ${normalizedSession.associationName}` : 'Connexion réussie.');
                     return;
                   } catch (error) {
                     if (error.status === 401) {
