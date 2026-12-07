@@ -309,13 +309,7 @@ export function ModuleAccessGate({
   return (
     <div style={{ border: "1px solid #d1d5db", padding: "12px", borderRadius: "8px" }}>
       <h4>Module {moduleLabel}</h4>
-      {trialActive ? (
-        <p>
-          <strong>1er mois d'essai actif :</strong> ce module est accessible sans mot de passe
-          pour permettre la decouverte.
-        </p>
-      ) : (
-        <div>
+      <div>
           <label>
             Identifiant commun
             <input
@@ -333,14 +327,13 @@ export function ModuleAccessGate({
               onChange={(e) => setModulePasswordInput(e.target.value)}
             />
           </label>
-        </div>
-      )}
+      </div>
 
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "8px" }}>
         <button type="button" onClick={handleEnterModule}>
           Vérifier l’accès au module {moduleLabel}
         </button>
-        {!trialActive && moduleAuthenticated && (
+        {moduleAuthenticated && (
           <button type="button" onClick={() => setShowResetModal((v) => !v)}>
             Modifier le mot de passe du module
           </button>
@@ -363,7 +356,7 @@ export function ModuleAccessGate({
         </form>
       )}
 
-      {canResetMain && !trialActive && moduleAuthenticated && (
+      {canResetMain && moduleAuthenticated && (
         <form onSubmit={handleSaveMainPassword} style={{ marginTop: "12px" }}>
           <label>
             Nouveau mot de passe de connexion principale (réservé au Président)

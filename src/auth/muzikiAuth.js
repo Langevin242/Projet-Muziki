@@ -107,14 +107,13 @@ export async function protectAccessState(state) {
 
 export function buildSignupPresidentNotice(state) {
   return [
-    "Objet : Bienvenue sur Muziki â€” Notice d'organisation des acces, de l'essai (1er mois) et de la securite",
+    "Objet : Bienvenue sur Muziki — Notice d'organisation des acces et de la securite",
     "",
     "Bonjour Monsieur/Madame le President,",
     "",
     `Votre espace Muziki (identifiant commun : ${state.loginId}) est actif.`,
     "- Connexion bureau : transmettez l'identifiant commun et le mot de passe principal au Tresorier et au Secretaire. Ils n'ont pas besoin de creer d'autres comptes pour se connecter.",
     `- Adresses enregistrees : Tresorier (${state.treasurerEmail || "non renseignee"}) | Secretaire (${state.secretaryEmail || "non renseignee"}).`,
-    "- 1er mois d'essai : les modules President, Tresorier et Secretaire sont accessibles sans mot de passe de module afin que chacun decouvre leur fonctionnement.",
     "- Passage en version payante : les mots de passe des 3 modules s'activent automatiquement. Chaque module exigera l'identifiant commun et son mot de passe propre. Vous recevrez un mail avec la notice dediee.",
     "- Reinitialisation : chaque module doit etre reinitialise a la premiere connexion (et peut l'etre a tout moment par son utilisateur). Seul le President peut reinitialiser le mot de passe de la connexion principale.",
     "- Regles des mots de passe : au moins 8 caracteres, une majuscule, une minuscule et un chiffre.",

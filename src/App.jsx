@@ -4,6 +4,7 @@ import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_API_SAFEGUARD (désactivé pour diagnostic) */
 
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
+import { ACCESS_STATE_STORAGE_KEY, authenticateMainLogin } from "./auth/muzikiAuth";
 
 const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
@@ -13,17 +14,12 @@ const API =
   (typeof import.meta !== 'undefined' &&
     import.meta.env &&
     import.meta.env.VITE_API_URL) ||
-  'http://localhost:8000';
+  'https://muziki-api-k69m.onrender.com';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 2000;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
-
-const DUREE_ESSAI_JOURS = 30;
-const DUREE_ESSAI_MS = DUREE_ESSAI_JOURS * 24 * 60 * 60 * 1000;
-const STORAGE_ESSAI_KEY = 'muziki_essai_debut';
-const STORAGE_ABONNEMENT_KEY = 'muziki_abonnement_actif';
 
 const MOIS_LISTE = [
   'Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin',
@@ -49,8 +45,8 @@ const FAQ_ITEMS = [
     r: 'Le menu President se concentre sur Dashboard et ODJ & PV avec votes flash de reunion pour un pilotage clair.',
   },
   {
-    q: '3. Comment fonctionne l essai gratuit de 30 jours ?',
-    r: 'Pendant 30 jours, toutes les fonctionnalites sont actives sans plafond de membres ni blocage d options.',
+    q: '3. Ou sont conservees les donnees locales ?',
+    r: 'Les donnees sont conservees dans ce navigateur et peuvent etre synchronisees avec l API configuree.',
   },
   {
     q: '4. Combien de temps les profils des ex-membres sont-ils archives ?',
@@ -81,30 +77,6 @@ const FAQ_ITEMS = [
     r: 'Utilisez "<- Arriere", "Avant ->", "Accueil" ou cliquez sur Muziki en haut.',
   },
 ];
-
-function getEtatEssai() {
-  try {
-    const abonne = localStorage.getItem(STORAGE_ABONNEMENT_KEY) === 'true';
-    if (abonne) {
-      return { abonne: true, expire: false, joursRestants: DUREE_ESSAI_JOURS };
-    }
-    let debut = Number(localStorage.getItem(STORAGE_ESSAI_KEY));
-    if (!debut || Number.isNaN(debut)) {
-      debut = Date.now();
-      localStorage.setItem(STORAGE_ESSAI_KEY, String(debut));
-    }
-    const ecouleMs = Math.max(0, Date.now() - debut);
-    const restantMs = Math.max(0, DUREE_ESSAI_MS - ecouleMs);
-    const joursRestants = Math.ceil(restantMs / (24 * 60 * 60 * 1000));
-    return {
-      abonne: false,
-      expire: restantMs <= 0,
-      joursRestants,
-    };
-  } catch {
-    return { abonne: false, expire: false, joursRestants: DUREE_ESSAI_JOURS };
-  }
-}
 
 function genererReponseIA(question) {
   const txt = question.toLowerCase();
@@ -140,7 +112,6 @@ function chargerArchivesDepuisStorage() {
     localStorage.setItem(STORAGE_ARCHIVES_KEY, JSON.stringify(valides));
     return valides;
   } catch (e) {
-    console.error('Erreur lecture archives ex-membres:', e);
     return [];
   }
 }
@@ -150,7 +121,6 @@ function sauvegarderArchivesDansStorage(liste) {
     const valides = nettoyerArchivesExpirees(liste);
     localStorage.setItem(STORAGE_ARCHIVES_KEY, JSON.stringify(valides));
   } catch (e) {
-    console.error('Erreur sauvegarde archives ex-membres:', e);
   }
 }
 
@@ -169,16 +139,35 @@ function sauvegarderOverridesMembres(overrides) {
   try {
     localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(overrides || {}));
   } catch (e) {
-    console.error('Erreur sauvegarde modifications membres:', e);
   }
 }
 
 const notifierErreurApi = (err, messageHttpParDefaut, showToast) => {
+  if (err?.response?.status === 401) return;
   if (!err || !err.response) {
     showToast(`API inaccessible (${API}) : verifiez que le backend est demarre`);
   } else {
     showToast(`${messageHttpParDefaut} (HTTP ${err.response.status})`);
   }
+};
+
+const CACHE_API_PREFIX = 'muziki_api_cache_';
+
+const lireCacheApi = (endpoint, fallback = []) => {
+  try {
+    const brut = localStorage.getItem(`${CACHE_API_PREFIX}${endpoint}`);
+    if (!brut) return fallback;
+    const parsed = JSON.parse(brut);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const ecrireCacheApi = (endpoint, data) => {
+  try {
+    localStorage.setItem(`${CACHE_API_PREFIX}${endpoint}`, JSON.stringify(data));
+  } catch {}
 };
 
 function calculerAbsencesRepetees(listeAbsences) {
@@ -334,9 +323,35 @@ function masquerDeviseRole() {
 
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
+  const [themeSelectionne, setThemeSelectionne] = useState(() => {
+    try {
+      return localStorage.getItem('muziki_theme') || 'clair';
+    } catch {
+      return 'clair';
+    }
+  });
+  const [modalAcces, setModalAcces] = useState(null);
+  const [modeAcces, setModeAcces] = useState('connexion');
+  const [loginId, setLoginId] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginFeedback, setLoginFeedback] = useState('');
+  const [memberCredentials, setMemberCredentials] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('muziki_member_credentials') || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [memberPasswordDraft, setMemberPasswordDraft] = useState('');
+  const [memberLoginName, setMemberLoginName] = useState('');
+  const [memberLoginPassword, setMemberLoginPassword] = useState('');
+  const [memberSession, setMemberSession] = useState(null);
+  const [memberMustChangePassword, setMemberMustChangePassword] = useState(false);
+  const [memberNewPassword, setMemberNewPassword] = useState('');
+  const [memberMenuOpen, setMemberMenuOpen] = useState('');
 
 
-  const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
       const raw = localStorage.getItem('muziki_membres_locaux');
@@ -495,12 +510,6 @@ export default function App() {
   };
 
   const verifierAccesEcriture = () => {
-    const actuel = getEtatEssai();
-    setEtatEssai(actuel);
-    if (!actuel.abonne && actuel.expire) {
-      showToast('Essai gratuit de 30 jours termine : activez l abonnement dans Support pour modifier les donnees.');
-      return false;
-    }
     return true;
   };
 
@@ -603,9 +612,15 @@ export default function App() {
   };
 
   useEffect(() => {
-    setEtatEssai(getEtatEssai());
     chargerDonnees();
   }, [vue, sousPage]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('muziki_theme', themeSelectionne);
+    } catch {}
+    document.documentElement.dataset.muzikiTheme = themeSelectionne;
+  }, [themeSelectionne]);
 
   useEffect(() => {
     if (!banqueReliee) return;
@@ -652,6 +667,12 @@ export default function App() {
         axios.get(`${API}/api/prets`),
         axios.get(`${API}/api/absences`),
       ]);
+      ecrireCacheApi('membres', rMembres.data || []);
+      ecrireCacheApi('dashboard', rDash.data || null);
+      ecrireCacheApi('documents', rDocs.data || []);
+      ecrireCacheApi('depenses', rDep.data || []);
+      ecrireCacheApi('prets', rPrets.data || []);
+      ecrireCacheApi('absences', rAbs.data || []);
 
       let locauxActuels = [];
       try {
@@ -701,9 +722,22 @@ export default function App() {
         });
         return next;
       });
-    } catch (e) {
-      console.error(e);
-      setMembres((prev) => appliquerFiltreEtOverrides(prev));
+    } catch {
+      let locauxCache = [];
+      try {
+        const rawLoc = localStorage.getItem('muziki_membres_locaux');
+        locauxCache = rawLoc ? JSON.parse(rawLoc) : [];
+        if (!Array.isArray(locauxCache)) locauxCache = [];
+      } catch {
+        locauxCache = [];
+      }
+      const membresCache = lireCacheApi('membres', locauxCache);
+      setMembres(appliquerFiltreEtOverrides(membresCache));
+      setDashboard(lireCacheApi('dashboard', { solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 }));
+      setDocs(lireCacheApi('documents', []));
+      setDepenses(lireCacheApi('depenses', []));
+      setPrets(lireCacheApi('prets', []));
+      setAbsences(lireCacheApi('absences', []));
     }
   };
 
@@ -1359,12 +1393,15 @@ export default function App() {
       ? 'Tresorier'
       : vue === 'secretaire'
       ? 'Secretaire'
+      : vue === 'membre'
+      ? 'Membre'
       : '';
 
   const colors = {
     president: { primary: '#F59E0B', bg: '#FFFBEB', text: '#B45309' },
     tresorier: { primary: '#10B981', bg: '#ECFDF5', text: '#047857' },
     secretaire: { primary: '#6366F1', bg: '#EEF2FF', text: '#4338CA' },
+    membre: { primary: '#EC4899', bg: '#FDF2F8', text: '#BE185D' },
   };
 
   const containerStyle = {
@@ -1626,6 +1663,19 @@ export default function App() {
         .muziki-ticker-wrap:hover .muziki-ticker-track {
           animation-play-state: paused;
         }
+        @media print {
+          body * { visibility: hidden !important; }
+          .muziki-member-dashboard, .muziki-member-dashboard * { visibility: visible !important; }
+          .muziki-member-dashboard {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            max-width: none;
+            background: #ffffff;
+          }
+          .muziki-no-print { display: none !important; }
+        }
       `}</style>
 
       {toast.show && (
@@ -1659,10 +1709,48 @@ export default function App() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '6px',
+            gap: '10px',
+            marginBottom: '8px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+          <div
+            onClick={allerAccueil}
+            style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+          >
+            <span style={{ fontSize: '16px', fontWeight: '800', color: '#1e293b' }}>
+              Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
+            </span>
+          </div>
+          <select
+            value={themeSelectionne}
+            onChange={(e) => setThemeSelectionne(e.target.value)}
+            aria-label="Sélecteur de thème"
+            title="Thème"
+            style={{
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              backgroundColor: '#ffffff',
+              color: '#334155',
+              padding: '5px 8px',
+              fontSize: '12px',
+              fontWeight: '700',
+            }}
+          >
+            <option value="clair">Clair</option>
+            <option value="sombre">Sombre</option>
+          </select>
+        </div>
+
+        <div
+          style={{
+            maxWidth: '460px',
+            margin: '0 auto',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '5px',
+            flexWrap: 'wrap',
+          }}
+        >
             <button
               onClick={allerArriere}
               disabled={!peutAllerArriere}
@@ -1713,40 +1801,38 @@ export default function App() {
             >
               Accueil
             </button>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-
-            <div onClick={allerAccueil} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-              <span style={{ fontSize: '15px', fontWeight: '800', color: '#1e293b' }}>
-                Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
-              </span>
-              <span
-                style={{
-                  fontSize: '10px',
-                  fontWeight: '800',
-                  padding: '2px 7px',
-                  borderRadius: '999px',
-                  backgroundColor: etatEssai.abonne
-                    ? '#dcfce7'
-                    : etatEssai.expire
-                    ? '#fee2e2'
-                    : '#fef3c7',
-                  color: etatEssai.abonne
-                    ? '#047857'
-                    : etatEssai.expire
-                    ? '#991b1b'
-                    : '#92400e',
-                }}
-              >
-                {etatEssai.abonne
-                  ? 'PRO'
-                  : etatEssai.expire
-                  ? 'EXPIRE'
-                  : `ESSAI ${etatEssai.joursRestants}J`}
-              </span>
-            </div>
-          </div>
+            <button
+              type="button"
+              onClick={() => { setModeAcces('connexion'); setModalAcces('accueil'); }}
+              style={{
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                color: '#1e293b',
+                padding: '5px 9px',
+                fontWeight: '700',
+              }}
+            >
+              Connexion
+            </button>
+            <button
+              type="button"
+              onClick={() => { setModeAcces('inscription'); setModalAcces('accueil'); }}
+              style={{
+                background: '#0f766e',
+                border: '1px solid #0f766e',
+                borderRadius: '8px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                color: '#ffffff',
+                padding: '5px 9px',
+                fontWeight: '700',
+              }}
+            >
+              Inscription
+            </button>
         </div>
       </header>
 
@@ -1754,10 +1840,7 @@ export default function App() {
         {vue === 'hub' && (
           <>
             <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
-              Bienvenue sur <strong>Muziki</strong>{' '}
-              {!etatEssai.abonne && !etatEssai.expire && (
-                <span>• Essai gratuit complet ({etatEssai.joursRestants}j restants)</span>
-              )}
+              Bienvenue sur <strong>Muziki</strong>
             </p>
 
             <div
@@ -1817,40 +1900,216 @@ export default function App() {
               </div>
             </div>
 
-            <div
-              style={{
-                ...cardStyle,
-                borderLeft: `6px solid ${colors.president.primary}`,
-                cursor: 'pointer',
-                padding: '22px 20px',
-              }}
-              onClick={() => naviguer('president', 'dashboard')}
-            >
-              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>President</h2>
-            </div>
-            <div
-              style={{
-                ...cardStyle,
-                borderLeft: `6px solid ${colors.tresorier.primary}`,
-                cursor: 'pointer',
-                padding: '22px 20px',
-              }}
-              onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
-            >
-              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Tresorier</h2>
-            </div>
-            <div
-              style={{
-                ...cardStyle,
-                borderLeft: `6px solid ${colors.secretaire.primary}`,
-                cursor: 'pointer',
-                padding: '22px 20px',
-              }}
-              onClick={() => naviguer('secretaire', 'odj_pv')}
-            >
-              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secretaire</h2>
-            </div>
+            {[
+              { key: 'president', label: 'President', color: colors.president, target: ['president', 'dashboard'] },
+              { key: 'tresorier', label: 'Tresorier', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
+              { key: 'secretaire', label: 'Secretaire', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
+              { key: 'membre', label: 'Membre', color: colors.membre, target: ['membre', 'dashboard_membre'] },
+            ].map((role) => (
+              <div
+                key={role.key}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') naviguer(role.target[0], role.target[1]);
+                }}
+                onClick={() => naviguer(role.target[0], role.target[1])}
+                style={{
+                  ...cardStyle,
+                  border: `2px solid ${role.color.primary}`,
+                  borderLeft: `10px solid ${role.color.primary}`,
+                  cursor: 'pointer',
+                  padding: '20px',
+                  background: `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
+                  boxShadow: `0 8px 18px ${role.color.primary}22`,
+                  transition: 'transform 150ms ease, box-shadow 150ms ease',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = 'translateY(-3px)';
+                  e.currentTarget.style.boxShadow = `0 12px 22px ${role.color.primary}44`;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = 'translateY(0)';
+                  e.currentTarget.style.boxShadow = `0 8px 18px ${role.color.primary}22`;
+                }}
+              >
+                <h2 style={{ margin: 0, fontSize: '20px', color: role.color.text }}>{role.label}</h2>
+              </div>
+            ))}
           </>
+        )}
+
+        {vue === 'membre' && (
+          <div className="muziki-member-dashboard">
+            {!memberSession ? (
+              <div style={{ ...cardStyle, borderTop: `6px solid ${colors.membre.primary}` }}>
+                <h2 style={{ margin: '0 0 6px 0', color: colors.membre.text }}>Espace Membre</h2>
+                <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: '#64748b' }}>
+                  Connectez-vous avec le mot de passe remis par le Président.
+                </p>
+                <input
+                  placeholder="Nom du membre"
+                  value={memberLoginName}
+                  onChange={(e) => setMemberLoginName(e.target.value)}
+                  style={inputStyle}
+                />
+                <input
+                  placeholder="Mot de passe initial"
+                  type="password"
+                  value={memberLoginPassword}
+                  onChange={(e) => setMemberLoginPassword(e.target.value)}
+                  style={inputStyle}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const found = membres.find((m) => (m?.nom || '').trim().toLowerCase() === memberLoginName.trim().toLowerCase());
+                    if (!found) {
+                      showToast('Membre introuvable');
+                      return;
+                    }
+                    const key = String(found.id || found.nom).trim().toLowerCase();
+                    const credential = memberCredentials[key];
+                    if (!credential || credential.password !== memberLoginPassword) {
+                      showToast('Identifiants membre incorrects');
+                      return;
+                    }
+                    setMemberSession(found);
+                    setMemberMustChangePassword(!credential.changed);
+                    setMemberLoginPassword('');
+                  }}
+                  style={btnPrimary(colors.membre.primary)}
+                >
+                  Se connecter
+                </button>
+              </div>
+            ) : memberMustChangePassword ? (
+              <div style={{ ...cardStyle, borderTop: '6px solid #dc2626' }}>
+                <h2 style={{ margin: '0 0 8px 0', color: '#991b1b' }}>Changer votre mot de passe</h2>
+                <p style={{ margin: '0 0 12px 0', fontSize: '12px', color: '#64748b' }}>
+                  Cette modification est obligatoire après la première connexion.
+                </p>
+                <input
+                  placeholder="Nouveau mot de passe"
+                  type="password"
+                  value={memberNewPassword}
+                  onChange={(e) => setMemberNewPassword(e.target.value)}
+                  style={inputStyle}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (memberNewPassword.trim().length < 6) {
+                      showToast('Minimum 6 caractères');
+                      return;
+                    }
+                    const key = String(memberSession.id || memberSession.nom).trim().toLowerCase();
+                    const next = { ...memberCredentials, [key]: { password: memberNewPassword.trim(), changed: true } };
+                    setMemberCredentials(next);
+                    try { localStorage.setItem('muziki_member_credentials', JSON.stringify(next)); } catch {}
+                    setMemberNewPassword('');
+                    setMemberMustChangePassword(false);
+                    showToast('Mot de passe membre modifié');
+                  }}
+                  style={btnPrimary('#dc2626')}
+                >
+                  Valider le nouveau mot de passe
+                </button>
+              </div>
+            ) : (
+              (() => {
+                const idx = membres.findIndex((m) => String(m.id || m.nom) === String(memberSession.id || memberSession.nom));
+                const isLate = memberSession.statut !== 'paye';
+                const months = getMoisMembre(memberSession, idx >= 0 ? idx : 0);
+                const memberAbsences = (absences || []).filter((a) => {
+                  const name = a?.nom || a?.membreNom || a?.memberName || '';
+                  return String(name).trim().toLowerCase() === String(memberSession.nom).trim().toLowerCase();
+                });
+                const hasTwoAbsences = memberAbsences.length >= 2;
+                let reunion = null;
+                try { reunion = JSON.parse(localStorage.getItem('muziki_prochaine_reunion') || 'null'); } catch {}
+                const reunionText = reunion?.dateReunion
+                  ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` à ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` — ${reunion.lieuAutre}` : ''}`
+                  : `Prochaine activité : ${dateReunion || 'à confirmer'}`;
+                const menuItems = [
+                  { key: 'cotisations', title: 'Historique des cotisations', color: '#2563eb', content: months.length > 0 ? months.join(', ') : 'Aucune cotisation enregistrée' },
+                  { key: 'presences', title: 'Historique des présences aux réunions', color: '#059669', content: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s)` : 'Aucune absence enregistrée' },
+                  { key: 'planning', title: 'Planning des activités', color: '#7c3aed', content: reunionText },
+                  { key: 'pv', title: 'Compte rendu de la dernière réunion', color: '#ea580c', content: comptesRendus.length > 0 ? `${comptesRendus[0].titre}\n${comptesRendus[0].contenu || ''}` : 'Aucun compte rendu publié' },
+                ];
+                return (
+                  <>
+                    {isLate && (
+                      <div style={{ background: '#dc2626', color: '#fff', borderRadius: '999px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '8px 13px', fontWeight: '900', marginBottom: '12px', boxShadow: '0 6px 14px #dc262655' }}>
+                        <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#ffffff' }} />
+                        Pas à jour de tes cotisations
+                      </div>
+                    )}
+                    <div className="muziki-ticker-wrap" style={{ overflow: 'hidden', background: '#0f172a', color: '#f8fafc', borderRadius: '12px', marginBottom: '14px', padding: '9px 0' }}>
+                      <div className="muziki-ticker-track">
+                        <span style={{ padding: '0 24px', fontSize: '12px', fontWeight: '700' }}>
+                          {isLate ? 'Cotisations : pas à jour' : 'Cotisations : à jour'} /// {hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Absences consécutives : aucune alerte'} /// {reunionText}
+                        </span>
+                        <span style={{ padding: '0 24px', fontSize: '12px', fontWeight: '700' }}>
+                          {isLate ? 'Cotisations : pas à jour' : 'Cotisations : à jour'} /// {hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Absences consécutives : aucune alerte'} /// {reunionText}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
+                      {[
+                        { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', bg: '#eff6ff' },
+                        { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', bg: '#ecfdf5' },
+                        { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', bg: '#f5f3ff' },
+                      ].map((card) => (
+                        <div key={card.label} style={{ background: card.bg, border: `1px solid ${card.color}33`, borderRadius: '12px', padding: '12px 8px', textAlign: 'center' }}>
+                          <div style={{ fontSize: '10px', color: card.color, fontWeight: '800' }}>{card.label}</div>
+                          <div style={{ fontSize: '14px', color: '#0f172a', fontWeight: '900', marginTop: '4px' }}>{card.value}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="muziki-no-print" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                      <select
+                        defaultValue=""
+                        onChange={(e) => {
+                          const role = e.target.value;
+                          if (!role) return;
+                          const target = role === 'President' ? 'langevincom@gmail.com' : role === 'Secretaire' ? 'langevincom@gmail.com' : 'langevincom@gmail.com';
+                          window.location.href = `mailto:${target}?subject=${encodeURIComponent(`Message au ${role} - ${memberSession.nom}`)}`;
+                        }}
+                        style={{ ...inputStyle, flex: '1 1 160px', marginBottom: 0 }}
+                      >
+                        <option value="">Contacter…</option>
+                        <option value="President">Président</option>
+                        <option value="Secretaire">Secrétaire</option>
+                        <option value="Tresorier">Trésorier</option>
+                      </select>
+                      <button type="button" onClick={() => window.print()} style={{ ...btnPrimary('#2563eb'), width: 'auto', marginBottom: 0, padding: '9px 12px' }}>Exporter en PDF</button>
+                      <button type="button" onClick={() => window.print()} style={{ ...btnPrimary('#334155'), width: 'auto', marginBottom: 0, padding: '9px 12px' }}>Imprimer</button>
+                    </div>
+
+                    {menuItems.map((item) => (
+                      <div key={item.key} style={{ border: `2px solid ${item.color}22`, borderLeft: `7px solid ${item.color}`, borderRadius: '12px', background: '#ffffff', marginBottom: '9px', overflow: 'hidden' }}>
+                        <button
+                          type="button"
+                          onClick={() => setMemberMenuOpen((prev) => prev === item.key ? '' : item.key)}
+                          style={{ width: '100%', border: 'none', background: `${item.color}12`, color: item.color, padding: '13px', fontWeight: '900', textAlign: 'left', cursor: 'pointer' }}
+                        >
+                          {memberMenuOpen === item.key ? '▼' : '▶'} {item.title}
+                        </button>
+                        {memberMenuOpen === item.key && (
+                          <div style={{ padding: '12px', whiteSpace: 'pre-line', fontSize: '12px', color: '#334155', lineHeight: 1.6 }}>
+                            {item.content}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                );
+              })()
+            )}
+          </div>
         )}
 
         {/* MENU PRESIDENT (uniquement Dashboard et ODJ & PV) */}
@@ -3476,6 +3735,36 @@ export default function App() {
                       Adresse : {membreSelectionne.adresse}
                     </p>
                   )}
+                  <div style={{ marginTop: '12px', padding: '10px', borderRadius: '10px', background: '#fdf2f8', border: '1px solid #fbcfe8' }}>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: '800', color: '#be185d', marginBottom: '6px' }}>
+                      Mot de passe initial du membre
+                    </label>
+                    <input
+                      type="text"
+                      value={memberPasswordDraft}
+                      onChange={(e) => setMemberPasswordDraft(e.target.value)}
+                      placeholder="Définir ou remettre un mot de passe"
+                      style={{ ...inputStyle, marginBottom: '8px' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (memberPasswordDraft.trim().length < 6) {
+                          showToast('Minimum 6 caractères');
+                          return;
+                        }
+                        const key = String(membreSelectionne.id || membreSelectionne.nom).trim().toLowerCase();
+                        const next = { ...memberCredentials, [key]: { password: memberPasswordDraft.trim(), changed: false } };
+                        setMemberCredentials(next);
+                        try { localStorage.setItem('muziki_member_credentials', JSON.stringify(next)); } catch {}
+                        setMemberPasswordDraft('');
+                        showToast('Mot de passe initial remis au membre');
+                      }}
+                      style={{ ...btnPrimary('#be185d'), marginBottom: 0 }}
+                    >
+                      Remettre au membre
+                    </button>
+                  </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
                     <button
                       type="button"
@@ -3611,6 +3900,95 @@ export default function App() {
           </>
         )}
       </main>
+
+      {modalAcces && (
+        <div
+          onClick={(e) => e.target === e.currentTarget && setModalAcces(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15,23,42,0.45)',
+            zIndex: 140,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div style={{ ...cardStyle, width: '100%', maxWidth: '420px', maxHeight: '86vh', overflowY: 'auto', margin: 0 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+              <h2 style={{ margin: 0, fontSize: '18px' }}>{modeAcces === 'connexion' ? 'Connexion' : 'Inscription'}</h2>
+              <button type="button" onClick={() => setModalAcces(null)} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', padding: '5px 9px', cursor: 'pointer' }}>
+                Fermer
+              </button>
+            </div>
+            {modeAcces === 'inscription' ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!loginId.trim() || !loginPassword.trim()) {
+                    setLoginFeedback('Renseignez un identifiant et un mot de passe.');
+                    return;
+                  }
+                  try {
+                    localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify({
+                      loginId: loginId.trim(),
+                      mainPassword: loginPassword,
+                    }));
+                    setLoginFeedback('Inscription locale enregistrée. Utilisez ensuite Connexion.');
+                  } catch {
+                    setLoginFeedback('Inscription locale indisponible.');
+                  }
+                }}
+              >
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Identifiant
+                  <input type="text" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Mot de passe
+                  <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required style={inputStyle} />
+                </label>
+                {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
+                <button type="submit" style={btnPrimary('#0f766e')}>Créer l’inscription locale</button>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
+                    const state = raw ? JSON.parse(raw) : null;
+                    if (state && state.mainPassword && !state.mainPasswordHash) {
+                      setLoginFeedback(
+                        state.loginId === loginId.trim() && state.mainPassword === loginPassword
+                          ? 'Connexion réussie.'
+                          : 'Identifiants incorrects.'
+                      );
+                      return;
+                    }
+                    const result = await authenticateMainLogin({ state, loginId, password: loginPassword });
+                    setLoginFeedback(result.authenticated ? 'Connexion réussie.' : 'Identifiants incorrects.');
+                  } catch (err) {
+                    setLoginFeedback(err?.message || 'Connexion locale indisponible.');
+                  }
+                }}
+              >
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Identifiant
+                  <input type="text" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Mot de passe
+                  <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required style={inputStyle} />
+                </label>
+                {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
+                <button type="submit" style={btnPrimary('#0f766e')}>Se connecter</button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* MODALE MODIFIER MEMBRE */}
       {membreAEditer && (
@@ -4037,34 +4415,8 @@ export default function App() {
               }}
             >
               <span style={{ fontSize: '11px', color: '#334155', fontWeight: '600' }}>
-                {etatEssai.abonne
-                  ? 'Abonnement actif (acces illimite)'
-                  : etatEssai.expire
-                  ? 'Essai 30 jours expire'
-                  : `Essai gratuit : ${etatEssai.joursRestants}j restants`}
+                Acces application disponible
               </span>
-              {!etatEssai.abonne && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.setItem(STORAGE_ABONNEMENT_KEY, 'true');
-                    setEtatEssai(getEtatEssai());
-                    showToast('Abonnement Muziki active');
-                  }}
-                  style={{
-                    padding: '4px 9px',
-                    borderRadius: '7px',
-                    border: '1px solid #10b981',
-                    backgroundColor: '#ecfdf5',
-                    color: '#047857',
-                    fontSize: '11px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Activer
-                </button>
-              )}
             </div>
 
             <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>
@@ -4691,7 +5043,7 @@ export default function App() {
 (function () {
   if (typeof window === "undefined") return;
 
-  const FAQ_LIST = [{"q":"1. Comment configurer mon association ?","a":"Renseignez les informations de votre association, la cotisation, la devise et le pays lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Comment fonctionne l'essai gratuit ?","a":"L'application propose un essai complet de 30 jours avec compteur des jours restants."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon la configuration."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie."}];
+  const FAQ_LIST = [{"q":"1. Comment configurer mon association ?","a":"Renseignez les informations de votre association, la cotisation, la devise et le pays lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Ou sont conservees les donnees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon la configuration."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon la configuration."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie."}];
   const QUICK_PROMPTS = [
     "Comment gerer les cotisations ?",
     "A quoi sert la Tresorerie Predictive ?",
