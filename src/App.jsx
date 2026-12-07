@@ -170,6 +170,50 @@ const ecrireCacheApi = (endpoint, data) => {
   } catch {}
 };
 
+async function apiLoginWithEmail(email, password) {
+  const response = await fetch(`${API}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginId: email, password }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || 'Adresse e-mail ou mot de passe incorrect.');
+    error.status = response.status;
+    throw error;
+  }
+  if (data.accessToken) {
+    try { localStorage.setItem('muziki_api_session', JSON.stringify(data)); } catch {}
+  }
+  return data;
+}
+
+async function apiSignup({ email, password, firstName, lastName, role, associationName }) {
+  const response = await fetch(`${API}/api/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      password,
+      demo: true,
+      firstName,
+      lastName,
+      role,
+      associationName,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || "Impossible d'effectuer l'inscription.");
+    error.status = response.status;
+    throw error;
+  }
+  if (data.accessToken) {
+    try { localStorage.setItem('muziki_api_session', JSON.stringify(data)); } catch {}
+  }
+  return data;
+}
+
 function calculerAbsencesRepetees(listeAbsences) {
   const compteur = {};
   for (const a of listeAbsences || []) {
@@ -335,6 +379,12 @@ export default function App() {
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginFeedback, setLoginFeedback] = useState('');
+  const [signupFirstName, setSignupFirstName] = useState('');
+  const [signupLastName, setSignupLastName] = useState('');
+  const [signupEmail, setSignupEmail] = useState('');
+  const [signupPassword, setSignupPassword] = useState('');
+  const [signupRole, setSignupRole] = useState('president');
+  const [signupAssociation, setSignupAssociation] = useState('');
   const [memberCredentials, setMemberCredentials] = useState(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem('muziki_member_credentials') || '{}');
@@ -365,6 +415,7 @@ export default function App() {
   });
   const [bureauSessions, setBureauSessions] = useState({});
   const [pendingBureauModule, setPendingBureauModule] = useState(null);
+  const [bureauLoginEmail, setBureauLoginEmail] = useState('');
   const [bureauLoginPassword, setBureauLoginPassword] = useState('');
   const [bureauResetDraft, setBureauResetDraft] = useState({ president: '', tresorier: '', secretaire: '' });
   const [associationLogo, setAssociationLogo] = useState(() => {
@@ -2033,7 +2084,8 @@ export default function App() {
                   Connectez-vous avec le mot de passe remis par le Président.
                 </p>
                 <input
-                  placeholder="Nom du membre"
+                  placeholder="Adresse e-mail"
+                  type="email"
                   value={memberLoginName}
                   onChange={(e) => setMemberLoginName(e.target.value)}
                   style={inputStyle}
@@ -2048,20 +2100,67 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    const found = membres.find((m) => (m?.nom || '').trim().toLowerCase() === memberLoginName.trim().toLowerCase());
-                    if (!found) {
-                      showToast('Membre introuvable');
+                    const email = memberLoginName.trim().toLowerCase();
+                    if (!email || !memberLoginPassword) {
+                      showToast('Adresse e-mail et mot de passe requis');
                       return;
                     }
-                    const key = String(found.id || found.nom).trim().toLowerCase();
-                    const credential = memberCredentials[key];
-                    if (!credential || credential.password !== memberLoginPassword) {
-                      showToast('Identifiants membre incorrects');
-                      return;
-                    }
-                    setMemberSession(found);
-                    setMemberMustChangePassword(!credential.changed);
-                    setMemberLoginPassword('');
+                    (async () => {
+                      let sessionData = null;
+                      try {
+                        let associationId = '';
+                        try {
+                          const saved = JSON.parse(localStorage.getItem('muziki_api_session') || 'null');
+                          associationId = saved?.associationId || '';
+                        } catch {}
+                        const response = await fetch(`${API}/api/member-portal/login`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            ...(associationId ? { 'X-Association-ID': associationId } : {}),
+                          },
+                          body: JSON.stringify({ identifier: email, password: memberLoginPassword, association_id: associationId }),
+                        });
+                        const data = await response.json().catch(() => ({}));
+                        if (response.ok && data.member) {
+                          sessionData = data;
+                          try { localStorage.setItem('muziki_member_api_session', JSON.stringify(data)); } catch {}
+                        } else if (response.status === 401) {
+                          showToast('Adresse e-mail ou mot de passe membre incorrect.');
+                          return;
+                        }
+                      } catch {}
+
+                      if (sessionData?.member) {
+                        const member = {
+                          id: sessionData.member.id,
+                          nom: `${sessionData.member.first_name || ''} ${sessionData.member.last_name || ''}`.trim(),
+                          email: sessionData.member.email,
+                          statut: sessionData.member.status === 'actif' ? 'paye' : 'retard',
+                        };
+                        setMemberSession(member);
+                        setMemberMustChangePassword(Boolean(sessionData.mustChangePassword));
+                        setMemberLoginPassword('');
+                        return;
+                      }
+
+                      const found = membres.find((m) =>
+                        (m?.email || '').trim().toLowerCase() === email
+                      );
+                      if (!found) {
+                        showToast('Adresse e-mail membre introuvable');
+                        return;
+                      }
+                      const key = String(found.id || found.nom).trim().toLowerCase();
+                      const credential = memberCredentials[key];
+                      if (!credential || credential.password !== memberLoginPassword) {
+                        showToast('Adresse e-mail ou mot de passe membre incorrect.');
+                        return;
+                      }
+                      setMemberSession(found);
+                      setMemberMustChangePassword(!credential.changed);
+                      setMemberLoginPassword('');
+                    })();
                   }}
                   style={btnPrimary(colors.membre.primary)}
                 >
@@ -4198,59 +4297,135 @@ export default function App() {
             </div>
             {modeAcces === 'inscription' ? (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!loginId.trim() || !loginPassword.trim()) {
-                    setLoginFeedback('Renseignez un identifiant et un mot de passe.');
+                  const email = signupEmail.trim().toLowerCase();
+                  if (!signupFirstName.trim() || !signupLastName.trim() || !email || !signupPassword) {
+                    setLoginFeedback('Nom, prénom, adresse e-mail et mot de passe sont requis.');
                     return;
                   }
+                  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                    setLoginFeedback('Adresse e-mail invalide.');
+                    return;
+                  }
+                  setLoginFeedback('Création du compte en cours…');
                   try {
-                    localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify({
-                      loginId: loginId.trim(),
-                      mainPassword: loginPassword,
-                    }));
-                    setLoginFeedback('Inscription locale enregistrée. Utilisez ensuite Connexion.');
-                  } catch {
-                    setLoginFeedback('Inscription locale indisponible.');
+                    const result = await apiSignup({
+                      email,
+                      password: signupPassword,
+                      firstName: signupFirstName.trim(),
+                      lastName: signupLastName.trim(),
+                      role: signupRole,
+                      associationName: signupAssociation.trim(),
+                    });
+                    setLoginFeedback(result.accessToken
+                      ? 'Compte créé. Session ouverte, vous pouvez continuer.'
+                      : 'Inscription créée. Vérifiez votre e-mail si une validation est demandée.');
+                    setModeAcces('connexion');
+                    setLoginId(email);
+                    setLoginPassword(signupPassword);
+                    setSignupPassword('');
+                  } catch (error) {
+                    if (error.status === 409) {
+                      setLoginFeedback(error.message);
+                      return;
+                    }
+                    if (error.status) {
+                      setLoginFeedback(error.message);
+                      return;
+                    }
+                    try {
+                      localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify({
+                        loginId: email,
+                        mainPassword: signupPassword,
+                        firstName: signupFirstName.trim(),
+                        lastName: signupLastName.trim(),
+                        role: signupRole,
+                        associationName: signupAssociation.trim(),
+                        localOnly: true,
+                      }));
+                      setLoginFeedback('API momentanément indisponible : compte local créé pour ce test.');
+                      setModeAcces('connexion');
+                      setLoginId(email);
+                      setLoginPassword(signupPassword);
+                      setSignupPassword('');
+                    } catch {
+                      setLoginFeedback('Impossible de créer le compte local.');
+                    }
                   }
                 }}
               >
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
-                  Identifiant
-                  <input type="text" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
+                  Prénom
+                  <input type="text" value={signupFirstName} onChange={(e) => setSignupFirstName(e.target.value)} required style={inputStyle} />
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Nom
+                  <input type="text" value={signupLastName} onChange={(e) => setSignupLastName(e.target.value)} required style={inputStyle} />
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Adresse e-mail
+                  <input type="email" value={signupEmail} onChange={(e) => setSignupEmail(e.target.value)} required style={inputStyle} />
                 </label>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
                   Mot de passe
-                  <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required style={inputStyle} />
+                  <input type="password" value={signupPassword} onChange={(e) => setSignupPassword(e.target.value)} required style={inputStyle} />
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Rôle
+                  <select value={signupRole} onChange={(e) => setSignupRole(e.target.value)} style={inputStyle}>
+                    <option value="president">Président</option>
+                    <option value="tresorier">Trésorier</option>
+                    <option value="secretaire">Secrétaire</option>
+                    <option value="membre">Membre</option>
+                  </select>
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Association (optionnel)
+                  <input type="text" value={signupAssociation} onChange={(e) => setSignupAssociation(e.target.value)} style={inputStyle} />
                 </label>
                 {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
-                <button type="submit" style={btnPrimary('#0f766e')}>Créer l’inscription locale</button>
+                <button type="submit" style={btnPrimary('#0f766e')}>Créer mon compte</button>
               </form>
             ) : (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  const email = loginId.trim().toLowerCase();
+                  if (!email || !loginPassword) {
+                    setLoginFeedback('Adresse e-mail et mot de passe requis.');
+                    return;
+                  }
                   try {
+                    const session = await apiLoginWithEmail(email, loginPassword);
+                    setLoginFeedback(session.accessToken ? 'Connexion réussie.' : 'Session ouverte.');
+                    return;
+                  } catch (error) {
+                    if (error.status === 401) {
+                      setLoginFeedback('Adresse e-mail ou mot de passe incorrect.');
+                      return;
+                    }
+                    if (error.status) {
+                      setLoginFeedback(error.message);
+                      return;
+                    }
                     const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
                     const state = raw ? JSON.parse(raw) : null;
                     if (state && state.mainPassword && !state.mainPasswordHash) {
                       setLoginFeedback(
-                        state.loginId === loginId.trim() && state.mainPassword === loginPassword
+                        state.loginId === email && state.mainPassword === loginPassword
                           ? 'Connexion réussie.'
                           : 'Identifiants incorrects.'
                       );
                       return;
                     }
-                    const result = await authenticateMainLogin({ state, loginId, password: loginPassword });
-                    setLoginFeedback(result.authenticated ? 'Connexion réussie.' : 'Identifiants incorrects.');
-                  } catch (err) {
-                    setLoginFeedback(err?.message || 'Connexion locale indisponible.');
+                    setLoginFeedback('API indisponible. Aucun compte local correspondant.');
                   }
                 }}
               >
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
-                  Identifiant
-                  <input type="text" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
+                  Adresse e-mail
+                  <input type="email" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
                 </label>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
                   Mot de passe
@@ -4639,10 +4814,40 @@ export default function App() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (bureauLoginPassword === bureauCredentials[pendingBureauModule]) {
-                setBureauSessions((prev) => ({ ...prev, [pendingBureauModule]: true }));
+              const email = bureauLoginEmail.trim().toLowerCase();
+              if (!email || !bureauLoginPassword) {
+                showToast('Adresse e-mail et mot de passe requis');
+                return;
+              }
+              (async () => {
+                try {
+                  const session = await apiLoginWithEmail(email, bureauLoginPassword);
+                  const role = String(session.role || '').toLowerCase();
+                  const roleMatches = pendingBureauModule === 'president'
+                    ? role === 'president'
+                    : pendingBureauModule === 'tresorier'
+                    ? ['tresorier', 'treasurer'].includes(role)
+                    : ['secretaire', 'secretary'].includes(role);
+                  if (role && !roleMatches) {
+                    showToast(`Ce compte n'est pas affecté au module ${pendingBureauModule}.`);
+                    return;
+                  }
+                  setBureauSessions((prev) => ({ ...prev, [pendingBureauModule]: true }));
+                } catch (error) {
+                  if (error.status === 401) {
+                    showToast('Adresse e-mail ou mot de passe incorrect.');
+                    return;
+                  }
+                  if (bureauLoginPassword === bureauCredentials[pendingBureauModule]) {
+                    setBureauSessions((prev) => ({ ...prev, [pendingBureauModule]: true }));
+                  } else {
+                    showToast('API indisponible : utilisez les identifiants locaux enregistrés.');
+                    return;
+                  }
+                }
                 const module = pendingBureauModule;
                 setPendingBureauModule(null);
+                setBureauLoginEmail('');
                 setBureauLoginPassword('');
                 const targets = {
                   president: ['president', 'dashboard'],
@@ -4654,9 +4859,7 @@ export default function App() {
                 suite.push(target);
                 setHistorique(suite);
                 setIndexHist(suite.length - 1);
-              } else {
-                showToast('Mot de passe incorrect');
-              }
+              })();
             }}
             style={{ ...cardStyle, width: '100%', maxWidth: '380px', margin: 0, borderTop: `6px solid ${colors[pendingBureauModule]?.primary || '#2563eb'}` }}
           >
@@ -4664,12 +4867,20 @@ export default function App() {
               Accès {pendingBureauModule === 'tresorier' ? 'Trésorier' : pendingBureauModule === 'secretaire' ? 'Secrétaire' : 'Président'}
             </h2>
             <input
+              type="email"
+              placeholder="Adresse e-mail"
+              value={bureauLoginEmail}
+              onChange={(e) => setBureauLoginEmail(e.target.value)}
+              style={inputStyle}
+              autoFocus
+              required
+            />
+            <input
               type="password"
               placeholder="Mot de passe du module"
               value={bureauLoginPassword}
               onChange={(e) => setBureauLoginPassword(e.target.value)}
               style={inputStyle}
-              autoFocus
               required
             />
             <div style={{ display: 'flex', gap: '8px' }}>
