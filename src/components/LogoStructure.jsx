@@ -22,8 +22,8 @@ export default function LogoStructure({ variant = 'header' }) {
     >
       {imgOk ? (
         <img
-          src="/logo-m.png"
-          alt="Logo de la structure"
+          src="/logo-m.svg"
+          alt="Logo Muziki"
           onError={() => setImgOk(false)}
           style={{
             height: isEcrit ? 34 : 24,

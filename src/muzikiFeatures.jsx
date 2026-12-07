@@ -313,8 +313,6 @@ export function CoucheInstallationMuziki() {
     }
   };
 
-  const themeActif = MUZIKI_THEMES_10.find((t) => t.id === (configInstallation?.themeId || formInstall.themeId)) || MUZIKI_THEMES_10[0];
-
   return (
     <>
       {afficherModalInstall && (
@@ -514,39 +512,6 @@ export function CoucheInstallationMuziki() {
           </div>
         </div>
       )}
-
-      <div style={{ background: themeActif.bg, color: themeActif.text, padding: "10px 14px", borderBottom: "1px solid #cbd5e1", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-        <div style={{ fontSize: "16px", fontWeight: "900" }}>
-          {configInstallation?.nomAssociation || formInstall.nomAssociation || "Muziki"}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <select
-            aria-label="Choisir le theme"
-            value={configInstallation?.themeId || formInstall.themeId || "nantes-ardoise"}
-            onChange={(e) => {
-              const newTheme = e.target.value;
-              setFormInstall((p) => ({ ...p, themeId: newTheme }));
-              setConfigInstallation((prev) => {
-                const updated = { ...(prev || {}), themeId: newTheme };
-                try { __muzikiScopedSet("muziki_config_installation", JSON.stringify(updated)); } catch {}
-                return updated;
-              });
-            }}
-            style={{ padding: "4px 8px", borderRadius: "7px", border: "1px solid #94a3b8", fontSize: "11px", fontWeight: "700", backgroundColor: "#ffffff", color: "#0f172a" }}
-          >
-            {MUZIKI_THEMES_10.map((th) => (
-              <option key={th.id} value={th.id}>Theme : {th.nom}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => setAfficherModalInstall(true)}
-            style={{ padding: "4px 9px", borderRadius: "7px", border: "1px solid #94a3b8", backgroundColor: "#ffffff", color: "#0f172a", fontSize: "11px", fontWeight: "700", cursor: "pointer" }}
-          >
-            Parametres installation
-          </button>
-        </div>
-      </div>
 
       </>
   );

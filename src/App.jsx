@@ -1728,11 +1728,13 @@ export default function App() {
     supportOuvert;
   const peutAllerAvant = indexHist < historique.length - 1;
 
-  const texteNonAJour = membresNonAJour.length > 0
-    ? `Membres non à jour (${membresNonAJour.length}) : ${membresNonAJour
-      .map((m, idx) => resoudreNomMembreTransparent(m, idx, overridesMembres))
-      .join(', ')}`
-    : 'Tous les membres sont à jour';
+  const texteNonAJour = membres.length === 0
+    ? 'Aucun membre inscrit pour le moment'
+    : membresNonAJour.length > 0
+      ? `Membres non à jour (${membresNonAJour.length}) : ${membresNonAJour
+        .map((m, idx) => resoudreNomMembreTransparent(m, idx, overridesMembres))
+        .join(', ')}`
+      : 'Tous les membres sont à jour';
 
   const texteAbsencesDeux =
     absencesRepetees.length > 0
@@ -1855,13 +1857,11 @@ export default function App() {
             onClick={allerAccueil}
             style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
           >
-            {associationLogo && (
-              <img
-                src={associationLogo}
-                alt="Logo association"
-                style={{ width: '30px', height: '30px', objectFit: 'contain', borderRadius: '6px' }}
-              />
-            )}
+            <img
+              src={associationLogo || '/logo-m.svg'}
+              alt={associationLogo ? 'Logo association' : 'Logo Muziki'}
+              style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '7px', marginRight: '7px' }}
+            />
             <span style={{ fontSize: '16px', fontWeight: '800', color: '#1e293b' }}>
               Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
             </span>
@@ -1891,11 +1891,12 @@ export default function App() {
 
         <div
           style={{
-            maxWidth: '460px',
+            maxWidth: '920px',
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',
-            gap: '5px',
+            justifyContent: 'center',
+            gap: '8px',
             flexWrap: 'wrap',
           }}
         >

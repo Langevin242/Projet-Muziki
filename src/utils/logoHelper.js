@@ -1,4 +1,4 @@
-export const MUZIKI_DEFAULT_LOGO = "/logo-m.png";
+export const MUZIKI_DEFAULT_LOGO = "/logo-m.svg";
 
 export function resolveMuzikiLogoSrc(associationLogoUrl) {
   if (typeof associationLogoUrl === "string" && associationLogoUrl.trim().length > 0) {

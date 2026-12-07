@@ -150,8 +150,8 @@ export default function LangevincomButton({ size = 44 }) {
       >
         {imgOk ? (
           <img
-            src="/logo-m.png"
-            alt="Langevincom"
+            src="/logo-m.svg"
+            alt="Muziki - Langevincom"
             onError={(e) => { if (!e.currentTarget.dataset.fb) { e.currentTarget.dataset.fb = "1"; e.currentTarget.src = "/langevincom.jpg"; } else { setImgOk(false); } }}
             style={{
               width: "100%",
@@ -211,8 +211,8 @@ export default function LangevincomButton({ size = 44 }) {
               <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
                 {imgOk ? (
                   <img
-                    src="/logo-m.png"
-                    alt="Logo Langevincom"
+                    src="/logo-m.svg"
+                    alt="Logo Muziki - Langevincom"
                     onError={(e) => { if (!e.currentTarget.dataset.fb) { e.currentTarget.dataset.fb = "1"; e.currentTarget.src = "/langevincom.jpg"; } else { setImgOk(false); } }}
                     style={{
                       width: "46px",
