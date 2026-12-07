@@ -1471,6 +1471,58 @@ app.post("/api/transactions", async (req, res) => {
 });
 /* MUZIKI_POST_TRANSACTIONS_END */
 
+app.get("/api/messages", async (req, res) => {
+  try {
+    const recipientId = String(req.query.recipientId || "").trim();
+    let query = `
+      SELECT id, association_id, author_id, author_name, author_role,
+             recipient_type, recipient_id, body, created_at
+      FROM association_messages
+      WHERE association_id = $1
+        AND (recipient_type = 'common' OR recipient_id = $2 OR author_id = $2)
+      ORDER BY created_at DESC
+      LIMIT 500`;
+    const result = await pool.query(query, [req.associationId, recipientId || null]);
+    return res.json(result.rows.reverse());
+  } catch (error) {
+    console.error("Could not load association messages:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les messages." });
+  }
+});
+
+app.post("/api/messages", async (req, res) => {
+  const body = String(req.body?.body || "").trim().slice(0, 5000);
+  if (!body) return res.status(400).json({ error: "Message vide." });
+  const recipientType = String(req.body?.recipientType || "common").trim();
+  const recipientId = recipientType === "member" ? String(req.body?.recipientId || "").trim() : null;
+  if (recipientId && !uuidPattern.test(recipientId)) {
+    return res.status(400).json({ error: "Destinataire invalide." });
+  }
+  try {
+    const authorId = uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null;
+    const result = await pool.query(
+      `INSERT INTO association_messages
+       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, body)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, association_id, author_id, author_name, author_role,
+                 recipient_type, recipient_id, body, created_at`,
+      [
+        req.associationId,
+        authorId,
+        String(req.body?.authorName || "Utilisateur").slice(0, 120),
+        String(req.auth?.role || req.body?.authorRole || "member").slice(0, 40),
+        recipientType === "member" ? "member" : "common",
+        recipientId,
+        body,
+      ],
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (error) {
+    console.error("Could not save association message:", error.message);
+    return res.status(500).json({ error: "Impossible d'envoyer le message." });
+  }
+});
+
 app.get("/api/dashboard", async (req, res) => {
   const assocId = req.header("X-Association-ID") || req.auth?.association_id || null;
   const totalDepenses = __muzikiMemoryStore.depenses.reduce((s, d) => s + (Number(d.montant) || 0), 0);

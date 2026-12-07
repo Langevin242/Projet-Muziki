@@ -27,20 +27,19 @@ export default function RoleModuleOverview({
         }}
       >
         <div className="muziki-ticker-track" style={{ paddingLeft: 0 }}>
-          {[0, 1].map((duplicate) => (
-            <span
-              key={duplicate}
-              aria-hidden={duplicate === 1}
-              style={{
-                display: "inline-block",
-                boxSizing: "border-box",
-                padding: "10px 42px",
-                minWidth: "min(920px, calc(100vw - 32px))",
-              }}
-            >
-              {ticker}
-            </span>
-          ))}
+          <span
+            style={{
+              display: "block",
+              boxSizing: "border-box",
+              padding: "10px 14px",
+              width: "100%",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {ticker}
+          </span>
         </div>
       </div>
 

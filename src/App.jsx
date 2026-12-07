@@ -9,6 +9,7 @@ import { canOpenApiModule } from "./auth/moduleAccess";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
+import AssociationMessaging from "./components/AssociationMessaging";
 
 const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
@@ -589,14 +590,7 @@ export default function App() {
   const [votesContre, setVotesContre] = useState(0);
   const [votesAbstention, setVotesAbstention] = useState(0);
 
-  const [journalAudit, setJournalAudit] = useState([
-    {
-      id: 'audit-init',
-      heure: 'Systeme',
-      categorie: 'TRANSPARENCE',
-      detail: 'Journal financier actif : chaque paiement, pret, depense, modification ou retrait est trace.',
-    },
-  ]);
+  const [journalAudit, setJournalAudit] = useState([]);
 
   const [moisParMembre, setMoisParMembre] = useState({});
   const [encaissementModal, setEncaissementModal] = useState(null);
@@ -676,10 +670,6 @@ export default function App() {
   const [ongletSupport, setOngletSupport] = useState('ia');
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
-    {
-      auteur: 'ia',
-      texte: 'Bonjour ! Je suis l assistant IA de Muziki. Posez-moi une question sur l application.',
-    },
   ]);
   const [mailNom, setMailNom] = useState('');
   const [mailObjet, setMailObjet] = useState('Demande assistance Muziki');
@@ -2886,6 +2876,8 @@ export default function App() {
                 absences={absences}
                 montantAttendu={montantAttenduMensuel}
                 devise={deviseDefaut}
+                depenses={depenses}
+                soldeCompte={soldeCompte}
                 getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
                 formaterMonnaie={formaterMonnaie}
               />
@@ -4365,6 +4357,22 @@ export default function App() {
                 Messagerie
               </button>
               <button
+                onClick={() => setOngletSupport('association')}
+                style={{
+                  flex: 1,
+                  padding: '8px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: ongletSupport === 'association' ? '#1e293b' : '#f1f5f9',
+                  color: ongletSupport === 'association' ? 'white' : '#334155',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
+              >
+                Association
+              </button>
+              <button
                 onClick={() => setOngletSupport('faq')}
                 style={{
                   flex: 1,
@@ -4447,6 +4455,17 @@ export default function App() {
                   </button>
                 </form>
               </div>
+            )}
+
+            {ongletSupport === 'association' && (
+              <AssociationMessaging
+                apiUrl={API}
+                associationId={apiSession?.associationId}
+                role={apiSession?.role}
+                userId={apiSession?.userId}
+                userName={apiSession?.loginId || apiSession?.associationName || 'Utilisateur'}
+                members={membres}
+              />
             )}
 
             {ongletSupport === 'mail' && (

@@ -34,9 +34,14 @@ export default function TreasuryExcelTable({
   devise,
   getNomMembre,
   formaterMonnaie,
+  depenses = [],
+  soldeCompte = 0,
+  soldeEpargne = 0,
+  caisseActivite = 0,
 }) {
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("tous");
+  const [tri, setTri] = useState("nom");
   const [agrandi, setAgrandit] = useState(false);
 
   useEffect(() => {
@@ -97,6 +102,10 @@ export default function TreasuryExcelTable({
     if (filtre === "retard") return ligne.aJour === false;
     if (filtre === "eligible") return ligne.eligible;
     return true;
+  }).sort((a, b) => {
+    if (tri === "cotise") return b.total - a.total;
+    if (tri === "dette") return b.dette - a.dette;
+    return normaliser(a.nom).localeCompare(normaliser(b.nom));
   });
 
   const format = (value) => formaterMonnaie(Number(value) || 0, devise);
@@ -155,6 +164,66 @@ export default function TreasuryExcelTable({
           {agrandi ? "Réduire" : "Agrandir"}
         </button>
       </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8, marginBottom: 10 }}>
+        {[
+          ["Compte courant", soldeCompte, "#dbeafe", "#1d4ed8"],
+          ["Compte épargne", soldeEpargne, "#dcfce7", "#166534"],
+          ["Caisse d'activité", caisseActivite, "#fef3c7", "#92400e"],
+          ["Trésorerie totale", Number(soldeCompte) + Number(soldeEpargne) + Number(caisseActivite), "#ede9fe", "#6d28d9"],
+          ["Hors caisse d'activité", Number(soldeCompte) + Number(soldeEpargne), "#e0f2fe", "#0369a1"],
+        ].map(([label, value, background, color]) => (
+          <div key={label} style={{ background, borderRadius: 10, padding: "10px 12px", border: "1px solid #e2e8f0" }}>
+            <div style={{ color, fontSize: 10, fontWeight: 800 }}>{label}</div>
+            <div style={{ color: "#0f172a", fontSize: 16, fontWeight: 900, marginTop: 3 }}>{format(value)}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8, marginBottom: 10 }}>
+        {(() => {
+          const dette = lignes.reduce((sum, line) => sum + line.dette, 0);
+          const detteMoyenne = lignes.length ? dette / lignes.length : 0;
+          const recouvrement = lignes.reduce((sum, line) => sum + line.mensuelles, 0);
+          const aJour = lignes.filter((line) => line.aJour === true).length;
+          const enAvance = lignes.filter((line) => line.total > 0 && line.dette === 0).length;
+          const enRetard = lignes.filter((line) => line.aJour === false).length;
+          return [
+            ["Dette à date", format(dette)],
+            ["Dette moyenne", format(detteMoyenne)],
+            ["Recouvrement du mois", format(recouvrement)],
+            ["Membres à jour", String(aJour)],
+            ["Membres en avance", String(enAvance)],
+            ["Membres en retard", String(enRetard)],
+          ].map(([label, value]) => (
+            <div key={label} style={{ padding: 9, border: "1px solid #cbd5e1", borderRadius: 8, background: "#f8fafc" }}>
+              <div style={{ color: "#64748b", fontSize: 10, fontWeight: 800 }}>{label}</div>
+              <div style={{ color: "#0f172a", fontSize: 14, fontWeight: 900, marginTop: 3 }}>{value}</div>
+            </div>
+          ));
+        })()}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 8, marginBottom: 10 }}>
+        {(() => {
+          const recettes = lignes.reduce((sum, line) => sum + line.total, 0);
+          const depensesExercice = (depenses || [])
+            .filter((item) => !item.date || Number(new Date(item.date).getFullYear()) === new Date().getFullYear())
+            .reduce((sum, item) => sum + (Number(item.montant ?? item.amount) || 0), 0);
+          const resultat = recettes - depensesExercice;
+          const plus = [...lignes].sort((a, b) => b.total - a.total)[0];
+          const moins = [...lignes].sort((a, b) => a.total - b.total)[0];
+          return [
+            ["Recettes de l'exercice", format(recettes), "#dcfce7", "#166534"],
+            ["Dépenses de l'exercice", format(depensesExercice), "#fee2e2", "#991b1b"],
+            ["Résultat de l'exercice", format(resultat), resultat >= 0 ? "#dbeafe" : "#ffedd5", resultat >= 0 ? "#1d4ed8" : "#9a3412"],
+            ["Plus cotisé", plus ? `${plus.nom} · ${format(plus.total)}` : "Aucune donnée", "#f5f3ff", "#6d28d9"],
+            ["Moins cotisé", moins ? `${moins.nom} · ${format(moins.total)}` : "Aucune donnée", "#f8fafc", "#475569"],
+          ].map(([label, value, background, color]) => (
+            <div key={label} style={{ background, borderRadius: 8, border: "1px solid #e2e8f0", padding: 10 }}>
+              <div style={{ color, fontSize: 10, fontWeight: 800 }}>{label}</div>
+              <div style={{ color: "#0f172a", fontSize: 13, fontWeight: 900, marginTop: 4 }}>{value}</div>
+            </div>
+          ));
+        })()}
+      </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
         <input type="search" value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Rechercher un membre..." style={{ ...champ, flex: "1 1 220px" }} />
         <select value={filtre} onChange={(event) => setFiltre(event.target.value)} style={champ} aria-label="Filtrer la situation financière">
@@ -162,6 +231,11 @@ export default function TreasuryExcelTable({
           <option value="a_jour">À jour</option>
           <option value="retard">En retard</option>
           <option value="eligible">Éligibles aux aides</option>
+        </select>
+        <select value={tri} onChange={(event) => setTri(event.target.value)} style={champ} aria-label="Trier les membres">
+          <option value="nom">Trier par nom</option>
+          <option value="cotise">Trier par cotisations</option>
+          <option value="dette">Trier par dette</option>
         </select>
       </div>
       <div style={{ overflow: "auto", maxHeight: agrandi ? "calc(100vh - 160px)" : 560, border: "1px solid #cbd5e1" }}>
