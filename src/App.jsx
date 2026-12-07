@@ -1,4 +1,3 @@
-﻿import MemberPortalV2 from "./components/MemberPortalV2";
 import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
@@ -105,13 +104,6 @@ function getEtatEssai() {
   } catch {
     return { abonne: false, expire: false, joursRestants: DUREE_ESSAI_JOURS };
   }
-}
-
-function __muzikiScopedGet(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-function __muzikiScopedSet(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* stockage indisponible */ }
 }
 
 function genererReponseIA(question) {
@@ -340,105 +332,14 @@ function masquerDeviseRole() {
   return false;
 }
 
-// --- MUZIKI RBAC STRICT : MASQUAGE DES MODULES BUREAU POUR LE ROLE MEMBRE ---
-function __muzikiIsPureMemberRole(roleValue) {
-  const r = String(roleValue || "").trim().toLowerCase();
-  return r === "membre" || r === "member";
-}
-function __muzikiRenderMemberPortalV2(props = {}) {
-  return <MemberPortalV2 {...props} />;
-}
-function __muzikiPortalEntryBar({ onOpenMemberPortal, isPureMember }) {
-  return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14, marginBottom: 14 }}>
-      <button
-        type="button"
-        onClick={onOpenMemberPortal}
-        style={{
-          padding: "10px 16px",
-          borderRadius: 10,
-          border: "none",
-          background: "#2563EB",
-          color: "#ffffff",
-          fontWeight: 700,
-          fontSize: 13,
-          cursor: "pointer",
-        }}
-      >
-        Espace Membre (5 onglets)
-      </button>
-      {isPureMember ? (
-        <span style={{ alignSelf: "center", fontSize: 12, color: "#475569" }}>
-          Mode Membre actif : modules bureau masqués.
-        </span>
-     ) : null}
-    </div>
-  );
-}
-
 export default function App() {
   const [membreSelectionne, setMembreSelectionne] = useState(null);
-  const [showMemberPortal, setShowMemberPortal] = useState(false);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [passwordTarget, setPasswordTarget] = useState(null);
-  const [passwordInput, setPasswordInput] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-
-  
-
-  const handleRegisterSubmit = async (e) => {
-    e.preventDefault();
-    setRegisterError('');
-    setRegisterSuccess('');
-    try {
-      await axios.post(`${API}/api/auth/register`, {
-        nom: registerNom.trim(),
-        email: registerEmail.trim().toLowerCase(),
-        password: registerPassword,
-        role: 'president',
-      });
-      setRegisterSuccess('Compte créé ! Vérifiez votre email pour valider votre compte.');
-      setRegisterNom('');
-      setRegisterEmail('');
-      setRegisterPassword('');
-    } catch (err) {
-      setRegisterError(err.response?.data?.error || 'Erreur lors de l\'inscription.');
-    }
-  };
-    
-    if (passwordInput === MOT_DE_PASSE_UNIQUE) {
-      const target = passwordTarget;
-      setShowPasswordModal(false);
-      setPasswordInput('');
-      
-      if (target === 'membre') {
-        setShowMemberPortal(true);
-      } else if (target === 'president') {
-        naviguer('president', 'dashboard');
-      } else if (target === 'tresorier') {
-        naviguer('tresorier', 'dashboard_tresorier');
-      } else if (target === 'secretaire') {
-        naviguer('secretaire', 'odj_pv');
-      }
-    } else {
-      setPasswordError('Mot de passe incorrect.');
-  const [modeAuth, setModeAuth] = useState('login');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [loginError, setLoginError] = useState('');
-  const [registerNom, setRegisterNom] = useState('');
-  const [registerEmail, setRegisterEmail] = useState('');
-  const [registerPassword, setRegisterPassword] = useState('');
-  const [registerError, setRegisterError] = useState('');
-  const [registerSuccess, setRegisterSuccess] = useState('');
-    }
-  };
 
 
   const [etatEssai, setEtatEssai] = useState(() => getEtatEssai());
   const [membresLocaux, setMembresLocaux] = useState(() => {
     try {
-      const raw = __muzikiScopedGet("muziki_membres_locaux");
+      const raw = localStorage.getItem('muziki_membres_locaux');
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -447,7 +348,7 @@ export default function App() {
   });
   const [membres, setMembres] = useState(() => {
     try {
-      const raw = __muzikiScopedGet("muziki_membres_locaux");
+      const raw = localStorage.getItem('muziki_membres_locaux');
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch {
@@ -505,14 +406,14 @@ export default function App() {
   const [encaissementModal, setEncaissementModal] = useState(null);
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
     try {
-      return __muzikiScopedGet("muziki_devise_defaut") || 'EUR';
+      return localStorage.getItem('muziki_devise_defaut') || 'EUR';
     } catch {
       return 'EUR';
     }
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
-  const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(__muzikiScopedGet("muziki_historique_cotisations") || '[]'); } catch { return []; } });
-  const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(__muzikiScopedGet("muziki_notifications_membres") || '[]'); } catch { return []; } });
+  const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]'); } catch { return []; } });
+  const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_notifications_membres') || '[]'); } catch { return []; } });
   const [membreAutoId, setMembreAutoId] = useState('');
   const [modeAuto, setModeAuto] = useState('virement');
   const [optCroiseLeft1, setOptCroiseLeft1] = useState('membre_mois');
@@ -719,11 +620,6 @@ export default function App() {
 
   const chargerDonnees = async () => {
     const archivesActives = chargerArchivesDepuisStorage();
- const token = localStorage.getItem('muziki_api_auth_context');
-    if (!token) {
-      console.log('[Muziki] Pas de token, chargement des données ignoré');
-      return;
-    }
     setMembresRetires(archivesActives);
     const overridesActuels = chargerOverridesMembres();
     setOverridesMembres(overridesActuels);
@@ -739,8 +635,7 @@ export default function App() {
           const statut = (m?.statut || '').trim().toLowerCase();
           if (STATUTS_RETIRES.includes(statut)) return false;
           if (idsRetires.has(String(m?.id))) return false;
-          const nomComplet = typeof getNomMembreSafe === "function" ? getNomMembreSafe(m, 0, overridesActuels) : (m?.nom || "");
-          if (nomsRetires.has(nomComplet.trim().toLowerCase())) return false;
+          if (nomsRetires.has((m?.nom || '').trim().toLowerCase())) return false;
           return true;
         })
         .map((m) => {
@@ -760,7 +655,7 @@ export default function App() {
 
       let locauxActuels = [];
       try {
-        const rawLoc = __muzikiScopedGet("muziki_membres_locaux");
+        const rawLoc = localStorage.getItem('muziki_membres_locaux');
         locauxActuels = rawLoc ? JSON.parse(rawLoc) : [];
         if (!Array.isArray(locauxActuels)) locauxActuels = [];
       } catch {
@@ -937,7 +832,7 @@ export default function App() {
     }
     setNotificationsMembres((prev) => {
       const maj = [{ id: Date.now() + Math.random(), membreNom: nomMembre, mode: labelMode, montant: montantNum, annee: anneeNum, message: msgMembre, date: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) }, ...prev].slice(0, 40);
-      try { __muzikiScopedSet("muziki_notifications_membres", JSON.stringify(maj)); } catch {}
+      try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(maj)); } catch {}
       return maj;
     });
     showToast('Notif Tresorier & Membre (' + nomMembre + ' - ' + labelMode + ')');
@@ -949,7 +844,7 @@ export default function App() {
     const nouvelleLigne = { id: Date.now(), membreId, membreNom: nomMembre, montant: montantNum, annee: anneeNum, mode: modePaiement, automatique: true, date: new Date().toISOString() };
     setHistoriqueCotisations((prev) => {
       const maj = [...prev, nouvelleLigne];
-      try { __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(maj)); } catch {}
+      try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj)); } catch {}
       return maj;
     });
     await validerPaiement(membreId, nomMembre, modePaiement);
@@ -962,7 +857,7 @@ export default function App() {
       setDeviseInscription(dev);
     }
     try {
-      __muzikiScopedSet("muziki_devise_defaut", dev);
+      localStorage.setItem('muziki_devise_defaut', dev);
     } catch {}
     if (typeof showToast === 'function') {
       showToast('Devise active : ' + dev);
@@ -1182,7 +1077,7 @@ export default function App() {
       setMembresLocaux((prev) => {
         const maj = [...prev, nouveauMembreObjet];
         try {
-          __muzikiScopedSet("muziki_membres_locaux", JSON.stringify(maj));
+          localStorage.setItem('muziki_membres_locaux', JSON.stringify(maj));
         } catch {}
         return maj;
       });
@@ -1656,7 +1551,7 @@ export default function App() {
                                 if (typeof setHistoriqueCotisations === 'function') {
                                   setHistoriqueCotisations((prev) => {
                                     const next = [mvt, ...(prev || [])];
-                                    try { __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(next)); } catch {}
+                                    try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(next)); } catch {}
                                     return next;
                                   });
                                 }
@@ -1668,7 +1563,7 @@ export default function App() {
                                       message: 'Confirmation automatique : votre virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') est bien encaisse.',
                                       date: new Date().toLocaleString(),
                                     }, ...(prev || [])];
-                                    try { __muzikiScopedSet("muziki_notifications_membres", JSON.stringify(next)); } catch {}
+                                    try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(next)); } catch {}
                                     return next;
                                   });
                                 }
@@ -1818,23 +1713,6 @@ export default function App() {
             >
               Accueil
             </button>
-            <button
-              onClick={() => { setPasswordTarget('membre'); setShowPasswordModal(true); }}
-              style={{
-                background: '#2563EB',
-                border: '1px solid #1D4ED8',
-                borderRadius: '8px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                color: '#FFFFFF',
-                padding: '5px 12px',
-                fontWeight: '700',
-                marginLeft: '6px',
-              }}
-            >
-              Connexion / Inscription
-            </button>
-            
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1869,67 +1747,109 @@ export default function App() {
               </span>
             </div>
           </div>
-          </div>
+        </div>
       </header>
 
       <main style={mainStyle}>
         {vue === 'hub' && (
           <>
-            <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '16px' }}>
+            <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
               Bienvenue sur <strong>Muziki</strong>{' '}
               {!etatEssai.abonne && !etatEssai.expire && (
                 <span>• Essai gratuit complet ({etatEssai.joursRestants}j restants)</span>
               )}
             </p>
 
-            {showMemberPortal ? (
-              <div style={{ marginBottom: '20px' }}>
-                <__muzikiRenderMemberPortalV2 onClose={() => setShowMemberPortal(false)} />
+            <div
+              style={{
+                ...cardStyle,
+                background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+                color: '#f8fafc',
+                borderColor: '#334155',
+                padding: '14px 16px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#38bdf8' }}>
+                  TRESORIE PREDICTIVE
+                </span>
+                <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
+                  SANTE {scoreSanteFinanciere}/100
+                </span>
               </div>
-            ) : (
-              <>
-                <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '16px' }}>
-                  Bienvenue sur <strong>Muziki</strong>
-                  {!etatEssai.abonne && !etatEssai.expire && (
-                    <span> • Essai gratuit complet ({etatEssai.joursRestants}j restants)</span>
-                  )}
-                </p>
+              <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
+                Projection 30j : <strong>{projection30j.toLocaleString()} ${deviseDefaut}</strong> • API :{' '}
+                <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
+              </p>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => naviguer('secretaire', 'membres')}
+                  style={{
+                    padding: '5px 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #475569',
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    color: '#ffffff',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Gerer membres
+                </button>
+                <button
+                  type="button"
+                  onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+                  style={{
+                    padding: '5px 9px',
+                    borderRadius: '8px',
+                    border: '1px solid #10b981',
+                    backgroundColor: 'rgba(16,185,129,0.18)',
+                    color: '#6ee7b7',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Radar &amp; Simulateur
+                </button>
+              </div>
+            </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  <div
-                    style={{ backgroundColor: '#2563EB', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(37,99,235,0.25)' }}
-                    onClick={() => { setPasswordTarget('membre'); setShowPasswordModal(true); }}
-                  >
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Membre</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#DBEAFE' }}>Accéder à mon espace personnel</p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: '#F59E0B', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(245,158,11,0.25)' }}
-                    onClick={() => { setPasswordTarget('president'); setShowPasswordModal(true); }}
-                  >
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Président</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#FEF3C7' }}>Pilotage & ODJ/PV</p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: '#10B981', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(16,185,129,0.25)' }}
-                    onClick={() => { setPasswordTarget('tresorier'); setShowPasswordModal(true); }}
-                  >
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Trésorier</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#D1FAE5' }}>Finances & Transparence</p>
-                  </div>
-
-                  <div
-                    style={{ backgroundColor: '#8B5CF6', borderRadius: '12px', cursor: 'pointer', padding: '20px 18px', boxShadow: '0 4px 14px rgba(139,92,246,0.25)' }}
-                    onClick={() => { setPasswordTarget('secretaire'); setShowPasswordModal(true); }}
-                  >
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#FFFFFF', fontWeight: '700' }}>Secrétaire</h2>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#EDE9FE' }}>Membres & Documents</p>
-                  </div>
-                </div>
-              </>
-            )}
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.president.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('president', 'dashboard')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>President</h2>
+            </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.tresorier.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Tresorier</h2>
+            </div>
+            <div
+              style={{
+                ...cardStyle,
+                borderLeft: `6px solid ${colors.secretaire.primary}`,
+                cursor: 'pointer',
+                padding: '22px 20px',
+              }}
+              onClick={() => naviguer('secretaire', 'odj_pv')}
+            >
+              <h2 style={{ margin: 0, fontSize: '19px', color: '#1e293b' }}>Secretaire</h2>
+            </div>
           </>
         )}
 
@@ -2328,7 +2248,8 @@ export default function App() {
                     borderRadius: '12px',
                     padding: '12px 14px',
                     marginBottom: '12px',
-                  }}>
+                  }}
+                >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <span style={{ fontSize: '12px', fontWeight: '800', color: '#065f46' }}>
                       RECOUVREMENT TEMPS REEL
@@ -2577,7 +2498,7 @@ export default function App() {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                   <button type="button" onClick={() => { if (typeof ouvrirModaleEditionMembre === 'function') ouvrirModaleEditionMembre(m); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'err-cot-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'CORRECTION_PROFIL', detail: 'Ouverture correction profil/cotisation pour ' + nomM }, ...(p || [])]); }} style={{ padding: '4px 7px', borderRadius: '6px', border: '1px solid #94a3b8', backgroundColor: '#f1f5f9', color: '#0f172a', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Modifier profil</button>
                   <button type="button" onClick={() => { if (typeof setEncaissementModal === 'function') setEncaissementModal({ membreId: m.id || null, membreNom: nomM, montant: String(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20), annee: anneeActuelle, mode: 'especes' }); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#047857', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Encaisser (Esp./Cheque)</button>
-                  <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { __muzikiScopedSet("muziki_notifications_membres", JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement → Encaisser</button>
+                  <button type="button" onClick={() => { const mt = Number(typeof COTISATION_MENSUELLE !== 'undefined' ? COTISATION_MENSUELLE : 20); const refVir = 'VIR-' + Date.now().toString().slice(-6); const dateJour = new Date().toISOString().slice(0, 10); const mvt = { id: 'vir-' + Date.now(), membreId: m.id || null, membreNom: nomM, montant: mt, devise: deviseDefaut || 'EUR', mode: 'virement', annee: anneeActuelle, date: dateJour, reference: refVir, confirmationMembre: 'Confirme automatiquement au membre' }; if (typeof setHistoriqueCotisations === 'function') setHistoriqueCotisations((p) => { const nx = [mvt, ...(p || [])]; try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(nx)); } catch {} return nx; }); if (typeof setNotificationsMembres === 'function') setNotificationsMembres((p) => { const nx = [{ id: 'conf-' + Date.now(), membreNom: nomM, message: 'Confirmation automatique : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' (ref ' + refVir + ') encaisse.', date: new Date().toLocaleString() }, ...(p || [])]; try { localStorage.setItem('muziki_notifications_membres', JSON.stringify(nx)); } catch {} return nx; }); if (typeof ajouterNotificationBanque === 'function') ajouterNotificationBanque('Tresorier : virement de ' + mt + ' ' + (deviseDefaut || 'EUR') + ' impacte pour ' + nomM + ' (' + refVir + ').'); if (typeof setJournalAudit === 'function') setJournalAudit((p) => [{ id: 'aud-v-' + Date.now(), heure: new Date().toLocaleTimeString(), categorie: 'VIREMENT_AUTO', detail: 'Virement ' + mt + ' ' + (deviseDefaut || 'EUR') + ' pour ' + nomM + ' (' + refVir + ') -> encaisse & membre confirme.' }, ...(p || [])]); if (typeof showToast === 'function') showToast('Virement encaisse & membre confirme : ' + nomM); }} style={{ padding: '4px 7px', borderRadius: '6px', border: 'none', backgroundColor: '#1d4ed8', color: '#ffffff', fontSize: '10px', fontWeight: '700', cursor: 'pointer' }}>Virement → Encaisser</button>
                 </div>
               </div>
             );
@@ -3690,55 +3611,6 @@ export default function App() {
           </>
         )}
       </main>
-            {showPasswordModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-          <div style={{ backgroundColor: '#ffffff', padding: '24px', borderRadius: '12px', maxWidth: '420px', width: '90%' }}>
-            <h3 style={{ marginTop: 0, color: '#1e293b' }}>
-              {modeAuth === 'login' ? 'Connexion' : 'Inscription'}
-            </h3>
-            
-            {modeAuth === 'login' ? (
-              <>
-                <p style={{ fontSize: '13px', color: '#64748b' }}>Connectez-vous avec votre email et mot de passe.</p>
-                <form onSubmit={handleLoginSubmit}>
-                  <input type="email" autoFocus value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Email" required style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', width: '100%', marginBottom: '10px', boxSizing: 'border-box' }} />
-                  <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Mot de passe" required style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', width: '100%', marginBottom: '10px', boxSizing: 'border-box' }} />
-                  {loginError ? <div style={{ color: 'red', marginBottom: '8px', fontSize: '13px' }}>{loginError}</div> : null}
-                  <button type="submit" style={{ width: '100%', padding: '10px', backgroundColor: '#2563EB', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', cursor: 'pointer', marginBottom: '8px' }}>Se connecter</button>
-                </form>
-                <div style={{ textAlign: 'center', fontSize: '13px', color: '#64748b', marginTop: '8px' }}>
-                  Pas encore de compte ?{' '}
-                  <button type="button" onClick={() => { setModeAuth('register'); setLoginError(''); }} style={{ background: 'none', border: 'none', color: '#2563EB', fontWeight: '700', cursor: 'pointer', textDecoration: 'underline' }}>
-                    S'inscrire
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p style={{ fontSize: '13px', color: '#64748b' }}>Créez votre compte Président. Un email de validation vous sera envoyé.</p>
-                <form onSubmit={handleRegisterSubmit}>
-                  <input type="text" placeholder="Nom complet" value={registerNom} onChange={(e) => setRegisterNom(e.target.value)} required style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', width: '100%', marginBottom: '10px', boxSizing: 'border-box' }} />
-                  <input type="email" placeholder="Email" value={registerEmail} onChange={(e) => setRegisterEmail(e.target.value)} required style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', width: '100%', marginBottom: '10px', boxSizing: 'border-box' }} />
-                  <input type="password" placeholder="Mot de passe" value={registerPassword} onChange={(e) => setRegisterPassword(e.target.value)} required minLength={6} style={{ padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', width: '100%', marginBottom: '10px', boxSizing: 'border-box' }} />
-                  {registerError ? <div style={{ color: 'red', marginBottom: '8px', fontSize: '13px' }}>{registerError}</div> : null}
-                  {registerSuccess ? <div style={{ color: 'green', marginBottom: '8px', fontSize: '13px' }}>{registerSuccess}</div> : null}
-                  <button type="submit" style={{ width: '100%', padding: '10px', backgroundColor: '#059669', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '700', cursor: 'pointer', marginBottom: '8px' }}>Créer mon compte</button>
-                </form>
-                <div style={{ textAlign: 'center', fontSize: '13px', color: '#64748b', marginTop: '8px' }}>
-                  Déjà un compte ?{' '}
-                  <button type="button" onClick={() => { setModeAuth('login'); setRegisterError(''); setRegisterSuccess(''); }} style={{ background: 'none', border: 'none', color: '#2563EB', fontWeight: '700', cursor: 'pointer', textDecoration: 'underline' }}>
-                    Se connecter
-                  </button>
-                </div>
-              </>
-            )}
-            
-            <button type="button" onClick={() => { setShowPasswordModal(false); setModeAuth('login'); setLoginError(''); setRegisterError(''); setRegisterSuccess(''); }} style={{ width: '100%', padding: '10px', backgroundColor: '#f1f5f9', border: 'none', borderRadius: '8px', cursor: 'pointer', marginTop: '8px' }}>
-              Annuler
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* MODALE MODIFIER MEMBRE */}
       {membreAEditer && (
@@ -4766,7 +4638,7 @@ export default function App() {
                   setHistoriqueCotisations((prev) => {
                     const maj = [...prev, nouvelleLigne];
                     try {
-                      __muzikiScopedSet("muziki_historique_cotisations", JSON.stringify(maj));
+                      localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj));
                     } catch {}
                     return maj;
                   });
@@ -4796,5 +4668,1681 @@ export default function App() {
           </div>
         </div>
       )}
+</div>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* MUZIKI_DIRECT_UI_CONTROLLER */
+(function () {
+  if (typeof window === "undefined") return;
+
+  const FAQ_LIST = [{"q":"1. Comment configurer mon association ?","a":"Renseignez les informations de votre association, la cotisation, la devise et le pays lors de l'installation."},{"q":"2. A quoi sert le role President ?","a":"Il donne la vue d'ensemble de l'association, des decisions et de la Tresorerie Predictive."},{"q":"3. A quoi sert le role Tresorier / Tresorerie ?","a":"Il gere les cotisations, depenses, prets, soldes et la Tresorerie Predictive."},{"q":"4. A quoi sert le role Secretaire ?","a":"Il centralise les comptes rendus, convocations, documents et suivi administratif."},{"q":"5. Ou s'affiche la Tresorerie Predictive ?","a":"Uniquement dans President et Tresorerie, jamais sur l'accueil ni dans Secretaire."},{"q":"6. Pourquoi les boutons changent-ils de couleur ?","a":"Ils prennent automatiquement les couleurs du drapeau du pays d'installation."},{"q":"7. Comment fonctionne l'essai gratuit ?","a":"L'application propose un essai complet de 30 jours avec compteur des jours restants."},{"q":"8. Les donnees sont-elles conservees ?","a":"Les parametres et donnees sont persistes localement et synchronises selon la configuration."},{"q":"9. L'interface est-elle adaptee au mobile ?","a":"Oui : boutons larges, textes centres et tiroir d'aide adapte au telephone."},{"q":"10. Comment contacter le support ?","a":"Ouvrez Aide et Support puis choisissez Chat, FAQ ou Messagerie."}];
+  const QUICK_PROMPTS = [
+    "Comment gerer les cotisations ?",
+    "A quoi sert la Tresorerie Predictive ?",
+    "Quels sont les roles disponibles ?",
+    "Comment changer les couleurs du pays ?"
+  ];
+
+  let voiceReplyEnabled = true;
+  let isApplying = false;
+  let lastRun = 0;
+  let pendingTimer = null;
+
+  function getSupportEmail() {
+    try {
+      const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+      if (cfg && typeof cfg.emailSupport === "string" && cfg.emailSupport.trim()) {
+        return cfg.emailSupport.trim();
+      }
+      if (cfg && typeof cfg.email === "string" && cfg.email.trim()) {
+        return cfg.email.trim();
+      }
+    } catch {}
+    return "";
+  }
+
+  function themeForCountry(raw) {
+    const p = String(raw || "").trim().toLowerCase();
+    if (!p) {
+      return { bg: "linear-gradient(135deg, #1e293b 0%, #334155 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.45)" };
+    }
+    if (p.includes("congo") && !p.includes("rd") && !p.includes("democratique")) {
+      return { bg: "linear-gradient(135deg, #16a34a 0% 38%, #facc15 38% 62%, #dc2626 62% 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.65)" };
+    }
+    if (p.includes("rdc") || p.includes("rd congo") || p.includes("democratique")) {
+      return { bg: "linear-gradient(135deg, #0284c7 0% 55%, #facc15 55% 78%, #dc2626 78% 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.65)" };
+    }
+    if (p.includes("belgique") || p.includes("belgium")) {
+      return { bg: "linear-gradient(90deg, #0f172a 0% 33.3%, #facc15 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.65)" };
+    }
+    if (p.includes("suisse") || p.includes("switzerland")) {
+      return { bg: "#dc2626", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.5)" };
+    }
+    if (p.includes("canada")) {
+      return { bg: "linear-gradient(90deg, #dc2626 0% 25%, #ffffff 25% 75%, #dc2626 75% 100%)", fg: "#0f172a", shadow: "0 0 6px rgba(255,255,255,0.95)" };
+    }
+    if (p.includes("france")) {
+      return { bg: "linear-gradient(90deg, #1d4ed8 0% 33.3%, #ffffff 33.3% 66.6%, #dc2626 66.6% 100%)", fg: "#0f172a", shadow: "0 0 6px rgba(255,255,255,0.95)" };
+    }
+    return { bg: "linear-gradient(135deg, #1e293b 0%, #334155 100%)", fg: "#ffffff", shadow: "0 1px 3px rgba(0,0,0,0.45)" };
+  }
+
+  function smartChatReply(text) {
+    const q = String(text || "").toLowerCase();
+    if (q.includes("tresor") || q.includes("trésor") || q.includes("predict") || q.includes("radar")) {
+      return "La Tresorerie Predictive projette l'evolution financiere sur 30 jours. Elle est reservee aux espaces President et Tresorerie.";
+    }
+    if (q.includes("cotis") || q.includes("montant") || q.includes("retard") || q.includes("paiement")) {
+      return "Les cotisations et suivis financiers se gerent dans l'espace Tresorerie selon la devise et les regles de votre association.";
+    }
+    if (q.includes("role") || q.includes("president") || q.includes("président") || q.includes("secretaire") || q.includes("secrétaire")) {
+      return "Trois espaces sont disponibles : President (vue globale et decisions), Tresorerie/Tresorier (finances et previsionnel) et Secretaire (documents et suivi administratif).";
+    }
+    if (q.includes("pays") || q.includes("couleur") || q.includes("drapeau") || q.includes("theme")) {
+      return "Les boutons de role adaptent automatiquement leurs couleurs au pays choisi lors de l'installation.";
+    }
+    if (q.includes("reunion") || q.includes("compte rendu") || q.includes("convocation")) {
+      return "Les reunions, comptes rendus et notes d'organisation relavent de l'espace Secretaire et de la coordination du bureau.";
+    }
+    if (q.includes("install") || q.includes("vierge") || q.includes("reset") || q.includes("acheteur")) {
+      return "Chaque installation peut etre configuree avec les propres informations de l'association sans donnees personnelles pre-remplies.";
+    }
+    return "Assistant Muziki : je peux vous renseigner sur les cotisations, la Tresorerie Predictive, les roles (President, Tresorerie, Secretaire), les couleurs pays ou l'organisation des reunions.";
+  }
+
+  function stopSpeech() {
+    try {
+      if (typeof window.speechSynthesis !== "undefined") {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+  }
+
+  function speakText(txt) {
+    try {
+      if (!voiceReplyEnabled || typeof window.speechSynthesis === "undefined") return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(txt);
+      utter.lang = "fr-FR";
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  }
+
+  function ensureModalAndFooter() {
+    if (!document.body) return;
+
+    const oldFloating = document.getElementById("muziki-sup-btn");
+    if (oldFloating) oldFloating.remove();
+
+    if (!document.getElementById("muziki-tiny-footer")) {
+      const tiny = document.createElement("div");
+      tiny.id = "muziki-tiny-footer";
+      tiny.textContent = ""; tiny.style.display = "none";
+      tiny.style.cssText = "position:fixed;left:10px;bottom:6px;z-index:99990;font-size:10px;line-height:1;color:rgba(15,23,42,0.45);letter-spacing:0.4px;pointer-events:none;user-select:none;";
+      document.body.appendChild(tiny);
+    }
+
+    if (document.getElementById("muziki-sup-modal")) return;
+
+    const modal = document.createElement("div");
+    modal.id = "muziki-sup-modal";
+    modal.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:flex-end;justify-content:center;background:rgba(15,23,42,0.55);padding:12px;";
+
+    const card = document.createElement("div");
+    card.style.cssText = "width:100%;max-width:520px;max-height:86vh;background:#ffffff;color:#0f172a;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;";
+
+    const topBar = document.createElement("div");
+    topBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#0f172a;color:#ffffff;";
+    const hTitle = document.createElement("span");
+    hTitle.textContent = "Aide et Support";
+    hTitle.style.fontWeight = "800";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.textContent = "Fermer";
+    closeBtn.style.cssText = "background:rgba(255,255,255,0.16);color:#ffffff;border:none;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;";
+    topBar.appendChild(hTitle);
+    topBar.appendChild(closeBtn);
+
+    const tabRow = document.createElement("div");
+    tabRow.style.cssText = "display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:10px;background:#f1f5f9;border-bottom:1px solid #e2e8f0;";
+    const bChat = document.createElement("button");
+    bChat.type = "button";
+    bChat.textContent = "Chat";
+    const bFaq = document.createElement("button");
+    bFaq.type = "button";
+    bFaq.textContent = "FAQ (10 Q/R)";
+    const bMail = document.createElement("button");
+    bMail.type = "button";
+    bMail.textContent = "Messagerie";
+    [bChat, bFaq, bMail].forEach((b) => {
+      b.style.cssText = "padding:9px 6px;border-radius:10px;border:none;font-weight:700;font-size:12px;cursor:pointer;text-align:center;";
+    });
+    tabRow.appendChild(bChat);
+    tabRow.appendChild(bFaq);
+    tabRow.appendChild(bMail);
+
+    const content = document.createElement("div");
+    content.style.cssText = "padding:14px;overflow-y:auto;flex:1;";
+
+    function markTab(active) {
+      [bChat, bFaq, bMail].forEach((b) => {
+        b.style.background = b === active ? "#0f172a" : "#e2e8f0";
+        b.style.color = b === active ? "#ffffff" : "#0f172a";
+      });
+    }
+
+    function openChat() {
+      markTab(bChat);
+      content.innerHTML = "";
+
+      const voiceBar = document.createElement("div");
+      voiceBar.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;";
+
+      const micBtn = document.createElement("button");
+      micBtn.type = "button";
+      micBtn.textContent = "Micro vocal";
+      micBtn.style.cssText = "padding:7px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;";
+
+      const ttsBtn = document.createElement("button");
+      ttsBtn.type = "button";
+      ttsBtn.textContent = voiceReplyEnabled ? "Voix : ON" : "Voix : OFF";
+      ttsBtn.style.cssText = "padding:7px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-weight:700;font-size:12px;cursor:pointer;";
+      ttsBtn.addEventListener("click", () => {
+        voiceReplyEnabled = !voiceReplyEnabled;
+        if (!voiceReplyEnabled) stopSpeech();
+        ttsBtn.textContent = voiceReplyEnabled ? "Voix : ON" : "Voix : OFF";
+      });
+
+      const stopBtn = document.createElement("button");
+      stopBtn.type = "button";
+      stopBtn.textContent = "Stop voix";
+      stopBtn.style.cssText = "padding:7px 11px;border-radius:10px;border:1px solid #cbd5e1;background:#fef2f2;color:#b91c1c;font-weight:700;font-size:12px;cursor:pointer;";
+      stopBtn.addEventListener("click", stopSpeech);
+
+      voiceBar.appendChild(micBtn);
+      voiceBar.appendChild(ttsBtn);
+      voiceBar.appendChild(stopBtn);
+
+      const quickWrap = document.createElement("div");
+      quickWrap.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;";
+
+      const list = document.createElement("div");
+      list.style.cssText = "display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:190px;overflow-y:auto;";
+      const hi = document.createElement("div");
+      hi.textContent = "Bonjour ! Choisissez une question rapide, ecrivez ou utilisez le micro vocal.";
+      hi.style.cssText = "background:#f1f5f9;padding:10px 12px;border-radius:12px;font-size:13px;";
+      list.appendChild(hi);
+
+      const form = document.createElement("form");
+      form.style.cssText = "display:flex;gap:8px;";
+      const input = document.createElement("input");
+      input.type = "text";
+      input.placeholder = "Votre question...";
+      input.required = true;
+      input.style.cssText = "flex:1;padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;";
+      const submit = document.createElement("button");
+      submit.type = "submit";
+      submit.textContent = "Envoyer";
+      submit.style.cssText = "padding:10px 14px;border-radius:12px;border:none;background:#2563eb;color:#ffffff;font-weight:700;cursor:pointer;";
+      form.appendChild(input);
+      form.appendChild(submit);
+
+      const pushExchange = (questionText) => {
+        const cleanQ = String(questionText || "").trim();
+        if (!cleanQ) return;
+        const u = document.createElement("div");
+        u.textContent = cleanQ;
+        u.style.cssText = "align-self:flex-end;background:#2563eb;color:#ffffff;padding:9px 12px;border-radius:12px;font-size:13px;max-width:85%;";
+        const reply = smartChatReply(cleanQ);
+        const a = document.createElement("div");
+        a.textContent = reply;
+        a.style.cssText = "align-self:flex-start;background:#f1f5f9;color:#0f172a;padding:10px 12px;border-radius:12px;font-size:13px;max-width:90%;";
+        list.appendChild(u);
+        list.appendChild(a);
+        list.scrollTop = list.scrollHeight;
+        speakText(reply);
+      };
+
+      QUICK_PROMPTS.forEach((qp) => {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.textContent = qp;
+        chip.style.cssText = "padding:6px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#1e293b;font-size:11px;font-weight:600;cursor:pointer;";
+        chip.addEventListener("click", () => pushExchange(qp));
+        quickWrap.appendChild(chip);
+      });
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (SpeechRec) {
+        micBtn.addEventListener("click", () => {
+          try {
+            stopSpeech();
+            const rec = new SpeechRec();
+            rec.lang = "fr-FR";
+            micBtn.textContent = "Ecoute...";
+            rec.onresult = (ev) => {
+              const spoken = ev.results?.[0]?.[0]?.transcript || "";
+              if (spoken) {
+                input.value = spoken;
+                pushExchange(spoken);
+                input.value = "";
+              }
+            };
+            rec.onend = () => { micBtn.textContent = "Micro vocal"; };
+            rec.onerror = () => { micBtn.textContent = "Micro vocal"; };
+            rec.start();
+          } catch {
+            micBtn.textContent = "Micro vocal";
+          }
+        });
+      } else {
+        micBtn.addEventListener("click", () => {
+          const note = document.createElement("div");
+          note.textContent = "Dictee vocale non disponible sur ce navigateur.";
+          note.style.cssText = "font-size:12px;color:#64748b;margin-bottom:6px;";
+          list.appendChild(note);
+        });
+      }
+
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const val = input.value.trim();
+        if (!val) return;
+        pushExchange(val);
+        input.value = "";
+      });
+
+      content.appendChild(voiceBar);
+      content.appendChild(quickWrap);
+      content.appendChild(list);
+      content.appendChild(form);
+    }
+
+    function openFaq() {
+      stopSpeech();
+      markTab(bFaq);
+      content.innerHTML = "";
+      FAQ_LIST.forEach((item) => {
+        const det = document.createElement("details");
+        det.style.cssText = "margin-bottom:8px;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;background:#f8fafc;";
+        const sum = document.createElement("summary");
+        sum.textContent = item.q;
+        sum.style.cssText = "font-weight:700;font-size:13px;cursor:pointer;";
+        const p = document.createElement("p");
+        p.textContent = item.a;
+        p.style.cssText = "margin:8px 0 0;font-size:13px;color:#334155;";
+        det.appendChild(sum);
+        det.appendChild(p);
+        content.appendChild(det);
+      });
+    }
+
+    function openMail() {
+      stopSpeech();
+      markTab(bMail);
+      content.innerHTML = "";
+      const form = document.createElement("form");
+      form.style.cssText = "display:flex;flex-direction:column;gap:10px;";
+
+      const destInput = document.createElement("input");
+      destInput.type = "email";
+      destInput.placeholder = "Destinataire support (optionnel)";
+      destInput.value = getSupportEmail();
+      destInput.style.cssText = "padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;";
+
+      const subj = document.createElement("input");
+      subj.type = "text";
+      subj.placeholder = "Sujet du message";
+      subj.required = true;
+      subj.style.cssText = "padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;";
+
+      const bodyTxt = document.createElement("textarea");
+      bodyTxt.rows = 4;
+      bodyTxt.placeholder = "Votre message...";
+      bodyTxt.required = true;
+      bodyTxt.style.cssText = "padding:10px 12px;border-radius:12px;border:1px solid #cbd5e1;font-size:14px;";
+
+      const statusLine = document.createElement("div");
+      statusLine.style.cssText = "font-size:12px;color:#334155;";
+
+      const sendBtn = document.createElement("button");
+      sendBtn.type = "submit";
+      sendBtn.textContent = "Preparer l'envoi mail";
+      sendBtn.style.cssText = "padding:12px;border-radius:12px;border:none;background:#0f172a;color:#ffffff;font-weight:700;font-size:14px;cursor:pointer;text-align:center;";
+
+      form.appendChild(destInput);
+      form.appendChild(subj);
+      form.appendChild(bodyTxt);
+      form.appendChild(sendBtn);
+      form.appendChild(statusLine);
+
+      form.addEventListener("submit", (ev) => {
+        ev.preventDefault();
+        const toAddr = encodeURIComponent(destInput.value.trim());
+        const sVal = encodeURIComponent(subj.value.trim());
+        const bVal = encodeURIComponent(bodyTxt.value.trim());
+        window.location.href = "mailto:" + toAddr + "?subject=" + sVal + "&body=" + bVal;
+        statusLine.textContent = "Messagerie ouverte pour votre message.";
+      });
+
+      content.appendChild(form);
+    }
+
+    bChat.addEventListener("click", openChat);
+    bFaq.addEventListener("click", openFaq);
+    bMail.addEventListener("click", openMail);
+    closeBtn.addEventListener("click", () => {
+      stopSpeech();
+      modal.style.display = "none";
+    });
+    modal.addEventListener("click", (ev) => {
+      if (ev.target === modal) {
+        stopSpeech();
+        modal.style.display = "none";
+      }
+    });
+    window.__OPEN_MUZIKI_HELP__ = () => { openChat(); modal.style.display = "flex"; };
+
+    card.appendChild(topBar);
+    card.appendChild(tabRow);
+    card.appendChild(content);
+    modal.appendChild(card);
+    document.body.appendChild(modal);
+  }
+
+  function applyUiNow() {
+    if (isApplying || !document.body) return;
+    const now = Date.now();
+    if (now - lastRun < 600) return;
+    isApplying = true;
+    try {
+      ensureModalAndFooter();
+
+      let pays = window.MUZIKI_PAYS_ACTIF || "";
+      try {
+        const cfg = JSON.parse(localStorage.getItem("muziki_config_installation") || "null");
+        if (cfg && cfg.pays) pays = cfg.pays;
+      } catch {}
+      const th = themeForCountry(pays);
+
+      const els = Array.from(document.querySelectorAll("button, a, div, p, span"));
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (el.closest && (el.closest("#muziki-sup-modal") || el.id === "muziki-tiny-footer")) continue;
+        const raw = el.textContent || "";
+        const norm = raw.replace(/\s+/g, " ").trim().toLowerCase();
+
+        if (
+          (norm.startsWith("suivi global des installations muziki") && raw.length < 360) ||
+          (norm.startsWith("notifications envoyees a ") && raw.length < 160) ||
+          (raw.includes("Cotisation attendue") && raw.includes("Paiement :") && raw.length < 220)
+        ) {
+          if (el.style.display !== "none") el.style.setProperty("display", "none", "important");
+          continue;
+        }
+        if (/^dashboard(\s*\(\d+\))?$/i.test(norm) && el.children.length <= 2) {
+          if (el.style.display !== "none") el.style.setProperty("display", "none", "important");
+          continue;
+        }
+
+        if (el.children.length <= 2 && (norm.startsWith("support (") || norm === "support et aide" || norm === "aide et support")) {
+          if (el.textContent !== "Aide et Support") el.textContent = "Aide et Support";
+          el.style.setProperty("text-align", "center", "important");
+          el.style.setProperty("display", "inline-flex", "important");
+          el.style.setProperty("align-items", "center", "important");
+          el.style.setProperty("justify-content", "center", "important");
+          if (!el.dataset.mHelpBound) {
+            el.dataset.mHelpBound = "1";
+            el.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (typeof window.__OPEN_MUZIKI_HELP__ === "function") window.__OPEN_MUZIKI_HELP__();
+            });
+          }
+          continue;
+        }
+
+        const isRole =
+          norm === "president" || norm === "président" ||
+          norm === "tresorier" || norm === "trésorier" ||
+          norm === "tresorerie" || norm === "trésorerie" ||
+          norm === "secretaire" || norm === "secrétaire";
+
+        if (isRole && el.children.length <= 2) {
+          el.setAttribute("data-m-role", "1");
+          el.style.setProperty("background", th.bg, "important");
+          el.style.setProperty("color", th.fg, "important");
+          el.style.setProperty("text-shadow", th.shadow, "important");
+          el.style.setProperty("font-weight", "800", "important");
+          el.style.setProperty("font-size", "17px", "important");
+          el.style.setProperty("min-height", "58px", "important");
+          el.style.setProperty("border-radius", "16px", "important");
+          el.style.setProperty("border", "1px solid rgba(15, 23, 42, 0.18)", "important");
+          el.style.setProperty("box-shadow", "0 6px 16px rgba(15, 23, 42, 0.14)", "important");
+          el.style.setProperty("display", "flex", "important");
+          el.style.setProperty("align-items", "center", "important");
+          el.style.setProperty("justify-content", "center", "important");
+          el.style.setProperty("text-align", "center", "important");
+          el.style.setProperty("width", "100%", "important");
+
+          if (!el.dataset.mRoleBound) {
+            el.dataset.mRoleBound = "1";
+            el.addEventListener("click", () => {
+              if (norm.startsWith("presid") || norm.startsWith("présid")) window.__MUZIKI_ACTIVE_ROLE__ = "president";
+              else if (norm.startsWith("tresor") || norm.startsWith("trésor")) window.__MUZIKI_ACTIVE_ROLE__ = "tresorerie";
+              else window.__MUZIKI_ACTIVE_ROLE__ = "secretaire";
+              scheduleApply(120);
+            });
+          }
+        } else if (/^(accueil|<- arriere|<- arrière)$/i.test(norm) && el.children.length <= 2 && !el.dataset.mHomeBound) {
+          el.dataset.mHomeBound = "1";
+          el.addEventListener("click", () => {
+            window.__MUZIKI_ACTIVE_ROLE__ = "";
+            scheduleApply(120);
+          });
+        }
+      }
+
+      const showPred = window.__MUZIKI_ACTIVE_ROLE__ === "president" || window.__MUZIKI_ACTIVE_ROLE__ === "tresorerie";
+      const boxes = Array.from(document.querySelectorAll("div, section"));
+      for (let j = 0; j < boxes.length; j++) {
+        const box = boxes[j];
+        if (box.closest && box.closest("#muziki-sup-modal")) continue;
+        const txt = box.textContent || "";
+        if (txt.length > 0 && txt.length < 450 && !txt.includes("Suivi global des installations") && (txt.includes("TRESORIE PREDICTIVE") || txt.includes("Projection 30j")) && txt.includes("Radar & Simulateur")) {
+          const targetDisp = showPred ? "" : "none";
+          if (box.style.display !== targetDisp) box.style.setProperty("display", targetDisp, "important");
+        }
+      }
+    } catch {} finally {
+      lastRun = Date.now();
+      isApplying = false;
+    }
+  }
+
+  function scheduleApply(delay = 250) {
+    if (pendingTimer) clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(applyUiNow, delay);
+  }
+
+  if (!window.__MUZIKI_MOBILE_UI_BOOTED__) {
+    window.__MUZIKI_MOBILE_UI_BOOTED__ = true;
+    const boot = () => {
+      applyUiNow();
+      setTimeout(() => scheduleApply(50), 650);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+    else boot();
+    window.addEventListener("storage", () => scheduleApply(200));
+    window.addEventListener("muziki:pays-change", () => scheduleApply(200));
+    document.addEventListener("click", () => scheduleApply(350), { passive: true });
+  }
+})();
+
+
+
+
+
+
+
+/* MUZIKI_BRAND_FOOTER_LANGEVINCOM (désactivé pour diagnostic) */
+
+
+
+
+/* MUZIKI_TRESORERIE_MOBILE_DIAGRAMS (désactivé pour diagnostic) */
+
+
+
+/* MUZIKI_HIDE_ARCHIVED_CARDS (désactivé pour diagnostic) */
+
+/* MUZIKI_PRESERVE_MEMBER_EDIT (désactivé pour diagnostic) */
+
+/* MUZIKI_SOMME_ZERO_DATE_MOIS_HEURE (désactivé pour diagnostic) */
+
+/* MUZIKI_BANNER_REALTIME (désactivé pour diagnostic) */
+
+/* MUZIKI_STEP2_THREE_PILLARS (désactivé pour diagnostic) */
+
+/* MUZIKI_FIX_INSERT_BEFORE (désactivé pour diagnostic) */
+
+/* MUZIKI_SOLDE_TABS_FIX_START */
+(function initMuzikiSoldeAndTabsFix() {
+  if (typeof window === "undefined") return;
+
+  const BAR_ID = "muziki-president-tabs-bar";
+  const TABS = [
+    { key: "synthese", label: "Synth\u00e8se" },
+    { key: "membres", label: "Membres" },
+    { key: "cotisations", label: "Cotisations" },
+    { key: "odj_pv", label: "ODJ & PV" },
+    { key: "archives", label: "Archives" }
+  ];
+
+  const computeCanonicalSolde = () => {
+    try {
+      const rawJournal = localStorage.getItem("muziki_journal_encaissements");
+      if (rawJournal) {
+        const parsed = JSON.parse(rawJournal);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const sum = parsed.reduce((acc, item) => acc + (Number(item && item.montant) || 0), 0);
+          if (sum > 0) return sum;
+        }
+      }
+      const rawHorodates = localStorage.getItem("muziki_encaissements_horodates");
+      if (rawHorodates) {
+        const parsedH = JSON.parse(rawHorodates);
+        if (Array.isArray(parsedH) && parsedH.length > 0) {
+          const sumH = parsedH.reduce((acc, item) => acc + (Number(item && item.montant) || 0), 0);
+          if (sumH > 0) return sumH;
+        }
+      }
+    } catch (_) {}
+    return null;
+  };
+
+  const syncSoldeDisplay = () => {
+    const canonical = computeCanonicalSolde();
+    if (canonical === null) return;
+
+    const cards = Array.from(document.querySelectorAll("div, section, article"));
+    cards.forEach((el) => {
+      if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return;
+      const txt = (el.textContent || "").trim();
+      if (/Solde du compte/i.test(txt) && txt.length < 120) {
+        const numNodes = Array.from(el.querySelectorAll("*")).filter((n) => {
+          const t = (n.textContent || "").trim();
+          return /^0\s*EUR$/i.test(t) && n.children.length === 0;
+        });
+        numNodes.forEach((n) => {
+          n.textContent = canonical + " EUR";
+        });
+      }
+    });
+  };
+
+  const isPresidentContext = () => {
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    return /Synth\u00e8se Pr\u00e9sidentielle|Solde du compte|Membres inscrits|ODJ & PV/i.test(bodyText);
+  };
+
+  const navigateOrScroll = (key, label) => {
+    const candidates = Array.from(document.querySelectorAll("button, a, [role=tab]")).filter(
+      (el) => !el.closest("#" + BAR_ID) && !el.closest("#muziki-external-widgets-host")
+    );
+
+    const matchBtn = candidates.find((el) => {
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (!t) return false;
+      if (key === "odj_pv") return t.includes("odj") || t.includes("pv");
+      if (key === "synthese") return t.includes("synth") || t.includes("solde");
+      if (key === "membres") return t.includes("membre");
+      if (key === "cotisations") return t.includes("cotisation") || t.includes("tr\u00e9sor") || t.includes("tresor");
+      if (key === "archives") return t.includes("archiv") || t.includes("historique") || t.includes("ex-membre");
+      return t.includes(label.toLowerCase());
+    });
+
+    if (matchBtn) {
+      matchBtn.click();
+      return;
+    }
+
+    const sections = Array.from(document.querySelectorAll("h1, h2, h3, h4, div, section"));
+    const targetSec = sections.find((el) => {
+      if (el.closest("#" + BAR_ID)) return false;
+      const t = (el.textContent || "").trim().toLowerCase();
+      if (t.length > 140) return false;
+      if (key === "synthese") return t.includes("synth\u00e8se pr\u00e9sidentielle") || t.includes("solde du compte");
+      if (key === "cotisations") return t.includes("tr\u00e9sorerie") || t.includes("tresorerie") || t.includes("tableau crois\u00e9");
+      if (key === "odj_pv") return t.includes("odj") || t.includes("pv");
+      return false;
+    });
+
+    if (targetSec && typeof targetSec.scrollIntoView === "function") {
+      targetSec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const mountPresidentTabs = () => {
+    syncSoldeDisplay();
+
+    const existing = document.getElementById(BAR_ID);
+    if (!isPresidentContext()) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    let bar = existing;
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = BAR_ID;
+      bar.setAttribute("role", "tablist");
+      bar.style.cssText = [
+        "display:flex",
+        "flex-wrap:wrap",
+        "gap:8px",
+        "padding:10px 12px",
+        "margin:10px auto",
+        "width:calc(100% - 24px)",
+        "max-width:960px",
+        "background:#f8fafc",
+        "border:1px solid #cbd5e1",
+        "border-radius:10px",
+        "box-sizing:border-box"
+      ].join(";");
+
+      TABS.forEach((tab, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("role", "tab");
+        btn.dataset.presTab = tab.key;
+        btn.textContent = tab.label;
+        btn.style.cssText = [
+          "padding:8px 12px",
+          "border-radius:8px",
+          "border:1px solid #0f766e",
+          "background:" + (index === 0 ? "#0f766e" : "#ffffff"),
+          "color:" + (index === 0 ? "#ffffff" : "#0f172a"),
+          "font-weight:700",
+          "font-size:13px",
+          "cursor:pointer",
+          "white-space:nowrap"
+        ].join(";");
+
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          bar.querySelectorAll("button[data-pres-tab]").forEach((b) => {
+            const active = b === btn;
+            b.style.background = active ? "#0f766e" : "#ffffff";
+            b.style.color = active ? "#ffffff" : "#0f172a";
+          });
+          navigateOrScroll(tab.key, tab.label);
+        });
+
+        bar.appendChild(btn);
+      });
+    }
+
+    const anchor = Array.from(document.querySelectorAll("button, div, section")).find((el) => {
+      if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return false;
+      const t = (el.textContent || "").trim();
+      return /^ODJ & PV$/i.test(t) || /Solde du compte/i.test(t);
+    });
+
+    if (anchor && anchor.parentElement && !anchor.parentElement.contains(bar)) {
+      anchor.parentElement.insertBefore(bar, anchor);
+    } else if (!bar.parentElement) {
+      const root = document.getElementById("root") || document.body;
+      root.insertBefore(bar, root.firstChild);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountPresidentTabs);
+  } else {
+    mountPresidentTabs();
+  }
+
+  const observer = { observe() {}, disconnect() {}, takeRecords() { return []; } };
+  observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(mountPresidentTabs, 300);
+})();
+/* MUZIKI_SOLDE_TABS_FIX_END */
+
+/* MUZIKI_NEXT_MEETING_START */
+(function initMuzikiNextMeetingCreator() {
+  if (typeof window === "undefined") return;
+
+  const STORAGE_KEY = "muziki_prochaine_reunion";
+  const PANEL_ID = "muziki-next-meeting-panel";
+  const SUMMARY_ID = "muziki-next-meeting-summary";
+
+  const loadMeeting = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      date: "",
+      heure: "",
+      lieuType: "chez_membre",
+      membreNom: "",
+      adresseMembre: "",
+      lieuAutre: ""
+    };
+  };
+
+  const saveMeeting = (data) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  };
+
+  const esc = (val) => String(val || "").replace(/'/g, "&#39;");
+
+  const formatMeetingSummary = (data) => {
+    if (!data || (!data.date && !data.adresseMembre && !data.lieuAutre && !data.membreNom)) {
+      return "";
+    }
+    const datePart = data.date
+      ? "Date : " + data.date + (data.heure ? " \u00e0 " + data.heure : "")
+      : "";
+
+    let lieuPart = "";
+    if (data.lieuType === "chez_membre") {
+      const qui = data.membreNom ? " chez " + data.membreNom : " chez un membre";
+      const adr = data.adresseMembre ? " \u2014 Adresse : " + data.adresseMembre : "";
+      lieuPart = "Lieu : R\u00e9union" + qui + adr;
+    } else {
+      lieuPart = "Lieu : " + (data.lieuAutre || "\u00c0 d\u00e9finir");
+    }
+
+    return [datePart, lieuPart].filter(Boolean).join(" | ");
+  };
+
+  const renderSummaryBanner = () => {
+    const data = loadMeeting();
+    const summaryText = formatMeetingSummary(data);
+    let banner = document.getElementById(SUMMARY_ID);
+
+    if (!summaryText) {
+      if (banner) banner.remove();
+      return;
+    }
+
+    if (!banner) {
+      banner = document.createElement("div");
+      banner.id = SUMMARY_ID;
+      banner.style.cssText = [
+        "margin:10px auto",
+        "width:calc(100% - 24px)",
+        "max-width:960px",
+        "padding:10px 14px",
+        "border-radius:10px",
+        "background:#ecfeff",
+        "border:1px solid #0891b2",
+        "color:#0f172a",
+        "font-size:13px",
+        "font-weight:600",
+        "box-sizing:border-box"
+      ].join(";");
+    }
+
+    banner.textContent = "Prochaine r\u00e9union : " + summaryText;
+
+    const root = document.getElementById("root") || document.body;
+    if (banner.parentElement !== root) {
+      root.insertBefore(banner, root.firstChild);
+    }
+  };
+
+  const openOrToggleMeetingPanel = () => {
+    let panel = document.getElementById(PANEL_ID);
+    if (panel) {
+      panel.remove();
+      return;
+    }
+
+    const current = loadMeeting();
+    panel = document.createElement("div");
+    panel.id = PANEL_ID;
+    panel.style.cssText = [
+      "position:fixed",
+      "top:64px",
+      "right:16px",
+      "z-index:9999",
+      "width:min(420px, calc(100vw - 32px))",
+      "background:#ffffff",
+      "border:1px solid #cbd5e1",
+      "border-radius:12px",
+      "padding:16px",
+      "box-shadow:0 12px 30px rgba(15,23,42,0.18)",
+      "color:#0f172a",
+      "font-size:13px",
+      "box-sizing:border-box"
+    ].join(";");
+
+    panel.innerHTML =
+      "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'>" +
+        "<strong style='font-size:14px;'>Lieu et date de la prochaine r\u00e9union</strong>" +
+        "<button type='button' id='muziki-close-meeting' style='border:none;background:transparent;font-size:16px;cursor:pointer;'>&times;</button>" +
+      "</div>" +
+      "<label style='display:block;margin-bottom:8px;font-weight:600;'>Date de la r\u00e9union" +
+        "<input type='date' id='muziki-meeting-date' value='" + esc(current.date) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+      "</label>" +
+      "<label style='display:block;margin-bottom:8px;font-weight:600;'>Heure (optionnel)" +
+        "<input type='time' id='muziki-meeting-time' value='" + esc(current.heure) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+      "</label>" +
+      "<label style='display:block;margin-bottom:8px;font-weight:600;'>Type de lieu" +
+        "<select id='muziki-meeting-lieu-type' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;'>" +
+          "<option value='chez_membre' " + (current.lieuType === "chez_membre" ? "selected" : "") + ">Chez un membre</option>" +
+          "<option value='autre' " + (current.lieuType === "autre" ? "selected" : "") + ">Autre lieu / Salle / En ligne</option>" +
+        "</select>" +
+      "</label>" +
+      "<div id='muziki-membre-fields' style='display:" + (current.lieuType === "chez_membre" ? "block" : "none") + ";background:#f8fafc;padding:10px;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:10px;'>" +
+        "<label style='display:block;margin-bottom:8px;font-weight:600;'>Nom du membre h\u00f4te" +
+          "<input type='text' id='muziki-meeting-membre' value='" + esc(current.membreNom) + "' placeholder='Ex. : Kembela Bihemi' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+        "<label style='display:block;font-weight:600;'>Adresse compl\u00e8te chez le membre" +
+          "<input type='text' id='muziki-meeting-adresse' value='" + esc(current.adresseMembre) + "' placeholder='N\u00b0, rue, code postal, ville' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<div id='muziki-autre-fields' style='display:" + (current.lieuType !== "chez_membre" ? "block" : "none") + ";margin-bottom:10px;'>" +
+        "<label style='display:block;font-weight:600;'>Lieu de la r\u00e9union" +
+          "<input type='text' id='muziki-meeting-autre' value='" + esc(current.lieuAutre) + "' placeholder='Ex. : Salle municipale ou visio' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
+        "<button type='button' id='muziki-save-meeting' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
+      "</div>";
+
+    document.body.appendChild(panel);
+
+    const selectLieu = panel.querySelector("#muziki-meeting-lieu-type");
+    const membreBox = panel.querySelector("#muziki-membre-fields");
+    const autreBox = panel.querySelector("#muziki-autre-fields");
+
+    selectLieu.addEventListener("change", () => {
+      const isMembre = selectLieu.value === "chez_membre";
+      membreBox.style.display = isMembre ? "block" : "none";
+      autreBox.style.display = isMembre ? "none" : "block";
+    });
+
+    panel.querySelector("#muziki-close-meeting").addEventListener("click", () => panel.remove());
+
+    panel.querySelector("#muziki-save-meeting").addEventListener("click", () => {
+      const nextData = {
+        date: panel.querySelector("#muziki-meeting-date").value,
+        heure: panel.querySelector("#muziki-meeting-time").value,
+        lieuType: selectLieu.value,
+        membreNom: panel.querySelector("#muziki-meeting-membre").value.trim(),
+        adresseMembre: panel.querySelector("#muziki-meeting-adresse").value.trim(),
+        lieuAutre: panel.querySelector("#muziki-meeting-autre").value.trim()
+      };
+      saveMeeting(nextData);
+      renderSummaryBanner();
+      panel.remove();
+    });
+  };
+
+  const attachToCreateMenu = () => {
+    renderSummaryBanner();
+
+    const selects = Array.from(document.querySelectorAll("select")).filter(
+      (s) => !s.closest("#" + PANEL_ID)
+    );
+
+    selects.forEach((sel) => {
+      const optionsText = Array.from(sel.options).map((o) => (o.textContent || "").toLowerCase());
+      const looksLikeCreateMenu =
+        optionsText.some((t) => t.includes("cr\u00e9er") || t.includes("creer") || t.includes("nouveau") || t.includes("ajouter")) ||
+        (sel.getAttribute("aria-label") || "").toLowerCase().includes("cr\u00e9er") ||
+        (sel.getAttribute("aria-label") || "").toLowerCase().includes("creer");
+
+      if (!looksLikeCreateMenu) return;
+
+      const existingOpt = Array.from(sel.options).find((o) => o.value === "prochaine_reunion");
+      if (!existingOpt) {
+        const opt = document.createElement("option");
+        opt.value = "prochaine_reunion";
+        opt.textContent = "Lieu et date de la prochaine r\u00e9union";
+        sel.appendChild(opt);
+      }
+
+      if (!sel.dataset.muzikiMeetingBound) {
+        sel.dataset.muzikiMeetingBound = "1";
+        sel.addEventListener("change", () => {
+          if (sel.value === "prochaine_reunion") {
+            openOrToggleMeetingPanel();
+            sel.selectedIndex = 0;
+          }
+        });
+      }
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", attachToCreateMenu);
+  } else {
+    attachToCreateMenu();
+  }
+
+  const obs = new MutationObserver(() => attachToCreateMenu());
+  obs.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(attachToCreateMenu, 300);
+})();
+/* MUZIKI_NEXT_MEETING_END */
+
+/* MUZIKI_PUBLIER_REUNION_START */
+(function initMuzikiPublierReunion() {
+  if (typeof window === "undefined") return;
+
+  const STORAGE_KEY = "muziki_prochaine_reunion";
+  const BOX_ID = "muziki-publier-reunion-box";
+
+  const loadReunion = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      dateReunion: "",
+      heureReunion: "",
+      typeLieu: "chez_membre",
+      membreHote: "",
+      adresseMembre: "",
+      lieuAutre: ""
+    };
+  };
+
+  const saveReunion = (val) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(val));
+    } catch (_) {}
+  };
+
+  const escHtml = (s) => String(s || "").replace(/'/g, "&#39;");
+
+  const buildReunionText = (val) => {
+    const parts = [];
+    if (val.dateReunion) {
+      parts.push("Prochaine r\u00e9union : " + val.dateReunion + (val.heureReunion ? " \u00e0 " + val.heureReunion : ""));
+    }
+    if (val.typeLieu === "chez_membre") {
+      const membre = val.membreHote ? " chez " + val.membreHote : " chez un membre";
+      const adr = val.adresseMembre ? " \u2014 Adresse : " + val.adresseMembre : "";
+      parts.push("Lieu : R\u00e9union" + membre + adr);
+    } else if (val.lieuAutre) {
+      parts.push("Lieu : " + val.lieuAutre);
+    }
+    return parts.join(" | ");
+  };
+
+  const injectIntoPublierForm = () => {
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    const isPublierScreen = /Publier un document/i.test(bodyText);
+    const existing = document.getElementById(BOX_ID);
+
+    if (!isPublierScreen) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const publishBtn = Array.from(document.querySelectorAll("button")).find((btn) => {
+      if (btn.closest("#" + BOX_ID) || btn.closest("#muziki-external-widgets-host")) return false;
+      return /^Publier$/i.test((btn.textContent || "").trim());
+    });
+
+    if (!publishBtn || !publishBtn.parentElement) return;
+    if (existing) return;
+
+    const current = loadReunion();
+    const box = document.createElement("div");
+    box.id = BOX_ID;
+    box.style.cssText = [
+      "margin:12px 0",
+      "padding:12px",
+      "border-radius:10px",
+      "background:#f8fafc",
+      "border:1px solid #cbd5e1",
+      "box-sizing:border-box",
+      "font-size:13px",
+      "color:#0f172a"
+    ].join(";");
+
+    box.innerHTML =
+      "<div style='font-weight:700;margin-bottom:8px;color:#334155;'>Lieu et date de la prochaine r\u00e9union</div>" +
+      "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;'>" +
+        "<label style='font-weight:600;font-size:12px;'>Date r\u00e9union" +
+          "<input type='date' id='muziki-pub-date' value='" + escHtml(current.dateReunion) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+        "<label style='font-weight:600;font-size:12px;'>Heure (optionnel)" +
+          "<input type='time' id='muziki-pub-heure' value='" + escHtml(current.heureReunion) + "' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Lieu de la r\u00e9union" +
+        "<select id='muziki-pub-lieu-type' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;'>" +
+          "<option value='chez_membre' " + (current.typeLieu === "chez_membre" ? "selected" : "") + ">Chez un membre</option>" +
+          "<option value='autre' " + (current.typeLieu === "autre" ? "selected" : "") + ">Autre lieu / Salle / En ligne</option>" +
+        "</select>" +
+      "</label>" +
+      "<div id='muziki-pub-membre-wrap' style='display:" + (current.typeLieu === "chez_membre" ? "block" : "none") + ";'>" +
+        "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Nom du membre" +
+          "<input type='text' id='muziki-pub-membre' value='" + escHtml(current.membreHote) + "' placeholder='Nom du membre chez qui se tient la r\u00e9union' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+        "<label style='display:block;font-weight:600;font-size:12px;'>Adresse compl\u00e8te du membre" +
+          "<input type='text' id='muziki-pub-adresse' value='" + escHtml(current.adresseMembre) + "' placeholder='Adresse compl\u00e8te chez le membre' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>" +
+      "<div id='muziki-pub-autre-wrap' style='display:" + (current.typeLieu !== "chez_membre" ? "block" : "none") + ";'>" +
+        "<label style='display:block;font-weight:600;font-size:12px;'>Pr\u00e9ciser le lieu" +
+          "<input type='text' id='muziki-pub-autre' value='" + escHtml(current.lieuAutre) + "' placeholder='Lieu de la prochaine r\u00e9union' style='display:block;width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+        "</label>" +
+      "</div>";
+
+    publishBtn.parentElement.insertBefore(box, publishBtn);
+
+    const selLieu = box.querySelector("#muziki-pub-lieu-type");
+    const membreWrap = box.querySelector("#muziki-pub-membre-wrap");
+    const autreWrap = box.querySelector("#muziki-pub-autre-wrap");
+
+    const persistCurrent = () => {
+      const next = {
+        dateReunion: box.querySelector("#muziki-pub-date").value,
+        heureReunion: box.querySelector("#muziki-pub-heure").value,
+        typeLieu: selLieu.value,
+        membreHote: box.querySelector("#muziki-pub-membre").value.trim(),
+        adresseMembre: box.querySelector("#muziki-pub-adresse").value.trim(),
+        lieuAutre: box.querySelector("#muziki-pub-autre").value.trim()
+      };
+      saveReunion(next);
+      return next;
+    };
+
+    selLieu.addEventListener("change", () => {
+      const isMembre = selLieu.value === "chez_membre";
+      membreWrap.style.display = isMembre ? "block" : "none";
+      autreWrap.style.display = isMembre ? "none" : "block";
+      persistCurrent();
+    });
+
+    box.querySelectorAll("input").forEach((inp) => {
+      inp.addEventListener("input", persistCurrent);
+      inp.addEventListener("change", persistCurrent);
+    });
+
+    publishBtn.addEventListener("click", () => {
+      const infoText = buildReunionText(persistCurrent());
+      if (!infoText) return;
+      const textarea = document.querySelector("textarea");
+      if (textarea && !textarea.value.includes(infoText)) {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
+        const nextVal = textarea.value ? textarea.value.trim() + "\n\n" + infoText : infoText;
+        if (setter && setter.set) {
+          setter.set.call(textarea, nextVal);
+          textarea.dispatchEvent(new Event("input", { bubbles: true }));
+          textarea.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          textarea.value = nextVal;
+        }
+      }
+    }, true);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", injectIntoPublierForm);
+  } else {
+    injectIntoPublierForm();
+  }
+
+  const obs = new MutationObserver(() => injectIntoPublierForm());
+  obs.observe(document.body || document.documentElement, { childList: true, subtree: true });
+  setTimeout(injectIntoPublierForm, 250);
+})();
+/* MUZIKI_PUBLIER_REUNION_END */
+
+/* MUZIKI_PROFIL_MEMBRE_START */
+(function initMuzikiProfilEtSelectMembreSafe() {
+  if (typeof window === "undefined") return;
+  if (window.__MUZIKI_PROFIL_SAFE_LOADED__) return;
+  window.__MUZIKI_PROFIL_SAFE_LOADED__ = true;
+
+  const PROFILES_STORAGE_KEY = "muziki_profils_membres";
+  const ADDR_STORAGE_KEY = "muziki_adresses_membres";
+  const MEETING_STORAGE_KEY = "muziki_prochaine_reunion";
+  const MODAL_ID = "muziki-membre-profil-modal";
+  const SELECT_ID = "muziki-meeting-membre-select";
+
+  const loadProfiles = () => {
+    try {
+      const raw = localStorage.getItem(PROFILES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+      }
+    } catch (_) {}
+    return {};
+  };
+
+  const saveProfile = (originalKey, profileObj) => {
+    if (!profileObj || !profileObj.nom) return;
+    const map = loadProfiles();
+    const cleanName = String(profileObj.nom).trim();
+    if (originalKey && originalKey.trim() && originalKey.trim() !== cleanName) {
+      delete map[originalKey.trim()];
+    }
+    map[cleanName] = {
+      nom: cleanName,
+      statut: String(profileObj.statut || "").trim(),
+      telephone: String(profileObj.telephone || "").trim(),
+      email: String(profileObj.email || "").trim(),
+      adresse: String(profileObj.adresse || "").trim(),
+      conjoint: String(profileObj.conjoint || "").trim(),
+      nbEnfants: String(profileObj.nbEnfants || "").trim(),
+      nomsEnfants: String(profileObj.nomsEnfants || "").trim(),
+      nbFreresSoeurs: String(profileObj.nbFreresSoeurs || "").trim(),
+      nomsFreresSoeurs: String(profileObj.nomsFreresSoeurs || "").trim(),
+      pere: String(profileObj.pere || "").trim(),
+      mere: String(profileObj.mere || "").trim()
+    };
+    try {
+      localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(map));
+    } catch (_) {}
+
+    try {
+      const addrRaw = localStorage.getItem(ADDR_STORAGE_KEY);
+      const addrMap = addrRaw ? JSON.parse(addrRaw) : {};
+      if (originalKey && originalKey.trim() && originalKey.trim() !== cleanName) {
+        delete addrMap[originalKey.trim()];
+      }
+      addrMap[cleanName] = map[cleanName].adresse;
+      localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(addrMap));
+    } catch (_) {}
+  };
+
+  const loadMeeting = () => {
+    try {
+      const raw = localStorage.getItem(MEETING_STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      dateReunion: "",
+      heureReunion: "",
+      typeLieu: "chez_membre",
+      membreHote: "",
+      adresseMembre: "",
+      lieuAutre: ""
+    };
+  };
+
+  const saveMeeting = (next) => {
+    try {
+      localStorage.setItem(MEETING_STORAGE_KEY, JSON.stringify(next));
+    } catch (_) {}
+  };
+
+  const esc = (v) => String(v || "").replace(/'/g, "&#39;");
+
+  const extractNameAndStatusFromCard = (card) => {
+    let memberName = "";
+    let statusText = "";
+
+    const ignored = new Set([
+      "modifier",
+      "contacter",
+      "retirer",
+      "retirer (motif)",
+      "profil",
+      "a jour",
+      "non a jour",
+      "non \u00e0 jour",
+      "synth\u00e8se",
+      "synthese",
+      "membres",
+      "cotisations",
+      "odj & pv",
+      "archives"
+    ]);
+
+    const nodes = Array.from(card.querySelectorAll("h1, h2, h3, h4, strong, b, span, p, div"))
+      .filter((el) => el.children.length === 0)
+      .slice(0, 10);
+
+    for (const el of nodes) {
+      const txt = (el.textContent || "").trim();
+      if (!txt) continue;
+      if (/^(a jour|non a jour|non \u00e0 jour)$/i.test(txt)) {
+        statusText = txt;
+        continue;
+      }
+      const lower = txt.toLowerCase();
+      if (ignored.has(lower) || /^retirer/i.test(lower)) continue;
+      if (!memberName && txt.length >= 2 && txt.length <= 55) {
+        memberName = txt;
+      }
+    }
+
+    return { memberName, statusText };
+  };
+
+  const readDomFormHints = (memberName) => {
+    const hints = { adresse: "", telephone: "", email: "", conjoint: "", nomsEnfants: "" };
+    const clean = String(memberName || "").trim().toLowerCase();
+    const inputs = Array.from(document.querySelectorAll("input, textarea")).filter(
+      (el) => !el.closest("#" + MODAL_ID)
+    );
+
+    inputs.forEach((inp) => {
+      const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+      const val = (inp.value || "").trim();
+      if (!val) return;
+      if (!hints.telephone && /t\u00e9l|tel|phone/i.test(ph)) hints.telephone = val;
+      if (!hints.email && /mail|courriel/i.test(ph)) hints.email = val;
+      if (!hints.adresse && /adresse/i.test(ph)) hints.adresse = val;
+      if (!hints.conjoint && /conjoint|\u00e9pouse|epouse/i.test(ph)) hints.conjoint = val;
+      if (!hints.nomsEnfants && /enfants/i.test(ph)) hints.nomsEnfants = val;
+    });
+
+    if (clean) {
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key || key === PROFILES_STORAGE_KEY || key === MEETING_STORAGE_KEY) continue;
+          const raw = localStorage.getItem(key);
+          if (!raw || !raw.toLowerCase().includes(clean)) continue;
+          const parsed = JSON.parse(raw);
+          const arr = Array.isArray(parsed)
+            ? parsed
+            : (parsed && Array.isArray(parsed.membres) ? parsed.membres : []);
+          const item = arr.find((entry) => {
+            if (!entry || typeof entry !== "object") return false;
+            const full = [entry.prenom, entry.nom, entry.name, entry.nomComplet]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase();
+            return full.includes(clean) || clean.includes(full);
+          });
+          if (item) {
+            if (!hints.adresse) hints.adresse = String(item.adresse || item.address || item.adresseComplete || "").trim();
+            if (!hints.telephone) hints.telephone = String(item.telephone || item.tel || item.phone || "").trim();
+            if (!hints.email) hints.email = String(item.email || item.mail || "").trim();
+            if (!hints.conjoint) hints.conjoint = String(item.conjoint || item.epouse || item.conjointe || "").trim();
+            if (!hints.nomsEnfants) hints.nomsEnfants = String(item.nomsEnfants || item.enfants || "").trim();
+          }
+        }
+      } catch (_) {}
+    }
+
+    return hints;
+  };
+
+  const getMemberProfileData = (memberName, fallbackStatus, cardEl) => {
+    const clean = String(memberName || "").trim();
+    const profiles = loadProfiles();
+    const lower = clean.toLowerCase();
+
+    let stored = profiles[clean];
+    if (!stored && clean) {
+      const matchKey = Object.keys(profiles).find((k) => k.toLowerCase() === lower);
+      if (matchKey) stored = profiles[matchKey];
+    }
+
+    let cardAddr = "";
+    if (cardEl) {
+      const txt = cardEl.textContent || "";
+      const mAddr = txt.match(/(?:Adresse\s*:?\s*)([^\n]+)/i);
+      if (mAddr && mAddr[1]) cardAddr = mAddr[1].trim();
+    }
+
+    const hints = readDomFormHints(clean);
+
+    return {
+      nom: (stored && stored.nom) || clean || "Membre",
+      statut: (stored && stored.statut) || fallbackStatus || "Non pr\u00e9cis\u00e9",
+      adresse: (stored && stored.adresse) || cardAddr || hints.adresse || "",
+      telephone: (stored && stored.telephone) || hints.telephone || "",
+      email: (stored && stored.email) || hints.email || "",
+      conjoint: (stored && stored.conjoint) || hints.conjoint || "",
+      nbEnfants: (stored && stored.nbEnfants) || "",
+      nomsEnfants: (stored && stored.nomsEnfants) || hints.nomsEnfants || "",
+      nbFreresSoeurs: (stored && stored.nbFreresSoeurs) || "",
+      nomsFreresSoeurs: (stored && stored.nomsFreresSoeurs) || "",
+      pere: (stored && stored.pere) || "",
+      mere: (stored && stored.mere) || ""
+    };
+  };
+
+  const collectKnownMembers = () => {
+    const names = new Set();
+    const profiles = loadProfiles();
+    Object.keys(profiles).forEach((k) => {
+      const p = profiles[k];
+      const finalName = (p && p.nom ? p.nom : k || "").trim();
+      if (finalName && !/^synth\u00e8se$/i.test(finalName)) names.add(finalName);
+    });
+
+    const profilBtns = Array.from(document.querySelectorAll("button[data-muziki-profil-btn='1']"));
+    profilBtns.forEach((btn) => {
+      const mName = btn.dataset.muzikiMemberName || "";
+      if (mName && !/^synth\u00e8se$/i.test(mName)) names.add(mName);
+    });
+
+    return Array.from(names);
+  };
+
+  const syncMeetingAddressIfSelected = (memberName, newAddress) => {
+    const sel = document.getElementById(SELECT_ID);
+    const addrInput = document.getElementById("muziki-pub-adresse");
+    const nameInput = document.getElementById("muziki-pub-membre");
+    if (sel && sel.value === memberName && addrInput && addrInput.value !== newAddress) {
+      addrInput.value = newAddress;
+    }
+    if (nameInput && nameInput.value.trim() === memberName && addrInput && addrInput.value !== newAddress) {
+      addrInput.value = newAddress;
+    }
+    const curMeeting = loadMeeting();
+    if (curMeeting.membreHote === memberName && curMeeting.adresseMembre !== newAddress) {
+      saveMeeting({ ...curMeeting, adresseMembre: newAddress });
+    }
+  };
+
+  const openMemberProfileModal = (rawName, fallbackStatus, cardEl) => {
+    const existing = document.getElementById(MODAL_ID);
+    if (existing) existing.remove();
+
+    let currentProfile = getMemberProfileData(rawName, fallbackStatus, cardEl);
+    let isEditingProfile = false;
+
+    const modal = document.createElement("div");
+    modal.id = MODAL_ID;
+    modal.style.cssText = [
+      "position:fixed",
+      "inset:0",
+      "z-index:10000",
+      "background:rgba(15,23,42,0.45)",
+      "display:flex",
+      "align-items:center",
+      "justify-content:center",
+      "padding:14px",
+      "box-sizing:border-box"
+    ].join(";");
+
+    const readFormStateFromModal = () => {
+      const addrInput = modal.querySelector("#muziki-profil-addr-input");
+      const nomInput = modal.querySelector("#muziki-edit-nom");
+      const statutSel = modal.querySelector("#muziki-edit-statut");
+      const telInput = modal.querySelector("#muziki-edit-tel");
+      const emailInput = modal.querySelector("#muziki-edit-email");
+      const conjointInput = modal.querySelector("#muziki-edit-conjoint");
+      const nbEnfantsInput = modal.querySelector("#muziki-edit-nb-enfants");
+      const nomsEnfantsInput = modal.querySelector("#muziki-edit-noms-enfants");
+      const nbFreresInput = modal.querySelector("#muziki-edit-nb-freres");
+      const nomsFreresInput = modal.querySelector("#muziki-edit-noms-freres");
+      const pereInput = modal.querySelector("#muziki-edit-pere");
+      const mereInput = modal.querySelector("#muziki-edit-mere");
+
+      return {
+        nom: nomInput ? nomInput.value.trim() || currentProfile.nom : currentProfile.nom,
+        statut: statutSel ? statutSel.value : currentProfile.statut,
+        telephone: telInput ? telInput.value.trim() : currentProfile.telephone,
+        email: emailInput ? emailInput.value.trim() : currentProfile.email,
+        adresse: addrInput ? addrInput.value.trim() : currentProfile.adresse,
+        conjoint: conjointInput ? conjointInput.value.trim() : currentProfile.conjoint,
+        nbEnfants: nbEnfantsInput ? nbEnfantsInput.value.trim() : currentProfile.nbEnfants,
+        nomsEnfants: nomsEnfantsInput ? nomsEnfantsInput.value.trim() : currentProfile.nomsEnfants,
+        nbFreresSoeurs: nbFreresInput ? nbFreresInput.value.trim() : currentProfile.nbFreresSoeurs,
+        nomsFreresSoeurs: nomsFreresInput ? nomsFreresInput.value.trim() : currentProfile.nomsFreresSoeurs,
+        pere: pereInput ? pereInput.value.trim() : currentProfile.pere,
+        mere: mereInput ? mereInput.value.trim() : currentProfile.mere
+      };
+    };
+
+    const renderModalContent = () => {
+      const enfantsResume =
+        currentProfile.nbEnfants || currentProfile.nomsEnfants
+          ? (currentProfile.nbEnfants ? currentProfile.nbEnfants + " enfant(s)" : "") +
+            (currentProfile.nbEnfants && currentProfile.nomsEnfants ? " — " : "") +
+            (currentProfile.nomsEnfants || "")
+          : "Non renseign\u00e9";
+
+      const freresResume =
+        currentProfile.nbFreresSoeurs || currentProfile.nomsFreresSoeurs
+          ? (currentProfile.nbFreresSoeurs ? currentProfile.nbFreresSoeurs + " fr\u00e8re(s) / s\u0153ur(s)" : "") +
+            (currentProfile.nbFreresSoeurs && currentProfile.nomsFreresSoeurs ? " — " : "") +
+            (currentProfile.nomsFreresSoeurs || "")
+          : "Non renseign\u00e9";
+
+      modal.innerHTML =
+        "<div style='width:min(520px,100%);max-height:90vh;overflow-y:auto;background:#ffffff;border-radius:12px;padding:18px;box-shadow:0 18px 40px rgba(15,23,42,0.28);color:#0f172a;font-size:13px;box-sizing:border-box;'>" +
+          "<div style='display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;'>" +
+            "<div style='display:flex;align-items:center;gap:8px;'>" +
+              "<strong style='font-size:15px;'>Informations du membre</strong>" +
+              "<button type='button' id='muziki-toggle-edit-profil' style='padding:3px 9px;font-size:11px;font-weight:700;border-radius:6px;border:1px solid #0284c7;background:" + (isEditingProfile ? "#0284c7" : "#f0f9ff") + ";color:" + (isEditingProfile ? "#ffffff" : "#0369a1") + ";cursor:pointer;'>" +
+                (isEditingProfile ? "Aper\u00e7u" : "Modifier") +
+              "</button>" +
+            "</div>" +
+            "<button type='button' id='muziki-close-profil' style='border:none;background:transparent;font-size:18px;cursor:pointer;line-height:1;'>&times;</button>" +
+          "</div>" +
+
+          (!isEditingProfile
+            ? "<div style='background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:12px;line-height:1.6;'>" +
+                "<div><strong>Nom :</strong> " + esc(currentProfile.nom) + "</div>" +
+                "<div><strong>Statut :</strong> " + esc(currentProfile.statut) + "</div>" +
+                "<div><strong>Adresse :</strong> " + esc(currentProfile.adresse || "Non renseign\u00e9e") + "</div>" +
+                "<div><strong>T\u00e9l\u00e9phone :</strong> " + esc(currentProfile.telephone || "Non renseign\u00e9") + "</div>" +
+                "<div><strong>E-mail :</strong> " + esc(currentProfile.email || "Non renseign\u00e9") + "</div>" +
+                "<hr style='border:none;border-top:1px solid #e2e8f0;margin:8px 0;' />" +
+                "<div><strong>\u00c9pouse / conjoint(e) :</strong> " + esc(currentProfile.conjoint || "Non renseign\u00e9(e)") + "</div>" +
+                "<div><strong>Enfants (nombre et noms) :</strong> " + esc(enfantsResume) + "</div>" +
+                "<div><strong>Fr\u00e8res et s\u0153urs (nombre et noms) :</strong> " + esc(freresResume) + "</div>" +
+                "<div><strong>P\u00e8re (nom et pr\u00e9nom) :</strong> " + esc(currentProfile.pere || "Non renseign\u00e9") + "</div>" +
+                "<div><strong>M\u00e8re (nom et pr\u00e9nom) :</strong> " + esc(currentProfile.mere || "Non renseign\u00e9e") + "</div>" +
+              "</div>"
+            : "<div style='background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;margin-bottom:12px;'>" +
+                "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Nom complet" +
+                  "<input type='text' id='muziki-edit-nom' value='" + esc(currentProfile.nom) + "' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                "</label>" +
+                "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>Statut" +
+                  "<select id='muziki-edit-statut' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;'>" +
+                    "<option value='A JOUR' " + (/^a jour$/i.test(currentProfile.statut) ? "selected" : "") + ">A JOUR</option>" +
+                    "<option value='NON A JOUR' " + (/non.*jour/i.test(currentProfile.statut) ? "selected" : "") + ">NON A JOUR</option>" +
+                  "</select>" +
+                "</label>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>T\u00e9l\u00e9phone" +
+                    "<input type='text' id='muziki-edit-tel' value='" + esc(currentProfile.telephone) + "' placeholder='06 ...' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>E-mail" +
+                    "<input type='email' id='muziki-edit-email' value='" + esc(currentProfile.email) + "' placeholder='nom@exemple.fr' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+                "<hr style='border:none;border-top:1px solid #cbd5e1;margin:10px 0;' />" +
+                "<div style='font-weight:700;font-size:12px;color:#0369a1;margin-bottom:8px;'>Informations familiales</div>" +
+                "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:8px;'>\u00c9pouse / conjoint(e) (nom et pr\u00e9nom)" +
+                  "<input type='text' id='muziki-edit-conjoint' value='" + esc(currentProfile.conjoint) + "' placeholder='Nom et pr\u00e9nom de l\u0027\u00e9pouse ou conjoint(e)' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                "</label>" +
+                "<div style='display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>Nb enfants" +
+                    "<input type='number' min='0' id='muziki-edit-nb-enfants' value='" + esc(currentProfile.nbEnfants) + "' placeholder='0' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>Noms des enfants" +
+                    "<input type='text' id='muziki-edit-noms-enfants' value='" + esc(currentProfile.nomsEnfants) + "' placeholder='Pr\u00e9noms / noms s\u00e9par\u00e9s par virgule' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+                "<div style='display:grid;grid-template-columns:110px 1fr;gap:8px;margin-bottom:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>Nb fr\u00e8res/s\u0153urs" +
+                    "<input type='number' min='0' id='muziki-edit-nb-freres' value='" + esc(currentProfile.nbFreresSoeurs) + "' placeholder='0' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>Noms des fr\u00e8res et s\u0153urs" +
+                    "<input type='text' id='muziki-edit-noms-freres' value='" + esc(currentProfile.nomsFreresSoeurs) + "' placeholder='Noms et pr\u00e9noms des fr\u00e8res et s\u0153urs' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+                "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'>" +
+                  "<label style='font-weight:600;font-size:12px;'>P\u00e8re (nom et pr\u00e9nom)" +
+                    "<input type='text' id='muziki-edit-pere' value='" + esc(currentProfile.pere) + "' placeholder='Nom et pr\u00e9nom du p\u00e8re' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                  "<label style='font-weight:600;font-size:12px;'>M\u00e8re (nom et pr\u00e9nom)" +
+                    "<input type='text' id='muziki-edit-mere' value='" + esc(currentProfile.mere) + "' placeholder='Nom et pr\u00e9nom de la m\u00e8re' style='display:block;width:100%;margin-top:3px;padding:7px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;box-sizing:border-box;' />" +
+                  "</label>" +
+                "</div>" +
+              "</div>") +
+
+          "<label style='display:block;font-weight:600;font-size:12px;margin-bottom:12px;'>Adresse rapide du membre (pour les r\u00e9unions)" +
+            "<input type='text' id='muziki-profil-addr-input' value='" + esc(currentProfile.adresse) + "' placeholder='Ex. : 4 All\u00e9e Pauline Isabelle Utile, 44200 Nantes' style='display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;box-sizing:border-box;' />" +
+          "</label>" +
+
+          "<div style='display:flex;gap:8px;justify-content:flex-end;'>" +
+            "<button type='button' id='muziki-cancel-profil' style='padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-weight:600;cursor:pointer;'>Fermer</button>" +
+            "<button type='button' id='muziki-save-profil-all' style='padding:8px 14px;border-radius:8px;border:none;background:#0f766e;color:#ffffff;font-weight:700;cursor:pointer;'>Enregistrer</button>" +
+          "</div>" +
+        "</div>";
+
+      modal.querySelector("#muziki-close-profil").addEventListener("click", () => modal.remove());
+      modal.querySelector("#muziki-cancel-profil").addEventListener("click", () => modal.remove());
+
+      modal.querySelector("#muziki-toggle-edit-profil").addEventListener("click", () => {
+        currentProfile = readFormStateFromModal();
+        isEditingProfile = !isEditingProfile;
+        renderModalContent();
+      });
+
+      modal.querySelector("#muziki-save-profil-all").addEventListener("click", () => {
+        const updated = readFormStateFromModal();
+        saveProfile(rawName, updated);
+        syncMeetingAddressIfSelected(updated.nom, updated.adresse);
+        enhanceMeetingMemberDropdown();
+        modal.remove();
+      });
+    };
+
+    renderModalContent();
+    document.body.appendChild(modal);
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.remove();
+    });
+  };
+
+  let isRunning = false;
+  const cleanupModifierButtonsAndAddProfil = () => {
+    if (isRunning || document.getElementById(MODAL_ID)) return;
+    isRunning = true;
+    try {
+      const allBtns = Array.from(document.querySelectorAll("button")).filter(
+        (btn) => !btn.closest("#" + MODAL_ID) && !btn.closest("#muziki-external-widgets-host")
+      );
+
+      allBtns.forEach((btn) => {
+        if (/^Modifier$/i.test((btn.textContent || "").trim())) {
+          btn.remove();
+        }
+      });
+
+      const retirerButtons = Array.from(document.querySelectorAll("button")).filter((btn) => {
+        if (btn.closest("#" + MODAL_ID) || btn.closest("#muziki-external-widgets-host")) return false;
+        if (btn.dataset.muzikiProfilBtn === "1") return false;
+        return /^Retirer/i.test((btn.textContent || "").trim());
+      });
+
+      retirerButtons.forEach((retirerBtn) => {
+        const parent = retirerBtn.parentElement;
+        if (!parent) return;
+        if (parent.querySelector("button[data-muziki-profil-btn='1']")) return;
+
+        let card = parent;
+        for (let i = 0; i < 4 && card.parentElement; i++) {
+          card = card.parentElement;
+          if (card.querySelectorAll("button").length >= 2) break;
+        }
+
+        const { memberName, statusText } = extractNameAndStatusFromCard(card);
+        if (!memberName || /^synth\u00e8se$/i.test(memberName)) return;
+
+        const profilBtn = document.createElement("button");
+        profilBtn.type = "button";
+        profilBtn.textContent = "Profil";
+        profilBtn.title = "Voir les informations du membre";
+        profilBtn.dataset.muzikiProfilBtn = "1";
+        profilBtn.dataset.muzikiMemberName = memberName;
+        profilBtn.style.cssText = retirerBtn.style.cssText || "";
+        profilBtn.style.border = "1px solid #0284c7";
+        profilBtn.style.background = "#f0f9ff";
+        profilBtn.style.color = "#0369a1";
+        profilBtn.style.fontWeight = "600";
+        profilBtn.style.cursor = "pointer";
+
+        profilBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openMemberProfileModal(memberName, statusText, card);
+        });
+
+        parent.appendChild(profilBtn);
+      });
+    } finally {
+      isRunning = false;
+    }
+  };
+
+  const enhanceMeetingMemberDropdown = () => {
+    const addrInput = document.getElementById("muziki-pub-adresse");
+    const nameInput = document.getElementById("muziki-pub-membre");
+    const membreWrap = document.getElementById("muziki-pub-membre-wrap");
+    if (!addrInput || !nameInput || !membreWrap) return;
+
+    const members = collectKnownMembers();
+    let dropdown = document.getElementById(SELECT_ID);
+
+    if (!dropdown) {
+      dropdown = document.createElement("select");
+      dropdown.id = SELECT_ID;
+      dropdown.style.cssText =
+        "display:block;width:100%;margin-top:4px;margin-bottom:8px;padding:7px;border:1px solid #0284c7;border-radius:8px;background:#f0f9ff;color:#0f172a;font-weight:600;box-sizing:border-box;";
+
+      const label = document.createElement("label");
+      label.style.cssText = "display:block;font-weight:600;font-size:12px;margin-bottom:4px;color:#0369a1;";
+      label.textContent = "S\u00e9lectionner un membre (remplit l\u0027adresse ci-dessous)";
+
+      membreWrap.insertBefore(label, membreWrap.firstChild);
+      label.appendChild(dropdown);
+
+      dropdown.addEventListener("change", () => {
+        const chosen = dropdown.value;
+        if (!chosen) return;
+        if (nameInput.value !== chosen) {
+          nameInput.value = chosen;
+        }
+        const prof = getMemberProfileData(chosen, "", null);
+        if (prof && prof.adresse && addrInput.value !== prof.adresse) {
+          addrInput.value = prof.adresse;
+        }
+      });
+    }
+
+    const currentVal = dropdown.value || nameInput.value || "";
+    const optionsHtml =
+      "<option value=''>-- Choisir un membre --</option>" +
+      members
+        .map((m) => "<option value='" + esc(m) + "'" + (m === currentVal ? " selected" : "") + ">" + esc(m) + "</option>")
+        .join("");
+
+    if (dropdown.innerHTML !== optionsHtml) {
+      dropdown.innerHTML = optionsHtml;
+    }
+  };
+
+  const tick = () => {
+    if (document.getElementById(MODAL_ID)) return;
+    cleanupModifierButtonsAndAddProfil();
+    enhanceMeetingMemberDropdown();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(tick, 200));
+  } else {
+    setTimeout(tick, 200);
+  }
+
+  window.addEventListener("hashchange", () => setTimeout(tick, 200));
+  window.addEventListener("popstate", () => setTimeout(tick, 200));
+  ((fn, ms) => { console.debug('interval skipped'); return 0; })(tick, 2500);
+})();
+/* MUZIKI_PROFIL_MEMBRE_END */
+
