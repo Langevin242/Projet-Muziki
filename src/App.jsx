@@ -1863,15 +1863,34 @@ export default function App() {
         [data-muziki-theme="sombre"] select,
         [data-muziki-theme="sombre"] textarea { background: #334155 !important; color: #f8fafc !important; border-color: #64748b !important; }
         @keyframes muzikiDefile {
-          0% { transform: translateX(0%); }
+          0% { transform: translateX(18px); }
           100% { transform: translateX(-50%); }
         }
         .muziki-ticker-track {
           display: inline-flex;
+          width: max-content;
+          min-width: 100%;
+          align-items: center;
           white-space: nowrap;
           animation: muzikiDefile 22s linear infinite;
+          will-change: transform;
         }
-        .muziki-ticker-wrap:hover .muziki-ticker-track {
+        .muziki-ticker-track > span {
+          flex: 0 0 auto;
+          box-sizing: border-box;
+          padding-left: 24px;
+          padding-right: 24px;
+        }
+        .muziki-ticker-wrap {
+          box-sizing: border-box;
+          min-height: 38px;
+          display: flex;
+          align-items: center;
+          overflow: hidden;
+          contain: layout paint;
+        }
+        .muziki-ticker-wrap:hover .muziki-ticker-track,
+        .muziki-ticker-wrap:focus-within .muziki-ticker-track {
           animation-play-state: paused;
         }
         .muziki-role-grid {
@@ -2323,10 +2342,10 @@ export default function App() {
                   ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` à ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` — ${reunion.lieuAutre}` : ''}`
                   : `Prochaine activité : ${dateReunion || 'à confirmer'}`;
                 const menuItems = [
-                  { key: 'cotisations', title: 'Historique des cotisations', color: '#2563eb', content: months.length > 0 ? months.join(', ') : 'Aucune cotisation enregistrée' },
-                  { key: 'presences', title: 'Historique des présences aux réunions', color: '#059669', content: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s)` : 'Aucune absence enregistrée' },
-                  { key: 'planning', title: 'Planning des activités', color: '#7c3aed', content: reunionText },
-                  { key: 'pv', title: 'Compte rendu de la dernière réunion', color: '#ea580c', content: comptesRendus.length > 0 ? `${comptesRendus[0].titre}\n${comptesRendus[0].contenu || ''}` : 'Aucun compte rendu publié' },
+                  { key: 'cotisations', title: 'Cotisations', color: '#2563eb', content: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}` : 'Aucune cotisation enregistrée' },
+                  { key: 'presences', title: 'Présences', color: '#059669', content: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s)` : 'Aucune absence enregistrée' },
+                  { key: 'reunions_pv', title: 'Réunions et procès-verbaux', color: '#7c3aed', content: `${reunionText}\n\n${comptesRendus.length > 0 ? `${comptesRendus[0].titre}\n${comptesRendus[0].contenu || ''}` : 'Aucun procès-verbal publié'}` },
+                  { key: 'profil_demandes', title: 'Profil et demandes', color: '#ea580c', content: `Membre : ${memberSession.nom}\nStatut : ${memberSession.statut || 'à confirmer'}\nDemandes : utilisez les options ci-dessous pour contacter le bureau.` },
                 ];
                 return (
                   <>
@@ -2347,7 +2366,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
+                    <div className="muziki-member-dashboard" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', marginBottom: '12px' }}>
                       {[
                         { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', bg: '#eff6ff' },
                         { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', bg: '#ecfdf5' },
@@ -2425,35 +2444,6 @@ export default function App() {
               ]}
               onOpenSettings={() => naviguer('president', 'parametres')}
             />
-            <div style={{ display: 'flex', gap: '8px', margin: '14px 0' }}>
-              <button
-                onClick={() => naviguer('president', 'dashboard')}
-                style={{
-                  ...btnPrimary(colors.president.primary),
-                  flex: 1,
-                  marginBottom: 0,
-                  opacity: sousPage === 'dashboard' ? 1 : 0.65,
-                  fontSize: '12px',
-                  padding: '10px 8px',
-                }}
-              >
-                Dashboard
-              </button>
-              <button
-                onClick={() => naviguer('president', 'odj_pv')}
-                style={{
-                  ...btnPrimary('#0f766e'),
-                  flex: 1,
-                  marginBottom: 0,
-                  opacity: sousPage === 'odj_pv' ? 1 : 0.65,
-                  fontSize: '12px',
-                  padding: '10px 8px',
-                }}
-              >
-                Ordre du jour et procès-verbal
-              </button>
-            </div>
-
             {sousPage === 'dashboard' && (
               <>
                 <div
@@ -2883,65 +2873,6 @@ export default function App() {
                 { key: 'rapports', title: 'Banque et rapports', description: 'Liaison bancaire, préparation des réunions, export et WhatsApp.', actionLabel: 'Ouvrir banque et rapports', onClick: () => naviguer('tresorier', 'banque_rapport') },
               ]}
             />
-            <div style={{ display: 'flex', gap: '5px', marginBottom: '14px', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
-                style={{
-                  ...btnPrimary('#047857'),
-                  flex: 1,
-                  minWidth: '82px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'dashboard_tresorier' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Dashboard
-              </button>
-              <button
-                onClick={() => naviguer('tresorier', 'cotisations')}
-                style={{
-                  ...btnPrimary(colors.tresorier.primary),
-                  flex: 1,
-                  minWidth: '85px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'cotisations' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Cotisations
-              </button>
-              <button
-                onClick={() => naviguer('tresorier', 'prets')}
-                style={{
-                  ...btnPrimary('#1e293b'),
-                  flex: 1,
-                  minWidth: '92px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'prets' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Prets &amp; Dep.
-              </button>
-              <button
-                onClick={() => naviguer('tresorier', 'banque_rapport')}
-                style={{
-                  ...btnPrimary('#0369a1'),
-                  flex: 1,
-                  minWidth: '95px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'banque_rapport' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Banque &amp; Rap.
-              </button>
-            </div>
-
             {sousPage === 'dashboard_tresorier' && (
               <>
                 <div
@@ -3873,51 +3804,6 @@ export default function App() {
                 { key: 'agenda', title: 'Agenda et communications', description: 'Prochaine réunion, rappels, informations et coordination avec le bureau.', actionLabel: 'Ouvrir Ordre du jour et procès-verbal', onClick: () => naviguer('secretaire', 'odj_pv') },
               ]}
             />
-            <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => naviguer('secretaire', 'odj_pv')}
-                style={{
-                  ...btnPrimary(colors.secretaire.primary),
-                  flex: 1,
-                  minWidth: '95px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'odj_pv' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Ordre du jour et procès-verbal
-              </button>
-              <button
-                onClick={() => naviguer('secretaire', 'membres')}
-                style={{
-                  ...btnPrimary('#334155'),
-                  flex: 1,
-                  minWidth: '85px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'membres' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Membres
-              </button>
-              <button
-                onClick={() => naviguer('secretaire', 'docs')}
-                style={{
-                  ...btnPrimary('#0f766e'),
-                  flex: 1,
-                  minWidth: '85px',
-                  marginBottom: 0,
-                  opacity: sousPage === 'docs' ? 1 : 0.65,
-                  fontSize: '11px',
-                  padding: '9px 6px',
-                }}
-              >
-                Publier Doc
-              </button>
-            </div>
-
             {sousPage === 'odj_pv' && (
               <>
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
