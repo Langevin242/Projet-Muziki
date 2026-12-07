@@ -136,6 +136,11 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     const queue = () => fetch(`${apiBase}/api/super-admin/tickets`, { headers: { Authorization: `Bearer ${session.accessToken}` } });
     assert.equal((await queue()).status, 403);
     await db.query("UPDATE users SET role = 'super_admin' WHERE email = $1", ["demo@example.org"]);
+    const superAdminLogin = await login("demo@example.org");
+    assert.equal(superAdminLogin.status, 200);
+    const superAdminSession = await superAdminLogin.json();
+    assert.equal(superAdminSession.role, "super_admin");
+    assert.equal(superAdminSession.associationId, session.associationId);
     assert.equal((await queue()).status, 200);
 
     assert.equal((await post("/signup", { email: "attente@example.org", password: "Strong1!", demo: true })).status, 201);

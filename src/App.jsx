@@ -170,6 +170,38 @@ const ecrireCacheApi = (endpoint, data) => {
   } catch {}
 };
 
+function appliquerSessionApi(session) {
+  if (!session?.accessToken || !session?.associationId) return null;
+  const context = {
+    accessToken: session.accessToken,
+    associationId: session.associationId,
+    associationName: session.associationName || null,
+    role: session.role || null,
+    userId: session.userId || null,
+    loginId: session.loginId || null,
+    expiresAt: session.expiresAt,
+  };
+  window.MUZIKI_AUTH_CONTEXT = context;
+  axios.defaults.headers.common.Authorization = `Bearer ${context.accessToken}`;
+  axios.defaults.headers.common['X-Association-ID'] = context.associationId;
+  try { localStorage.setItem('muziki_api_session', JSON.stringify(context)); } catch {}
+  window.dispatchEvent(new Event('muziki:api-auth-changed'));
+  return context;
+}
+
+function lireSessionApi() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('muziki_api_session') || 'null');
+    if (!saved?.accessToken || !saved?.associationId || !saved?.expiresAt || saved.expiresAt <= Date.now()) return null;
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+const sessionInitialeApi = lireSessionApi();
+if (sessionInitialeApi) appliquerSessionApi(sessionInitialeApi);
+
 async function apiLoginWithEmail(email, password) {
   const response = await fetch(`${API}/api/auth/login`, {
     method: 'POST',
@@ -182,8 +214,22 @@ async function apiLoginWithEmail(email, password) {
     error.status = response.status;
     throw error;
   }
-  if (data.accessToken) {
-    try { localStorage.setItem('muziki_api_session', JSON.stringify(data)); } catch {}
+  const session = { ...data, loginId: email };
+  if (session.accessToken) appliquerSessionApi(session);
+  return session;
+}
+
+async function apiForgotPassword(loginId) {
+  const response = await fetch(`${API}/api/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginId }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data.error || 'La demande de réinitialisation a échoué.');
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -208,9 +254,7 @@ async function apiSignup({ email, password, firstName, lastName, role, associati
     error.status = response.status;
     throw error;
   }
-  if (data.accessToken) {
-    try { localStorage.setItem('muziki_api_session', JSON.stringify(data)); } catch {}
-  }
+  if (data.accessToken) appliquerSessionApi(data);
   return data;
 }
 
@@ -376,6 +420,8 @@ export default function App() {
   });
   const [modalAcces, setModalAcces] = useState(null);
   const [modeAcces, setModeAcces] = useState('connexion');
+  const [apiSession, setApiSession] = useState(() => lireSessionApi());
+  const [destinationConnexion, setDestinationConnexion] = useState(null);
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginFeedback, setLoginFeedback] = useState('');
@@ -394,30 +440,15 @@ export default function App() {
     }
   });
   const [memberPasswordDraft, setMemberPasswordDraft] = useState('');
-  const [memberLoginName, setMemberLoginName] = useState('');
-  const [memberLoginPassword, setMemberLoginPassword] = useState('');
-  const [memberSession, setMemberSession] = useState(null);
+  const [memberSession, setMemberSession] = useState(() => {
+    const role = String(sessionInitialeApi?.role || '').toLowerCase();
+    return ['membre', 'member'].includes(role)
+      ? { id: sessionInitialeApi.userId || sessionInitialeApi.loginId, nom: sessionInitialeApi.loginId || 'Membre', email: sessionInitialeApi.loginId || '' }
+      : null;
+  });
   const [memberMustChangePassword, setMemberMustChangePassword] = useState(false);
   const [memberNewPassword, setMemberNewPassword] = useState('');
   const [memberMenuOpen, setMemberMenuOpen] = useState('');
-  const [bureauCredentials, setBureauCredentials] = useState(() => {
-    const defaults = {
-      president: 'President2026!',
-      tresorier: 'Tresorier2026!',
-      secretaire: 'Secretaire2026!',
-    };
-    try {
-      const parsed = JSON.parse(localStorage.getItem('muziki_bureau_credentials') || 'null');
-      return parsed && typeof parsed === 'object' ? { ...defaults, ...parsed } : defaults;
-    } catch {
-      return defaults;
-    }
-  });
-  const [bureauSessions, setBureauSessions] = useState({});
-  const [pendingBureauModule, setPendingBureauModule] = useState(null);
-  const [bureauLoginEmail, setBureauLoginEmail] = useState('');
-  const [bureauLoginPassword, setBureauLoginPassword] = useState('');
-  const [bureauResetDraft, setBureauResetDraft] = useState({ president: '', tresorier: '', secretaire: '' });
   const [associationLogo, setAssociationLogo] = useState(() => {
     try {
       return localStorage.getItem('muziki_association_logo_png') || '';
@@ -608,6 +639,13 @@ export default function App() {
     ]);
   };
 
+  const ouvrirAccesCentral = (destination = null) => {
+    setDestinationConnexion(destination);
+    setModeAcces('connexion');
+    setLoginFeedback('');
+    setModalAcces('accueil');
+  };
+
   const ajouterNotificationBanque = (texte) => {
     const maintenant = new Date().toLocaleTimeString('fr-FR', {
       hour: '2-digit',
@@ -620,10 +658,9 @@ export default function App() {
     ]);
   };
 
-  const naviguer = (nouvelleVue, nouvelleSousPage) => {
-    if (['president', 'tresorier', 'secretaire'].includes(nouvelleVue) && !bureauSessions[nouvelleVue]) {
-      setPendingBureauModule(nouvelleVue);
-      setBureauLoginPassword('');
+  const naviguer = (nouvelleVue, nouvelleSousPage, sessionActive = apiSession) => {
+    if (nouvelleVue !== 'hub' && !sessionActive) {
+      ouvrirAccesCentral([nouvelleVue, nouvelleSousPage]);
       return;
     }
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
@@ -1909,23 +1946,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => { setModeAcces('connexion'); setModalAcces('accueil'); }}
-              style={{
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                color: '#1e293b',
-                padding: '5px 9px',
-                fontWeight: '700',
-              }}
-            >
-              Connexion
-            </button>
-            <button
-              type="button"
-              onClick={() => { setModeAcces('inscription'); setModalAcces('accueil'); }}
+              onClick={() => ouvrirAccesCentral()}
               style={{
                 background: '#0f766e',
                 border: '1px solid #0f766e',
@@ -1937,15 +1958,20 @@ export default function App() {
                 fontWeight: '700',
               }}
             >
-              Inscription
+              Connexion - Inscription
             </button>
-            {Object.values(bureauSessions).some(Boolean) && (
+            {apiSession && (
               <button
                 type="button"
                 onClick={() => {
-                  setBureauSessions({});
+                  setApiSession(null);
+                  setMemberSession(null);
+                  try { localStorage.removeItem('muziki_api_session'); } catch {}
+                  delete axios.defaults.headers.common.Authorization;
+                  delete axios.defaults.headers.common['X-Association-ID'];
+                  window.MUZIKI_AUTH_CONTEXT = null;
                   allerAccueil();
-                  showToast('Sessions bureau déconnectées');
+                  showToast('Session déconnectée');
                 }}
                 style={{
                   background: '#fef2f2',
@@ -1969,6 +1995,7 @@ export default function App() {
           <>
             <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
               Bienvenue sur <strong>Muziki</strong>
+              {apiSession?.associationName ? <> · Association : <strong>{apiSession.associationName}</strong></> : ''}
             </p>
 
             <div
@@ -2040,9 +2067,9 @@ export default function App() {
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') naviguer(role.target[0], role.target[1]);
+                  if (e.key === 'Enter' || e.key === ' ') ouvrirAccesCentral(role.target);
                 }}
-                onClick={() => naviguer(role.target[0], role.target[1])}
+                onClick={() => ouvrirAccesCentral(role.target)}
                 style={{
                   ...cardStyle,
                   border: `2px solid ${role.color.primary}`,
@@ -2081,90 +2108,10 @@ export default function App() {
               <div style={{ ...cardStyle, borderTop: `6px solid ${colors.membre.primary}` }}>
                 <h2 style={{ margin: '0 0 6px 0', color: colors.membre.text }}>Espace Membre</h2>
                 <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: '#64748b' }}>
-                  Connectez-vous avec le mot de passe remis par le Président.
+                  Utilisez l’espace central Connexion - Inscription pour accéder à votre association.
                 </p>
-                <input
-                  placeholder="Adresse e-mail"
-                  type="email"
-                  value={memberLoginName}
-                  onChange={(e) => setMemberLoginName(e.target.value)}
-                  style={inputStyle}
-                />
-                <input
-                  placeholder="Mot de passe initial"
-                  type="password"
-                  value={memberLoginPassword}
-                  onChange={(e) => setMemberLoginPassword(e.target.value)}
-                  style={inputStyle}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const email = memberLoginName.trim().toLowerCase();
-                    if (!email || !memberLoginPassword) {
-                      showToast('Adresse e-mail et mot de passe requis');
-                      return;
-                    }
-                    (async () => {
-                      let sessionData = null;
-                      try {
-                        let associationId = '';
-                        try {
-                          const saved = JSON.parse(localStorage.getItem('muziki_api_session') || 'null');
-                          associationId = saved?.associationId || '';
-                        } catch {}
-                        const response = await fetch(`${API}/api/member-portal/login`, {
-                          method: 'POST',
-                          headers: {
-                            'Content-Type': 'application/json',
-                            ...(associationId ? { 'X-Association-ID': associationId } : {}),
-                          },
-                          body: JSON.stringify({ identifier: email, password: memberLoginPassword, association_id: associationId }),
-                        });
-                        const data = await response.json().catch(() => ({}));
-                        if (response.ok && data.member) {
-                          sessionData = data;
-                          try { localStorage.setItem('muziki_member_api_session', JSON.stringify(data)); } catch {}
-                        } else if (response.status === 401) {
-                          showToast('Adresse e-mail ou mot de passe membre incorrect.');
-                          return;
-                        }
-                      } catch {}
-
-                      if (sessionData?.member) {
-                        const member = {
-                          id: sessionData.member.id,
-                          nom: `${sessionData.member.first_name || ''} ${sessionData.member.last_name || ''}`.trim(),
-                          email: sessionData.member.email,
-                          statut: sessionData.member.status === 'actif' ? 'paye' : 'retard',
-                        };
-                        setMemberSession(member);
-                        setMemberMustChangePassword(Boolean(sessionData.mustChangePassword));
-                        setMemberLoginPassword('');
-                        return;
-                      }
-
-                      const found = membres.find((m) =>
-                        (m?.email || '').trim().toLowerCase() === email
-                      );
-                      if (!found) {
-                        showToast('Adresse e-mail membre introuvable');
-                        return;
-                      }
-                      const key = String(found.id || found.nom).trim().toLowerCase();
-                      const credential = memberCredentials[key];
-                      if (!credential || credential.password !== memberLoginPassword) {
-                        showToast('Adresse e-mail ou mot de passe membre incorrect.');
-                        return;
-                      }
-                      setMemberSession(found);
-                      setMemberMustChangePassword(!credential.changed);
-                      setMemberLoginPassword('');
-                    })();
-                  }}
-                  style={btnPrimary(colors.membre.primary)}
-                >
-                  Se connecter
+                <button type="button" onClick={() => ouvrirAccesCentral(['membre', 'dashboard_membre'])} style={btnPrimary(colors.membre.primary)}>
+                  Connexion - Inscription
                 </button>
               </div>
             ) : memberMustChangePassword ? (
@@ -2647,38 +2594,6 @@ export default function App() {
                   ) : (
                     <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun logo PNG enregistré.</p>
                   )}
-                </div>
-
-                <div style={{ ...cardStyle, borderTop: '6px solid #dc2626' }}>
-                  <h3 style={{ margin: '0 0 10px 0', color: '#991b1b' }}>Mots de passe du bureau</h3>
-                  {['president', 'tresorier', 'secretaire'].map((role) => (
-                    <div key={role} style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-                      <strong style={{ fontSize: '12px', textTransform: 'capitalize' }}>{role}</strong>
-                      <input
-                        type="password"
-                        placeholder="Nouveau mot de passe"
-                        value={bureauResetDraft[role]}
-                        onChange={(e) => setBureauResetDraft((prev) => ({ ...prev, [role]: e.target.value }))}
-                        style={{ ...inputStyle, marginBottom: 0 }}
-                      />
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = { ...bureauCredentials };
-                      ['president', 'tresorier', 'secretaire'].forEach((role) => {
-                        if (bureauResetDraft[role].trim().length >= 6) next[role] = bureauResetDraft[role].trim();
-                      });
-                      setBureauCredentials(next);
-                      try { localStorage.setItem('muziki_bureau_credentials', JSON.stringify(next)); } catch {}
-                      setBureauResetDraft({ president: '', tresorier: '', secretaire: '' });
-                      showToast('Mots de passe du bureau réinitialisés');
-                    }}
-                    style={btnPrimary('#dc2626')}
-                  >
-                    Réinitialiser les mots de passe renseignés
-                  </button>
                 </div>
 
                 <div style={{ ...cardStyle, borderTop: '6px solid #0ea5e9' }}>
@@ -4290,12 +4205,47 @@ export default function App() {
         >
           <div style={{ ...cardStyle, width: '100%', maxWidth: '420px', maxHeight: '86vh', overflowY: 'auto', margin: 0 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <h2 style={{ margin: 0, fontSize: '18px' }}>{modeAcces === 'connexion' ? 'Connexion' : 'Inscription'}</h2>
+              <h2 style={{ margin: 0, fontSize: '18px' }}>
+                {modeAcces === 'oubli' ? 'Mot de passe oublié' : modeAcces === 'connexion' ? 'Connexion' : 'Inscription'}
+              </h2>
               <button type="button" onClick={() => setModalAcces(null)} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', padding: '5px 9px', cursor: 'pointer' }}>
                 Fermer
               </button>
             </div>
-            {modeAcces === 'inscription' ? (
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '14px' }}>
+              <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary(modeAcces === 'connexion' ? '#0f766e' : '#e2e8f0'), color: modeAcces === 'connexion' ? '#fff' : '#334155', flex: 1, marginBottom: 0, padding: '8px' }}>Connexion</button>
+              <button type="button" onClick={() => { setModeAcces('inscription'); setLoginFeedback(''); }} style={{ ...btnPrimary(modeAcces === 'inscription' ? '#0f766e' : '#e2e8f0'), color: modeAcces === 'inscription' ? '#fff' : '#334155', flex: 1, marginBottom: 0, padding: '8px' }}>Inscription</button>
+            </div>
+            {modeAcces === 'oubli' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const email = loginId.trim().toLowerCase();
+                  if (!email) {
+                    setLoginFeedback('Saisissez votre adresse e-mail.');
+                    return;
+                  }
+                  setLoginFeedback('Demande de réinitialisation en cours…');
+                  try {
+                    const result = await apiForgotPassword(email);
+                    setLoginFeedback(result.message || 'Si ce compte existe, un e-mail de réinitialisation a été envoyé.');
+                  } catch (error) {
+                    setLoginFeedback(error.message || 'Réinitialisation temporairement indisponible. Contactez le support.');
+                  }
+                }}
+              >
+                <p style={{ margin: '0 0 10px', fontSize: '12px', lineHeight: 1.5, color: '#64748b' }}>
+                  Saisissez l’adresse e-mail du compte. Un lien de renouvellement vous sera envoyé si le compte existe.
+                </p>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Adresse e-mail
+                  <input type="email" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
+                </label>
+                {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
+                <button type="submit" style={btnPrimary('#0f766e')}>Envoyer le lien de réinitialisation</button>
+                <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary('#e2e8f0'), color: '#334155' }}>Retour à la connexion</button>
+              </form>
+            ) : modeAcces === 'inscription' ? (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -4398,7 +4348,28 @@ export default function App() {
                   }
                   try {
                     const session = await apiLoginWithEmail(email, loginPassword);
+                    setApiSession(session);
                     setLoginFeedback(session.accessToken ? 'Connexion réussie.' : 'Session ouverte.');
+                    setLoginPassword('');
+                    const routesParRole = {
+                      president: ['president', 'dashboard'],
+                      tresorier: ['tresorier', 'dashboard_tresorier'],
+                      treasurer: ['tresorier', 'dashboard_tresorier'],
+                      secretaire: ['secretaire', 'odj_pv'],
+                      secretary: ['secretaire', 'odj_pv'],
+                      membre: ['membre', 'dashboard_membre'],
+                      member: ['membre', 'dashboard_membre'],
+                    };
+                    const role = String(session.role || '').toLowerCase();
+                    const destination = routesParRole[role] || destinationConnexion;
+                    if (['membre', 'member'].includes(role)) {
+                      setMemberSession({ id: session.userId || email, nom: email, email });
+                    }
+                    await chargerDonnees();
+                    if (destination) naviguer(destination[0], destination[1], session);
+                    setDestinationConnexion(null);
+                    setModalAcces(null);
+                    showToast(session.associationName ? `Connecté à ${session.associationName}` : 'Connexion réussie.');
                     return;
                   } catch (error) {
                     if (error.status === 401) {
@@ -4431,6 +4402,13 @@ export default function App() {
                   Mot de passe
                   <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required style={inputStyle} />
                 </label>
+                <button
+                  type="button"
+                  onClick={() => { setModeAcces('oubli'); setLoginFeedback(''); }}
+                  style={{ border: 0, background: 'transparent', color: '#0f766e', fontWeight: '700', padding: 0, margin: '0 0 12px', cursor: 'pointer' }}
+                >
+                  J’ai oublié mon mot de passe
+                </button>
                 {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
                 <button type="submit" style={btnPrimary('#0f766e')}>Se connecter</button>
               </form>
@@ -4795,103 +4773,6 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {pendingBureauModule && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15,23,42,0.62)',
-            zIndex: 130,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const email = bureauLoginEmail.trim().toLowerCase();
-              if (!email || !bureauLoginPassword) {
-                showToast('Adresse e-mail et mot de passe requis');
-                return;
-              }
-              (async () => {
-                try {
-                  const session = await apiLoginWithEmail(email, bureauLoginPassword);
-                  const role = String(session.role || '').toLowerCase();
-                  const roleMatches = pendingBureauModule === 'president'
-                    ? role === 'president'
-                    : pendingBureauModule === 'tresorier'
-                    ? ['tresorier', 'treasurer'].includes(role)
-                    : ['secretaire', 'secretary'].includes(role);
-                  if (role && !roleMatches) {
-                    showToast(`Ce compte n'est pas affecté au module ${pendingBureauModule}.`);
-                    return;
-                  }
-                  setBureauSessions((prev) => ({ ...prev, [pendingBureauModule]: true }));
-                } catch (error) {
-                  if (error.status === 401) {
-                    showToast('Adresse e-mail ou mot de passe incorrect.');
-                    return;
-                  }
-                  if (bureauLoginPassword === bureauCredentials[pendingBureauModule]) {
-                    setBureauSessions((prev) => ({ ...prev, [pendingBureauModule]: true }));
-                  } else {
-                    showToast('API indisponible : utilisez les identifiants locaux enregistrés.');
-                    return;
-                  }
-                }
-                const module = pendingBureauModule;
-                setPendingBureauModule(null);
-                setBureauLoginEmail('');
-                setBureauLoginPassword('');
-                const targets = {
-                  president: ['president', 'dashboard'],
-                  tresorier: ['tresorier', 'dashboard_tresorier'],
-                  secretaire: ['secretaire', 'odj_pv'],
-                };
-                const target = { vue: module, sousPage: targets[module][1] };
-                const suite = historique.slice(0, indexHist + 1);
-                suite.push(target);
-                setHistorique(suite);
-                setIndexHist(suite.length - 1);
-              })();
-            }}
-            style={{ ...cardStyle, width: '100%', maxWidth: '380px', margin: 0, borderTop: `6px solid ${colors[pendingBureauModule]?.primary || '#2563eb'}` }}
-          >
-            <h2 style={{ margin: '0 0 8px 0', fontSize: '18px' }}>
-              Accès {pendingBureauModule === 'tresorier' ? 'Trésorier' : pendingBureauModule === 'secretaire' ? 'Secrétaire' : 'Président'}
-            </h2>
-            <input
-              type="email"
-              placeholder="Adresse e-mail"
-              value={bureauLoginEmail}
-              onChange={(e) => setBureauLoginEmail(e.target.value)}
-              style={inputStyle}
-              autoFocus
-              required
-            />
-            <input
-              type="password"
-              placeholder="Mot de passe du module"
-              value={bureauLoginPassword}
-              onChange={(e) => setBureauLoginPassword(e.target.value)}
-              style={inputStyle}
-              required
-            />
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button type="button" onClick={() => setPendingBureauModule(null)} style={{ ...btnPrimary('#64748b'), flex: 1, marginBottom: 0 }}>
-                Annuler
-              </button>
-              <button type="submit" style={{ ...btnPrimary('#0f766e'), flex: 1, marginBottom: 0 }}>
-                Se connecter
-              </button>
-            </div>
-          </form>
         </div>
       )}
 
@@ -5430,10 +5311,7 @@ export default function App() {
         <button
           type="button"
           title="Administration"
-          onClick={() => {
-            setPendingBureauModule('president');
-            setBureauLoginPassword('');
-          }}
+          onClick={() => ouvrirAccesCentral(['president', 'dashboard'])}
           style={{
             position: 'absolute',
             right: '10px',

@@ -115,7 +115,9 @@ function createAccessToken(user) {
   return {
     accessToken: `${unsignedToken}.${signature}`,
     associationId: user.association_id,
+    associationName: user.association_name || user.associationName || null,
     role: user.role,
+    userId: user.id,
     expiresAt: expiresAt * 1000,
   };
 }
@@ -184,7 +186,11 @@ async function requireAssociation(req, res, next) {
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE
-         AND (u.email_verified_at IS NOT NULL OR (u.unverified_demo = TRUE AND u.role = 'president'))`,
+         AND (
+           u.email_verified_at IS NOT NULL
+           OR (u.unverified_demo = TRUE AND u.role = 'president')
+           OR u.role = 'super_admin'
+         )`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
@@ -493,10 +499,16 @@ app.post("/api/auth/login", async (req, res) => {
 
   try {
     const result = await pool.query(
-      `SELECT id, association_id, role, password_hash, session_version
-       FROM users
-       WHERE LOWER(login_id) = LOWER($1) AND is_active = TRUE
-         AND (email_verified_at IS NOT NULL OR (unverified_demo = TRUE AND role = 'president'))
+      `SELECT u.id, u.association_id, u.role, u.password_hash, u.session_version,
+              a.name AS association_name
+       FROM users u
+       JOIN associations a ON a.id = u.association_id
+       WHERE LOWER(u.login_id) = LOWER($1) AND u.is_active = TRUE
+         AND (
+           u.email_verified_at IS NOT NULL
+           OR (u.unverified_demo = TRUE AND u.role = 'president')
+           OR u.role = 'super_admin'
+         )
        LIMIT 1`,
       [loginId],
     );
