@@ -5,6 +5,9 @@ import LangevincomButton from "./components/LangevincomButton";
 
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
 import { ACCESS_STATE_STORAGE_KEY, authenticateMainLogin } from "./auth/muzikiAuth";
+import { canOpenApiModule } from "./auth/moduleAccess";
+import RoleModuleOverview from "./components/RoleModuleOverview";
+import SuperAdmin from "./components/SuperAdmin";
 
 const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
@@ -20,6 +23,13 @@ const COTISATION_MENSUELLE = 2000;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+
+const formaterMonnaie = (value, currency = "EUR") =>
+  new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: ["EUR", "USD", "GBP"].includes(currency) ? currency : "EUR",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
 
 const MOIS_LISTE = [
   'Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin',
@@ -42,7 +52,7 @@ const FAQ_ITEMS = [
   },
   {
     q: '2. Quelles sont les nouveautes dans le menu President ?',
-    r: 'Le menu President se concentre sur Dashboard et ODJ & PV avec votes flash de reunion pour un pilotage clair.',
+    r: 'Le menu President se concentre sur le Dashboard et Ordre du jour et procès-verbal avec votes flash de reunion pour un pilotage clair.',
   },
   {
     q: '3. Ou sont conservees les donnees locales ?',
@@ -90,9 +100,9 @@ function genererReponseIA(question) {
     return 'L application lit VITE_API_URL si defini (sinon http://localhost:8000), ideal pour basculer vers un serveur de production.';
   }
   if (txt.includes('vote') || txt.includes('odj') || txt.includes('pv')) {
-    return 'Dans ODJ & PV, vous pouvez lancer un vote flash (Pour / Contre / Abstention) pendant une reunion.';
+    return 'Dans Ordre du jour et procès-verbal, vous pouvez lancer un vote flash (Pour / Contre / Abstention) pendant une reunion.';
   }
-  return 'Je peux vous aider sur : Modifier/Contacter, Radar & Simulateur What-If, Vote flash ODJ/PV, deploiement VITE_API_URL et rapports.';
+  return 'Je peux vous aider sur : Modifier/Contacter, Radar & Simulateur What-If, Vote flash Ordre du jour et procès-verbal, deploiement VITE_API_URL et rapports.';
 }
 
 function nettoyerArchivesExpirees(liste) {
@@ -466,6 +476,7 @@ export default function App() {
     }
   });
   const [modalAcces, setModalAcces] = useState(null);
+  const [superAdminOuvert, setSuperAdminOuvert] = useState(false);
   const [modeAcces, setModeAcces] = useState('connexion');
   const [apiSession, setApiSession] = useState(() => lireSessionApi());
   const [destinationConnexion, setDestinationConnexion] = useState(null);
@@ -564,7 +575,7 @@ export default function App() {
   const [simRecouvrementPct, setSimRecouvrementPct] = useState(80);
   const [simAjustementCaisse, setSimAjustementCaisse] = useState(0);
 
-  // Vote flash en réunion (ODJ & PV)
+  // Vote flash en réunion (Ordre du jour et procès-verbal)
   const [motionVote, setMotionVote] = useState('Adoption du budget mensuel');
   const [votesPour, setVotesPour] = useState(0);
   const [votesContre, setVotesContre] = useState(0);
@@ -710,6 +721,10 @@ export default function App() {
       ouvrirAccesCentral([nouvelleVue, nouvelleSousPage]);
       return;
     }
+    if (nouvelleVue !== 'hub' && !canOpenApiModule(sessionActive, nouvelleVue)) {
+      showToast(`Ce compte ne peut accéder qu’à son module ${String(sessionActive?.role || '').toLowerCase()}.`);
+      return;
+    }
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
     if (courant.vue === cible.vue && courant.sousPage === cible.sousPage) return;
     const suite = historique.slice(0, indexHist + 1);
@@ -768,6 +783,11 @@ export default function App() {
       return;
     }
     if (indexHist > 0) {
+      const cible = historique[indexHist - 1];
+      if (!cible || (cible.vue !== 'hub' && !canOpenApiModule(apiSession, cible.vue))) {
+        showToast('Accès refusé à ce module pour le compte connecté.');
+        return;
+      }
       setIndexHist(indexHist - 1);
     } else if (vue !== 'hub') {
       naviguer('hub', 'dashboard');
@@ -776,6 +796,11 @@ export default function App() {
 
   const allerAvant = () => {
     if (indexHist < historique.length - 1) {
+      const cible = historique[indexHist + 1];
+      if (cible && cible.vue !== 'hub' && !canOpenApiModule(apiSession, cible.vue)) {
+        showToast('Accès refusé à ce module pour le compte connecté.');
+        return;
+      }
       setIndexHist(indexHist + 1);
       setMembreSelectionne(null);
       setEtatFinancierMembre(null);
@@ -2023,12 +2048,61 @@ export default function App() {
             >
               Connexion - Inscription
             </button>
+            {String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
+              <>
+                <select
+                  value={String(apiSession.loginId || loginId || 'langevincom@gmail.com').toLowerCase()}
+                  onChange={(e) => {
+                    setLoginId(e.target.value);
+                    setLoginPassword('');
+                    setModeAcces('connexion');
+                    setLoginFeedback(`Authentification requise pour basculer vers ${e.target.value}.`);
+                    setDestinationConnexion(null);
+                    setModalAcces('basculer');
+                  }}
+                  aria-label="Basculer de compte"
+                  title="Bascule rapide de compte"
+                  style={{
+                    maxWidth: '180px',
+                    border: '1px solid #7c3aed',
+                    borderRadius: '8px',
+                    background: '#f5f3ff',
+                    color: '#5b21b6',
+                    padding: '5px 7px',
+                    fontSize: '11px',
+                    fontWeight: '700',
+                  }}
+                >
+                  <option value="langevincom@gmail.com">langevincom@gmail.com</option>
+                  <option value="lakembe4@yahoo.fr">lakembe4@yahoo.fr</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSuperAdminOuvert(true)}
+                  style={{
+                    background: '#7c3aed',
+                    border: '1px solid #7c3aed',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    color: '#fff',
+                    padding: '5px 9px',
+                    fontWeight: '700',
+                  }}
+                >
+                  Console de supervision
+                </button>
+              </>
+            )}
             {apiSession && (
               <button
                 type="button"
                 onClick={() => {
                   setApiSession(null);
                   setMemberSession(null);
+                  setSuperAdminOuvert(false);
+                  setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
+                  setIndexHist(0);
                   try { localStorage.removeItem('muziki_api_session'); } catch {}
                   delete axios.defaults.headers.common.Authorization;
                   delete axios.defaults.headers.common['X-Association-ID'];
@@ -2098,7 +2172,7 @@ export default function App() {
                 </span>
               </div>
               <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
-                Projection 30j : <strong>{projection30j.toLocaleString()} ${deviseDefaut}</strong> • API :{' '}
+                Projection 30j : <strong>{formaterMonnaie(projection30j, deviseDefaut)}</strong> • API :{' '}
                 <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
               </p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -2147,6 +2221,15 @@ export default function App() {
               <div
                 key={role.key}
                 aria-label={`${role.label}, illustration décorative`}
+                role="button"
+                tabIndex={0}
+                onClick={() => naviguer(role.key, role.target[1])}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    naviguer(role.key, role.target[1]);
+                  }
+                }}
                 style={{
                   ...cardStyle,
                   border: `2px solid ${role.color.primary}`,
@@ -2320,10 +2403,29 @@ export default function App() {
           </div>
         )}
 
-        {/* MENU PRESIDENT (uniquement Dashboard et ODJ & PV) */}
+        {/* MENU PRESIDENT (Dashboard et Ordre du jour et procès-verbal) */}
         {vue === 'president' && (
           <>
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+            <RoleModuleOverview
+              role="Président"
+              accent={colors.president.primary}
+              title="Pilotage de l’association"
+              ticker={`${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${scoreSanteFinanciere}/100`}
+              metrics={[
+                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
+                { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
+                { label: 'Membres à jour', value: membresAJour.length, color: '#059669', background: '#ecfdf5' },
+                { label: 'Projection 30 jours', value: formaterMonnaie(projection30j, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
+              ]}
+              menus={[
+                { key: 'dashboard', title: 'Tableau de bord présidentiel', description: 'Synthèse des membres, de la trésorerie et des indicateurs de santé.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('president', 'dashboard') },
+                { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Votes, ordres du jour, procès-verbaux et décisions de réunion.', actionLabel: 'Consulter Ordre du jour et procès-verbal', onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'settings', title: 'Paramètres de l’association', description: 'Logo PNG, configuration de l’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
+                { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, documents publiés et transparence financière.', actionLabel: 'Voir la synthèse financière', onClick: () => naviguer('president', 'dashboard') },
+              ]}
+              onOpenSettings={() => naviguer('president', 'parametres')}
+            />
+            <div style={{ display: 'flex', gap: '8px', margin: '14px 0' }}>
               <button
                 onClick={() => naviguer('president', 'dashboard')}
                 style={{
@@ -2348,20 +2450,7 @@ export default function App() {
                   padding: '10px 8px',
                 }}
               >
-                ODJ &amp; PV
-              </button>
-              <button
-                onClick={() => naviguer('president', 'parametres')}
-                style={{
-                  ...btnPrimary('#7c3aed'),
-                  flex: 1,
-                  marginBottom: 0,
-                  opacity: sousPage === 'parametres' ? 1 : 0.65,
-                  fontSize: '12px',
-                  padding: '10px 8px',
-                }}
-              >
-                Paramètres
+                Ordre du jour et procès-verbal
               </button>
             </div>
 
@@ -2394,7 +2483,7 @@ export default function App() {
                       Solde du compte
                     </p>
                     <p style={{ fontSize: '18px', fontWeight: '800', margin: '4px 0', color: '#1e293b' }}>
-                      {soldeCompte.toLocaleString()} ${deviseDefaut}
+                      {formaterMonnaie(soldeCompte, deviseDefaut)}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0 }}>
@@ -2421,7 +2510,7 @@ export default function App() {
                       Projection 30j
                     </p>
                     <p style={{ fontSize: '15px', fontWeight: '800', margin: '3px 0 0 0', color: '#047857' }}>
-                      {projection30j.toLocaleString()} ${deviseDefaut}
+                      {formaterMonnaie(projection30j, deviseDefaut)}
                     </p>
                   </div>
                 </div>
@@ -2432,7 +2521,7 @@ export default function App() {
                   </p>
                   <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
                     Taux de recouvrement actuel : <strong>{tauxRecouvrementPct}%</strong> • Prets en cours :{' '}
-                    <strong>{totalPretsEnCours.toLocaleString()} ${deviseDefaut}</strong> • Documents publies :{' '}
+                    <strong>{formaterMonnaie(totalPretsEnCours, deviseDefaut)}</strong> • Documents publies :{' '}
                     <strong>{docs.length}</strong>.
                   </p>
                   <button
@@ -2449,7 +2538,7 @@ export default function App() {
                       cursor: 'pointer',
                     }}
                   >
-                    Consulter ODJ &amp; PV ({docs.length})
+                    Consulter Ordre du jour et procès-verbal ({docs.length})
                   </button>
                 </div>
               </>
@@ -2776,6 +2865,24 @@ export default function App() {
         {/* MENU TRESORIER DYNAMIQUE, TRANSPARENT & PREDICTIF */}
         {vue === 'tresorier' && (
           <>
+            <RoleModuleOverview
+              role="Trésorier"
+              accent={colors.tresorier.primary}
+              title="Trésorerie, cotisations et rapports"
+              ticker={`Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)} /// Recouvrement : ${tauxRecouvrementPct}% /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
+              metrics={[
+                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
+                { label: 'Recouvrement', value: `${tauxRecouvrementPct}%`, color: '#2563eb', background: '#eff6ff' },
+                { label: 'Reste net', value: formaterMonnaie(resteNetEstime, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Dépenses', value: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+              ]}
+              menus={[
+                { key: 'pilotage', title: 'Pilotage et projection', description: 'Radar à 30 jours, score financier, recouvrement et audit.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('tresorier', 'dashboard_tresorier') },
+                { key: 'cotisations', title: 'Cotisations et encaissements', description: 'Suivi des membres, paiements, reçus et tableaux annuels.', actionLabel: 'Ouvrir les cotisations', onClick: () => naviguer('tresorier', 'cotisations') },
+                { key: 'engagements', title: 'Prêts, dettes et dépenses', description: 'Gestion des engagements, dépenses et contrôles de caisse.', actionLabel: 'Ouvrir prêts et dépenses', onClick: () => naviguer('tresorier', 'prets') },
+                { key: 'rapports', title: 'Banque et rapports', description: 'Liaison bancaire, préparation des réunions, export et WhatsApp.', actionLabel: 'Ouvrir banque et rapports', onClick: () => naviguer('tresorier', 'banque_rapport') },
+              ]}
+            />
             <div style={{ display: 'flex', gap: '5px', marginBottom: '14px', flexWrap: 'wrap' }}>
               <button
                 onClick={() => naviguer('tresorier', 'dashboard_tresorier')}
@@ -2856,10 +2963,10 @@ export default function App() {
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: '13px', fontWeight: '700' }}>
-                    Solde estime a 30 jours : {projection30j.toLocaleString()} ${deviseDefaut}
+                    Solde estime a 30 jours : {formaterMonnaie(projection30j, deviseDefaut)}
                   </p>
                   <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
-                    Base sur {membres.length} membres ({COTISATION_MENSUELLE.toLocaleString()} ${deviseDefaut}/mois) et {tauxRecouvrementPct}% de recouvrement.
+                    Base sur {membres.length} membres ({formaterMonnaie(COTISATION_MENSUELLE, deviseDefaut)}/mois) et {tauxRecouvrementPct}% de recouvrement.
                   </p>
                 </div>
 
@@ -2900,7 +3007,7 @@ export default function App() {
                       SOLDE DU COMPTE
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {soldeCompte.toLocaleString()} ${deviseDefaut}
+                      {formaterMonnaie(soldeCompte, deviseDefaut)}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
@@ -2908,7 +3015,7 @@ export default function App() {
                       RESTE NET HORS PRETS
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {resteNetEstime.toLocaleString()} ${deviseDefaut}
+                      {formaterMonnaie(resteNetEstime, deviseDefaut)}
                     </p>
                   </div>
                 </div>
@@ -2919,7 +3026,7 @@ export default function App() {
                       PRETS / DETTES ACTIFS
                     </p>
                     <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#b45309' }}>
-                      {totalPretsEnCours.toLocaleString()} ${deviseDefaut} ({prets.length})
+                      {formaterMonnaie(totalPretsEnCours, deviseDefaut)} ({prets.length})
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
@@ -2927,7 +3034,7 @@ export default function App() {
                       DEPENSES TOTALES
                     </p>
                     <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#dc2626' }}>
-                      {totalDepensesEnCours.toLocaleString()} ${deviseDefaut} ({depenses.length})
+                      {formaterMonnaie(totalDepensesEnCours, deviseDefaut)} ({depenses.length})
                     </p>
                   </div>
                 </div>
@@ -3159,7 +3266,7 @@ export default function App() {
                       SOLDE TEMPS REEL
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {soldeCompte.toLocaleString()} ${deviseDefaut}
+                      {formaterMonnaie(soldeCompte, deviseDefaut)}
                     </p>
                   </div>
                   <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
@@ -3167,7 +3274,7 @@ export default function App() {
                       TOTAL COTISATIONS
                     </p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}
+                      {formaterMonnaie(totalCotisationsGlobales, deviseDefaut)}
                     </p>
                   </div>
                 </div>
@@ -3272,7 +3379,7 @@ export default function App() {
                                   color: estAJour ? '#047857' : '#c2410c',
                                 }}
                               >
-                                {totalMembre.toLocaleString()} ${deviseDefaut}
+                                {formaterMonnaie(totalMembre, deviseDefaut)}
                               </td>
                             </tr>
                           );
@@ -3411,7 +3518,7 @@ export default function App() {
                               margin: '2px 0 0 0',
                             }}
                           >
-                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {totalMembre.toLocaleString()} ${deviseDefaut}
+                            {estAJour ? 'A JOUR' : 'NON A JOUR'} • Total : {formaterMonnaie(totalMembre, deviseDefaut)}
                           </p>
                           <p style={{ fontSize: '11px', color: '#475569', margin: '2px 0 0 0' }}>
                             Mois cotises ({moisMembre.length}) :{' '}
@@ -3505,7 +3612,7 @@ export default function App() {
             {sousPage === 'prets' && (
               <>
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
-                  Prets et dettes en cours ({prets.length}) — Total : {Number(totalPretsEnCours).toLocaleString()} ${deviseDefaut}
+                  Prets et dettes en cours ({prets.length}) — Total : {formaterMonnaie(totalPretsEnCours, deviseDefaut)}
                 </h3>
                 {prets.length === 0 ? (
                   <div style={cardStyle}>
@@ -3517,7 +3624,7 @@ export default function App() {
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <strong>{p.nom_membre}</strong>
                         <span style={{ fontWeight: '700', color: '#b45309' }}>
-                          {Number(p.montant).toLocaleString()} ${deviseDefaut}
+                          {formaterMonnaie(p.montant, deviseDefaut)}
                         </span>
                       </div>
                       <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>
@@ -3539,7 +3646,7 @@ export default function App() {
                     required
                   />
                   <input
-                    placeholder="Montant (${deviseDefaut})"
+                    placeholder={`Montant (${deviseDefaut})`}
                     type="number"
                     value={pretMontant}
                     onChange={(e) => setPretMontant(e.target.value)}
@@ -3560,7 +3667,7 @@ export default function App() {
 
                 <form onSubmit={ajouterDepense} style={cardStyle}>
                   <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
-                    Enregistrer une depense ({Number(totalDepensesEnCours).toLocaleString()} ${deviseDefaut})
+                    Enregistrer une depense ({formaterMonnaie(totalDepensesEnCours, deviseDefaut)})
                   </p>
                   <input
                     placeholder="Motif"
@@ -3570,7 +3677,7 @@ export default function App() {
                     required
                   />
                   <input
-                    placeholder="Montant (${deviseDefaut})"
+                    placeholder={`Montant (${deviseDefaut})`}
                     type="number"
                     value={depMontant}
                     onChange={(e) => setDepMontant(e.target.value)}
@@ -3587,7 +3694,7 @@ export default function App() {
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontSize: '13px', fontWeight: '600' }}>{d.motif}</span>
                       <span style={{ fontSize: '13px', fontWeight: '700', color: '#dc2626' }}>
-                        -{Number(d.montant).toLocaleString()} ${deviseDefaut}
+                        -{formaterMonnaie(d.montant, deviseDefaut)}
                       </span>
                     </div>
                   </div>
@@ -3748,6 +3855,24 @@ export default function App() {
         {/* MENU SECRETAIRE */}
         {vue === 'secretaire' && (
           <>
+            <RoleModuleOverview
+              role="Secrétaire"
+              accent={colors.secretaire.primary}
+              title="Administration et vie associative"
+              ticker={`${membres.length} membre(s) actifs /// ${ordresDuJour.length} ordre(s) du jour /// ${comptesRendus.length} procès-verbal(aux) /// Prochaine réunion : ${dateReunion}`}
+              metrics={[
+                { label: 'Membres actifs', value: membres.length, color: colors.secretaire.text, background: colors.secretaire.bg },
+                { label: 'Ordres du jour', value: ordresDuJour.length, color: '#2563eb', background: '#eff6ff' },
+                { label: 'Procès-verbaux', value: comptesRendus.length, color: '#0f766e', background: '#f0fdfa' },
+                { label: 'Absences suivies', value: absences.length, color: '#dc2626', background: '#fef2f2' },
+              ]}
+              menus={[
+                { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Historique des réunions, convocations, décisions et documents publiés.', actionLabel: 'Consulter les réunions', onClick: () => naviguer('secretaire', 'odj_pv') },
+                { key: 'membres', title: 'Membres et présences', description: 'Création, recherche, profils, présences, absences et archives.', actionLabel: 'Gérer les membres', onClick: () => naviguer('secretaire', 'membres') },
+                { key: 'documents', title: 'Publication de documents', description: 'Créer et diffuser les ordres du jour, procès-verbaux et activités.', actionLabel: 'Publier un document', onClick: () => naviguer('secretaire', 'docs') },
+                { key: 'agenda', title: 'Agenda et communications', description: 'Prochaine réunion, rappels, informations et coordination avec le bureau.', actionLabel: 'Ouvrir Ordre du jour et procès-verbal', onClick: () => naviguer('secretaire', 'odj_pv') },
+              ]}
+            />
             <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
               <button
                 onClick={() => naviguer('secretaire', 'odj_pv')}
@@ -3761,7 +3886,7 @@ export default function App() {
                   padding: '9px 6px',
                 }}
               >
-                ODJ &amp; PV Ant.
+                Ordre du jour et procès-verbal
               </button>
               <button
                 onClick={() => naviguer('secretaire', 'membres')}
@@ -4266,6 +4391,17 @@ export default function App() {
         )}
       </main>
 
+      {superAdminOuvert && String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
+        <SuperAdmin
+          api={API}
+          headers={() => ({
+            Authorization: `Bearer ${apiSession.accessToken}`,
+            ...(apiSession.associationId ? { 'X-Association-ID': apiSession.associationId } : {}),
+          })}
+          onClose={() => setSuperAdminOuvert(false)}
+        />
+      )}
+
       {modalAcces && (
         <div
           onClick={(e) => e.target === e.currentTarget && setModalAcces(null)}
@@ -4455,7 +4591,12 @@ export default function App() {
                       setMemberSession({ id: normalizedSession.userId || email, nom: email, email });
                     }
                     await chargerDonnees();
-                    if (destination) naviguer(destination[0], destination[1], normalizedSession);
+                    if (destination) {
+                      const nextHistory = [{ vue: destination[0], sousPage: destination[1] }];
+                      setHistorique(nextHistory);
+                      setIndexHist(0);
+                      setMembreSelectionne(null);
+                    }
                     setDestinationConnexion(null);
                     setModalAcces(null);
                     showToast(normalizedSession.associationName ? `Connecté à ${normalizedSession.associationName}` : 'Connexion réussie.');
@@ -5175,7 +5316,7 @@ export default function App() {
             </p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
               Cotisations totales versees :{' '}
-              <strong>{(etatFinancierMembre._totalCotise || 0).toLocaleString()} ${deviseDefaut}</strong>
+              <strong>{formaterMonnaie(etatFinancierMembre._totalCotise, deviseDefaut)}</strong>
             </p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
               Mois cotises :{' '}
@@ -5187,7 +5328,7 @@ export default function App() {
             </p>
             <p style={{ margin: '4px 0 14px 0', fontSize: '13px' }}>
               Prets / dettes en cours :{' '}
-              <strong>{getTotalPretsDuMembre(etatFinancierMembre.nom).toLocaleString()} ${deviseDefaut}</strong>
+              <strong>{formaterMonnaie(getTotalPretsDuMembre(etatFinancierMembre.nom), deviseDefaut)}</strong>
             </p>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
@@ -5302,14 +5443,14 @@ export default function App() {
                 }}
               >
                 <p style={{ margin: '0 0 4px 0', fontSize: '12px', fontWeight: '800', color: '#991b1b' }}>
-                  ALERTE : PRET / DETTE EN COURS ({totalDetteMembreRetrait.toLocaleString()} ${deviseDefaut})
+                  ALERTE : PRET / DETTE EN COURS ({formaterMonnaie(totalDetteMembreRetrait, deviseDefaut)})
                 </p>
                 <p style={{ margin: '0 0 8px 0', fontSize: '11px', color: '#7f1d1d', lineHeight: 1.4 }}>
                   Ce membre a {pretsMembreRetrait.length} engagement(s) financier(s) non soldé(s) :
                 </p>
                 {pretsMembreRetrait.map((p, idxP) => (
                   <p key={p.id || idxP} style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#991b1b' }}>
-                    • {Number(p.montant || 0).toLocaleString()} ${deviseDefaut} — {p.motif || 'Pret / dette'}
+                    • {formaterMonnaie(p.montant, deviseDefaut)} — {p.motif || 'Pret / dette'}
                   </p>
                 ))}
                 <label
@@ -6116,7 +6257,7 @@ export default function App() {
     { key: "synthese", label: "Synth\u00e8se" },
     { key: "membres", label: "Membres" },
     { key: "cotisations", label: "Cotisations" },
-    { key: "odj_pv", label: "ODJ & PV" },
+    { key: "odj_pv", label: "Ordre du jour et procès-verbal" },
     { key: "archives", label: "Archives" }
   ];
 
@@ -6164,7 +6305,7 @@ export default function App() {
 
   const isPresidentContext = () => {
     const bodyText = document.body ? document.body.innerText || "" : "";
-    return /Synth\u00e8se Pr\u00e9sidentielle|Solde du compte|Membres inscrits|ODJ & PV/i.test(bodyText);
+    return /Synth\u00e8se Pr\u00e9sidentielle|Solde du compte|Membres inscrits|Ordre du jour et procès-verbal/i.test(bodyText);
   };
 
   const navigateOrScroll = (key, label) => {
@@ -6268,7 +6409,7 @@ export default function App() {
     const anchor = Array.from(document.querySelectorAll("button, div, section")).find((el) => {
       if (el.closest("#" + BAR_ID) || el.closest("#muziki-external-widgets-host")) return false;
       const t = (el.textContent || "").trim();
-      return /^ODJ & PV$/i.test(t) || /Solde du compte/i.test(t);
+      return /^Ordre du jour et procès-verbal$/i.test(t) || /Solde du compte/i.test(t);
     });
 
     if (anchor && anchor.parentElement && !anchor.parentElement.contains(bar)) {

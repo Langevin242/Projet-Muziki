@@ -1,0 +1,181 @@
+import React, { useState } from "react";
+
+export default function RoleModuleOverview({
+  role,
+  accent,
+  title,
+  ticker,
+  metrics,
+  menus,
+  onOpenSettings,
+}) {
+  const [openMenu, setOpenMenu] = useState("");
+
+  return (
+    <section className="muziki-module-overview" aria-label={`Vue d'ensemble ${title}`}>
+      <div
+        className="muziki-ticker-wrap"
+        style={{
+          overflow: "hidden",
+          background: "#0f172a",
+          color: "#f8fafc",
+          border: `1px solid ${accent}66`,
+          borderRadius: 12,
+          marginBottom: 12,
+        }}
+      >
+        <div className="muziki-ticker-track" style={{ paddingLeft: 0 }}>
+          {[0, 1].map((duplicate) => (
+            <span
+              key={duplicate}
+              aria-hidden={duplicate === 1}
+              style={{ display: "inline-block", padding: "10px 34px", minWidth: "480px" }}
+            >
+              {ticker}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div
+        style={{
+          ...panelStyle(accent),
+          display: "flex",
+          justifyContent: "space-between",
+          gap: 12,
+          alignItems: "center",
+          marginBottom: 12,
+        }}
+      >
+        <div>
+          <div style={{ color: accent, fontSize: 11, fontWeight: 900, letterSpacing: ".08em" }}>
+            MODULE {role.toUpperCase()}
+          </div>
+          <h2 style={{ margin: "3px 0 0", color: "#0f172a", fontSize: 20 }}>{title}</h2>
+        </div>
+        {onOpenSettings && (
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Ouvrir les paramètres du Président"
+            title="Paramètres"
+            style={{
+              width: 34,
+              height: 34,
+              flex: "0 0 34px",
+              borderRadius: "50%",
+              border: `1px solid ${accent}66`,
+              background: "#fff",
+              color: accent,
+              cursor: "pointer",
+              fontSize: 19,
+              lineHeight: 1,
+            }}
+          >
+            <span aria-hidden="true">⚙</span>
+          </button>
+        )}
+      </div>
+
+      <div
+        className="muziki-module-metrics"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))",
+          gap: 8,
+          marginBottom: 14,
+        }}
+      >
+        {metrics.map((metric) => (
+          <div
+            key={metric.label}
+            style={{
+              background: metric.background || "#fff",
+              border: `1px solid ${metric.color || accent}44`,
+              borderRadius: 12,
+              padding: "11px 10px",
+              textAlign: "center",
+            }}
+          >
+            <div style={{ color: metric.color || accent, fontSize: 10, fontWeight: 800 }}>
+              {metric.label}
+            </div>
+            <div style={{ color: "#0f172a", fontSize: 16, fontWeight: 900, marginTop: 4 }}>
+              {metric.value}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="muziki-module-accordions" style={{ display: "grid", gap: 9 }}>
+        {menus.map((menu) => {
+          const isOpen = openMenu === menu.key;
+          const color = menu.color || accent;
+          return (
+            <div
+              key={menu.key}
+              style={{
+                border: `1px solid ${color}55`,
+                borderLeft: `6px solid ${color}`,
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "#fff",
+              }}
+            >
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpenMenu(isOpen ? "" : menu.key)}
+                style={{
+                  width: "100%",
+                  border: 0,
+                  background: `${color}14`,
+                  color,
+                  padding: "12px 13px",
+                  cursor: "pointer",
+                  fontWeight: 900,
+                  textAlign: "left",
+                }}
+              >
+                {isOpen ? "▼" : "▶"} {menu.title}
+              </button>
+              {isOpen && (
+                <div style={{ padding: 12, color: "#334155", fontSize: 12, lineHeight: 1.55 }}>
+                  <div>{menu.description}</div>
+                  {menu.actionLabel && menu.onClick && (
+                    <button
+                      type="button"
+                      onClick={menu.onClick}
+                      style={{
+                        marginTop: 9,
+                        border: 0,
+                        borderRadius: 8,
+                        padding: "7px 11px",
+                        background: color,
+                        color: "#fff",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {menu.actionLabel}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function panelStyle(accent) {
+  return {
+    background: "#fff",
+    border: `1px solid ${accent}44`,
+    borderRadius: 14,
+    padding: 13,
+    boxShadow: "0 2px 8px rgba(15,23,42,.05)",
+  };
+}
