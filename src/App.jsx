@@ -350,6 +350,39 @@ export default function App() {
   const [memberMustChangePassword, setMemberMustChangePassword] = useState(false);
   const [memberNewPassword, setMemberNewPassword] = useState('');
   const [memberMenuOpen, setMemberMenuOpen] = useState('');
+  const [bureauCredentials, setBureauCredentials] = useState(() => {
+    const defaults = {
+      president: 'President2026!',
+      tresorier: 'Tresorier2026!',
+      secretaire: 'Secretaire2026!',
+    };
+    try {
+      const parsed = JSON.parse(localStorage.getItem('muziki_bureau_credentials') || 'null');
+      return parsed && typeof parsed === 'object' ? { ...defaults, ...parsed } : defaults;
+    } catch {
+      return defaults;
+    }
+  });
+  const [bureauSessions, setBureauSessions] = useState({});
+  const [pendingBureauModule, setPendingBureauModule] = useState(null);
+  const [bureauLoginPassword, setBureauLoginPassword] = useState('');
+  const [bureauResetDraft, setBureauResetDraft] = useState({ president: '', tresorier: '', secretaire: '' });
+  const [associationLogo, setAssociationLogo] = useState(() => {
+    try {
+      return localStorage.getItem('muziki_association_logo_png') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [roleAssignments, setRoleAssignments] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('muziki_role_assignments') || '{}');
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [roleAssignmentDraft, setRoleAssignmentDraft] = useState({ memberId: '', role: 'membre' });
 
 
   const [membresLocaux, setMembresLocaux] = useState(() => {
@@ -537,6 +570,11 @@ export default function App() {
   };
 
   const naviguer = (nouvelleVue, nouvelleSousPage) => {
+    if (['president', 'tresorier', 'secretaire'].includes(nouvelleVue) && !bureauSessions[nouvelleVue]) {
+      setPendingBureauModule(nouvelleVue);
+      setBureauLoginPassword('');
+      return;
+    }
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
     if (courant.vue === cible.vue && courant.sousPage === cible.sousPage) return;
     const suite = historique.slice(0, indexHist + 1);
@@ -1424,7 +1462,7 @@ export default function App() {
   };
   const mainStyle = {
     padding: '16px',
-    maxWidth: '460px',
+    maxWidth: '920px',
     width: '100%',
     boxSizing: 'border-box',
   };
@@ -1663,6 +1701,16 @@ export default function App() {
         .muziki-ticker-wrap:hover .muziki-ticker-track {
           animation-play-state: paused;
         }
+        .muziki-role-grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+        @media (min-width: 700px) {
+          .muziki-role-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
         @media print {
           body * { visibility: hidden !important; }
           .muziki-member-dashboard, .muziki-member-dashboard * { visibility: visible !important; }
@@ -1717,6 +1765,13 @@ export default function App() {
             onClick={allerAccueil}
             style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
           >
+            {associationLogo && (
+              <img
+                src={associationLogo}
+                alt="Logo association"
+                style={{ width: '30px', height: '30px', objectFit: 'contain', borderRadius: '6px' }}
+              />
+            )}
             <span style={{ fontSize: '16px', fontWeight: '800', color: '#1e293b' }}>
               Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
             </span>
@@ -1833,6 +1888,28 @@ export default function App() {
             >
               Inscription
             </button>
+            {Object.values(bureauSessions).some(Boolean) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBureauSessions({});
+                  allerAccueil();
+                  showToast('Sessions bureau déconnectées');
+                }}
+                style={{
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                  color: '#b91c1c',
+                  padding: '5px 9px',
+                  fontWeight: '700',
+                }}
+              >
+                Déconnexion
+              </button>
+            )}
         </div>
       </header>
 
@@ -1900,11 +1977,12 @@ export default function App() {
               </div>
             </div>
 
+            <div className="muziki-role-grid">
             {[
-              { key: 'president', label: 'President', color: colors.president, target: ['president', 'dashboard'] },
-              { key: 'tresorier', label: 'Tresorier', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
-              { key: 'secretaire', label: 'Secretaire', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
-              { key: 'membre', label: 'Membre', color: colors.membre, target: ['membre', 'dashboard_membre'] },
+              { key: 'president', label: 'President', description: 'Pilote les décisions, les paramètres et la vision globale.', color: colors.president, target: ['president', 'dashboard'] },
+              { key: 'tresorier', label: 'Tresorier', description: 'Gère les cotisations, dépenses, prêts et rapports.', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
+              { key: 'secretaire', label: 'Secretaire', description: 'Centralise les membres, réunions, documents et PV.', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
+              { key: 'membre', label: 'Membre', description: 'Suit les cotisations, présences et activités personnelles.', color: colors.membre, target: ['membre', 'dashboard_membre'] },
             ].map((role) => (
               <div
                 key={role.key}
@@ -1918,9 +1996,12 @@ export default function App() {
                   ...cardStyle,
                   border: `2px solid ${role.color.primary}`,
                   borderLeft: `10px solid ${role.color.primary}`,
+                  background: vue === role.key
+                    ? `linear-gradient(135deg, ${role.color.primary} 0%, ${role.color.text} 100%)`
+                    : `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
+                  color: vue === role.key ? '#ffffff' : '#0f172a',
                   cursor: 'pointer',
                   padding: '20px',
-                  background: `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
                   boxShadow: `0 8px 18px ${role.color.primary}22`,
                   transition: 'transform 150ms ease, box-shadow 150ms ease',
                 }}
@@ -1933,9 +2014,13 @@ export default function App() {
                   e.currentTarget.style.boxShadow = `0 8px 18px ${role.color.primary}22`;
                 }}
               >
-                <h2 style={{ margin: 0, fontSize: '20px', color: role.color.text }}>{role.label}</h2>
+                <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
+                <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
+                  {role.description}
+                </p>
               </div>
             ))}
+            </div>
           </>
         )}
 
@@ -2141,6 +2226,19 @@ export default function App() {
                 }}
               >
                 ODJ &amp; PV
+              </button>
+              <button
+                onClick={() => naviguer('president', 'parametres')}
+                style={{
+                  ...btnPrimary('#7c3aed'),
+                  flex: 1,
+                  marginBottom: 0,
+                  opacity: sousPage === 'parametres' ? 1 : 0.65,
+                  fontSize: '12px',
+                  padding: '10px 8px',
+                }}
+              >
+                Paramètres
               </button>
             </div>
 
@@ -2403,6 +2501,182 @@ export default function App() {
                     </div>
                   ))
                 )}
+              </>
+            )}
+            {sousPage === 'parametres' && (
+              <>
+                <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Paramètres de l’association</h3>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '800', color: '#334155', marginBottom: '8px' }}>
+                    Logo PNG de l’association
+                    <input
+                      type="file"
+                      accept="image/png"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        if (file.type !== 'image/png') {
+                          showToast('Veuillez choisir un fichier PNG');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          const value = String(reader.result || '');
+                          setAssociationLogo(value);
+                          try { localStorage.setItem('muziki_association_logo_png', value); } catch {}
+                          showToast('Logo PNG enregistré');
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                      style={{ display: 'block', width: '100%', marginTop: '6px' }}
+                    />
+                  </label>
+                  {associationLogo ? (
+                    <div style={{ padding: '12px', borderRadius: '12px', border: '1px solid #ddd6fe', background: '#faf5ff', textAlign: 'center' }}>
+                      <img src={associationLogo} alt="Aperçu du logo" style={{ maxWidth: '180px', maxHeight: '100px', objectFit: 'contain' }} />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAssociationLogo('');
+                          try { localStorage.removeItem('muziki_association_logo_png'); } catch {}
+                        }}
+                        style={{ ...btnPrimary('#dc2626'), marginTop: '10px', marginBottom: 0 }}
+                      >
+                        Retirer le logo
+                      </button>
+                    </div>
+                  ) : (
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun logo PNG enregistré.</p>
+                  )}
+                </div>
+
+                <div style={{ ...cardStyle, borderTop: '6px solid #dc2626' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#991b1b' }}>Mots de passe du bureau</h3>
+                  {['president', 'tresorier', 'secretaire'].map((role) => (
+                    <div key={role} style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+                      <strong style={{ fontSize: '12px', textTransform: 'capitalize' }}>{role}</strong>
+                      <input
+                        type="password"
+                        placeholder="Nouveau mot de passe"
+                        value={bureauResetDraft[role]}
+                        onChange={(e) => setBureauResetDraft((prev) => ({ ...prev, [role]: e.target.value }))}
+                        style={{ ...inputStyle, marginBottom: 0 }}
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = { ...bureauCredentials };
+                      ['president', 'tresorier', 'secretaire'].forEach((role) => {
+                        if (bureauResetDraft[role].trim().length >= 6) next[role] = bureauResetDraft[role].trim();
+                      });
+                      setBureauCredentials(next);
+                      try { localStorage.setItem('muziki_bureau_credentials', JSON.stringify(next)); } catch {}
+                      setBureauResetDraft({ president: '', tresorier: '', secretaire: '' });
+                      showToast('Mots de passe du bureau réinitialisés');
+                    }}
+                    style={btnPrimary('#dc2626')}
+                  >
+                    Réinitialiser les mots de passe renseignés
+                  </button>
+                </div>
+
+                <div style={{ ...cardStyle, borderTop: '6px solid #0ea5e9' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#0369a1' }}>Répartition des rôles</h3>
+                  <select
+                    value={roleAssignmentDraft.memberId}
+                    onChange={(e) => setRoleAssignmentDraft((prev) => ({ ...prev, memberId: e.target.value }))}
+                    style={inputStyle}
+                  >
+                    <option value="">Choisir un membre</option>
+                    {membres.map((m) => (
+                      <option key={m.id || m.nom} value={String(m.id || m.nom)}>{m.nom}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={roleAssignmentDraft.role}
+                    onChange={(e) => setRoleAssignmentDraft((prev) => ({ ...prev, role: e.target.value }))}
+                    style={inputStyle}
+                  >
+                    <option value="membre">Membre</option>
+                    <option value="president">Président</option>
+                    <option value="tresorier">Trésorier</option>
+                    <option value="secretaire">Secrétaire</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!roleAssignmentDraft.memberId) {
+                        showToast('Choisissez un membre');
+                        return;
+                      }
+                      const next = { ...roleAssignments, [roleAssignmentDraft.memberId]: roleAssignmentDraft.role };
+                      setRoleAssignments(next);
+                      try { localStorage.setItem('muziki_role_assignments', JSON.stringify(next)); } catch {}
+                      showToast('Rôle membre enregistré');
+                    }}
+                    style={btnPrimary('#0284c7')}
+                  >
+                    Enregistrer la répartition
+                  </button>
+                  {Object.keys(roleAssignments).length > 0 && (
+                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#334155' }}>
+                      {Object.entries(roleAssignments).map(([id, role]) => (
+                        <div key={id} style={{ padding: '6px 0', borderTop: '1px solid #e2e8f0' }}>
+                          <strong>{membres.find((m) => String(m.id || m.nom) === id)?.nom || id}</strong> — {role}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div style={{ ...cardStyle, borderTop: '6px solid #ec4899' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#be185d' }}>Mot de passe des membres</h3>
+                  <select
+                    value={roleAssignmentDraft.memberId}
+                    onChange={(e) => setRoleAssignmentDraft((prev) => ({ ...prev, memberId: e.target.value }))}
+                    style={inputStyle}
+                  >
+                    <option value="">Choisir un membre</option>
+                    {membres.map((m) => (
+                      <option key={m.id || m.nom} value={String(m.id || m.nom)}>{m.nom}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="password"
+                    placeholder="Nouveau mot de passe membre"
+                    value={memberPasswordDraft}
+                    onChange={(e) => setMemberPasswordDraft(e.target.value)}
+                    style={inputStyle}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!roleAssignmentDraft.memberId) {
+                        showToast('Choisissez un membre');
+                        return;
+                      }
+                      if (memberPasswordDraft.trim().length < 6) {
+                        showToast('Minimum 6 caractères');
+                        return;
+                      }
+                      const next = {
+                        ...memberCredentials,
+                        [roleAssignmentDraft.memberId]: {
+                          password: memberPasswordDraft.trim(),
+                          changed: false,
+                        },
+                      };
+                      setMemberCredentials(next);
+                      try { localStorage.setItem('muziki_member_credentials', JSON.stringify(next)); } catch {}
+                      setMemberPasswordDraft('');
+                      showToast('Mot de passe membre réinitialisé');
+                    }}
+                    style={btnPrimary('#be185d')}
+                  >
+                    Réinitialiser le mot de passe membre
+                  </button>
+                </div>
               </>
             )}
           </>
@@ -4349,6 +4623,67 @@ export default function App() {
         </div>
       )}
 
+      {pendingBureauModule && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15,23,42,0.62)',
+            zIndex: 130,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (bureauLoginPassword === bureauCredentials[pendingBureauModule]) {
+                setBureauSessions((prev) => ({ ...prev, [pendingBureauModule]: true }));
+                const module = pendingBureauModule;
+                setPendingBureauModule(null);
+                setBureauLoginPassword('');
+                const targets = {
+                  president: ['president', 'dashboard'],
+                  tresorier: ['tresorier', 'dashboard_tresorier'],
+                  secretaire: ['secretaire', 'odj_pv'],
+                };
+                const target = { vue: module, sousPage: targets[module][1] };
+                const suite = historique.slice(0, indexHist + 1);
+                suite.push(target);
+                setHistorique(suite);
+                setIndexHist(suite.length - 1);
+              } else {
+                showToast('Mot de passe incorrect');
+              }
+            }}
+            style={{ ...cardStyle, width: '100%', maxWidth: '380px', margin: 0, borderTop: `6px solid ${colors[pendingBureauModule]?.primary || '#2563eb'}` }}
+          >
+            <h2 style={{ margin: '0 0 8px 0', fontSize: '18px' }}>
+              Accès {pendingBureauModule === 'tresorier' ? 'Trésorier' : pendingBureauModule === 'secretaire' ? 'Secrétaire' : 'Président'}
+            </h2>
+            <input
+              type="password"
+              placeholder="Mot de passe du module"
+              value={bureauLoginPassword}
+              onChange={(e) => setBureauLoginPassword(e.target.value)}
+              style={inputStyle}
+              autoFocus
+              required
+            />
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" onClick={() => setPendingBureauModule(null)} style={{ ...btnPrimary('#64748b'), flex: 1, marginBottom: 0 }}>
+                Annuler
+              </button>
+              <button type="submit" style={{ ...btnPrimary('#0f766e'), flex: 1, marginBottom: 0 }}>
+                Se connecter
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* SUPPORT */}
       {supportOuvert && (
         <div
@@ -4370,10 +4705,10 @@ export default function App() {
             style={{
               backgroundColor: 'white',
               borderRadius: '18px',
-              padding: '18px',
+              padding: '24px',
               width: '100%',
-              maxWidth: '420px',
-              maxHeight: '86vh',
+              maxWidth: '920px',
+              maxHeight: '88vh',
               display: 'flex',
               flexDirection: 'column',
               boxShadow: '0 20px 40px rgba(15,23,42,0.25)',
@@ -4883,6 +5218,26 @@ export default function App() {
       >
         <button
           type="button"
+          title="Administration"
+          onClick={() => {
+            setPendingBureauModule('president');
+            setBureauLoginPassword('');
+          }}
+          style={{
+            position: 'absolute',
+            right: '10px',
+            fontSize: '9px',
+            color: '#94a3b8',
+            padding: '3px 7px',
+            border: 'none',
+            background: 'transparent',
+            cursor: 'pointer',
+          }}
+        >
+          Admin
+        </button>
+        <button
+          type="button"
           onClick={() => setSupportOuvert(true)}
           style={{
             fontSize: '11px',
@@ -5157,7 +5512,7 @@ export default function App() {
     modal.style.cssText = "position:fixed;inset:0;z-index:99999;display:none;align-items:flex-end;justify-content:center;background:rgba(15,23,42,0.55);padding:12px;";
 
     const card = document.createElement("div");
-    card.style.cssText = "width:100%;max-width:520px;max-height:86vh;background:#ffffff;color:#0f172a;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;";
+    card.style.cssText = "width:94vw;max-width:920px;max-height:88vh;background:#ffffff;color:#0f172a;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;";
 
     const topBar = document.createElement("div");
     topBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#0f172a;color:#ffffff;";
