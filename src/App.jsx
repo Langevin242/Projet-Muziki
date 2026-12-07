@@ -19,7 +19,15 @@ const API =
     import.meta.env.VITE_API_URL) ||
   'https://muziki-api-k69m.onrender.com';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
-const COTISATION_MENSUELLE = 2000;
+const COTISATION_MENSUELLE = (() => {
+  try {
+    const config = JSON.parse(localStorage.getItem('muziki_config_installation') || 'null');
+    const montant = Number(config?.montantMensuel);
+    return Number.isFinite(montant) && montant > 0 ? montant : 0;
+  } catch {
+    return 0;
+  }
+})();
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
@@ -1568,21 +1576,30 @@ export default function App() {
     membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
 
   const fluxMensuelAttendu = membres.length * COTISATION_MENSUELLE;
-  const projection30j = Math.round(
-    (Number(soldeCompte) || 0) +
-      (Number(fluxMensuelAttendu) || 0) * ((Number(tauxRecouvrementPct) || 0) / 100) -
-      (Number(totalPretsEnCours) || 0) * 0.25
-  ) || 0;
-  const projectionSimulee30j = Math.round(
-    (Number(soldeCompte) || 0) +
-      (Number(fluxMensuelAttendu) || 0) * ((Number(simRecouvrementPct) || 0) / 100) +
-      (Number(simAjustementCaisse) || 0) -
-      (Number(totalPretsEnCours) || 0) * 0.25
-  ) || 0;
-  const scoreSanteFinanciere = Math.min(
-    100,
-    Math.max(15, Math.round(tauxRecouvrementPct * 0.75 + (soldeCompte >= totalPretsEnCours ? 25 : 5)))
-  );
+  const activiteFinanciereDisponible =
+    membres.length > 0 &&
+    (historiqueCotisations.length > 0 || totalCotisationsGlobales > 0 || soldeCompte !== 0 || prets.length > 0 || depenses.length > 0);
+  const projection30j = activiteFinanciereDisponible
+    ? Math.max(0, Math.round(
+        (Number(soldeCompte) || 0) +
+          (Number(fluxMensuelAttendu) || 0) * ((Number(tauxRecouvrementPct) || 0) / 100) -
+          (Number(totalPretsEnCours) || 0) * 0.25,
+      ))
+    : 0;
+  const projectionSimulee30j = activiteFinanciereDisponible
+    ? Math.max(0, Math.round(
+        (Number(soldeCompte) || 0) +
+          (Number(fluxMensuelAttendu) || 0) * ((Number(simRecouvrementPct) || 0) / 100) +
+          (Number(simAjustementCaisse) || 0) -
+          (Number(totalPretsEnCours) || 0) * 0.25,
+      ))
+    : 0;
+  const scoreSanteFinanciere = activiteFinanciereDisponible
+    ? Math.min(100, Math.max(0, Math.round(tauxRecouvrementPct * 0.75 + (soldeCompte >= totalPretsEnCours ? 25 : 5))))
+    : 0;
+  const indicateurSante = activiteFinanciereDisponible ? `${scoreSanteFinanciere}/100` : 'Aucune donnée';
+  const indicateurProjection = activiteFinanciereDisponible ? formaterMonnaie(projection30j, deviseDefaut) : 'Aucune donnée';
+  const indicateurRecouvrement = membres.length > 0 ? `${tauxRecouvrementPct}%` : 'Aucun membre';
 
   const totalVotes = votesPour + votesContre + votesAbstention;
   const pctPour = totalVotes > 0 ? Math.round((votesPour / totalVotes) * 100) : 0;
@@ -1613,13 +1630,13 @@ export default function App() {
       `Banque reliee : ${banqueReliee ? `OUI (${banqueNom || 'Compte actif'})` : 'Non'}`,
       '',
       `*SYNTHESE TRESORERIE*`,
-      `- Solde du compte : ${soldeCompte.toLocaleString()} ${deviseDefaut}`,
-      `- Projection 30j (Radar IA) : ${projection30j.toLocaleString()} ${deviseDefaut} (Indice ${scoreSanteFinanciere}/100)`,
-      `- Taux de recouvrement : ${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})`,
-      `- Total cotisations membres : ${totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}`,
-      `- Prets / dettes en cours (${prets.length}) : ${totalPretsEnCours.toLocaleString()} ${deviseDefaut}`,
-      `- Reste net hors prets : ${resteNetEstime.toLocaleString()} ${deviseDefaut}`,
-      `- Depenses enregistrees (${depenses.length}) : ${totalDepensesEnCours.toLocaleString()} ${deviseDefaut}`,
+      `- Solde du compte : ${activiteFinanciereDisponible ? `${soldeCompte.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
+      `- Projection 30j : ${indicateurProjection}${activiteFinanciereDisponible ? ` (Indice ${scoreSanteFinanciere}/100)` : ''}`,
+      `- Taux de recouvrement : ${membres.length > 0 ? `${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})` : 'Aucun membre'}`,
+      `- Total cotisations membres : ${activiteFinanciereDisponible ? `${totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
+      `- Prets / dettes en cours : ${prets.length > 0 ? `${prets.length} - ${totalPretsEnCours.toLocaleString()} ${deviseDefaut}` : 'Aucun engagement'}`,
+      `- Reste net hors prets : ${activiteFinanciereDisponible ? `${resteNetEstime.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
+      `- Depenses enregistrees : ${depenses.length > 0 ? `${depenses.length} - ${totalDepensesEnCours.toLocaleString()} ${deviseDefaut}` : 'Aucune dépense'}`,
       '',
       `*DETAIL COTISATIONS PAR MEMBRE*`,
       ...(lignesMembres.length > 0 ? lignesMembres : ['Aucun membre enregistre']),
@@ -1767,31 +1784,40 @@ export default function App() {
           100% { transform: translate3d(-50%, 0, 0); }
         }
         .muziki-ticker-track {
-          display: inline-flex;
+          display: flex;
           width: max-content;
           min-width: 100%;
           align-items: center;
           white-space: nowrap;
-          animation: muzikiDefile 22s linear infinite;
+          animation: muzikiDefile 24s linear infinite;
           will-change: transform;
         }
         .muziki-ticker-track > span {
           flex: 0 0 auto;
           box-sizing: border-box;
-          padding-left: 24px;
-          padding-right: 24px;
         }
         .muziki-ticker-wrap {
+          position: relative;
           box-sizing: border-box;
-          min-height: 38px;
+          min-height: 42px;
           display: flex;
           align-items: center;
           overflow: hidden;
           contain: layout paint;
+          padding-inline: 16px;
+          color: #f8fafc !important;
+          background: #0f172a !important;
+          -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
         }
         .muziki-ticker-wrap:hover .muziki-ticker-track,
         .muziki-ticker-wrap:focus-within .muziki-ticker-track {
           animation-play-state: paused;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .muziki-ticker-track { animation: none; }
+          .muziki-ticker-track > span[aria-hidden="true"] { display: none; }
+          .muziki-ticker-track > span { white-space: normal; }
         }
         .muziki-role-grid {
           display: grid;
@@ -2086,11 +2112,11 @@ export default function App() {
                   TRESORIE PREDICTIVE
                 </span>
                 <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
-                  SANTE {scoreSanteFinanciere}/100
+                  SANTE {indicateurSante}
                 </span>
               </div>
               <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
-                Projection 30j : <strong>{formaterMonnaie(projection30j, deviseDefaut)}</strong> • API :{' '}
+                Projection 30j : <strong>{indicateurProjection}</strong> • API :{' '}
                 <span style={{ color: '#93c5fd', fontSize: '11px' }}>{API}</span>
               </p>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -2279,12 +2305,12 @@ export default function App() {
               role="Président"
               accent={colors.president.primary}
               title="Pilotage de l’association"
-              ticker={`${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${scoreSanteFinanciere}/100`}
+              ticker={`${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               metrics={[
-                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
+                { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.president.text, background: colors.president.bg },
                 { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
-                { label: 'Membres à jour', value: membresAJour.length, color: '#059669', background: '#ecfdf5' },
-                { label: 'Projection 30 jours', value: formaterMonnaie(projection30j, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Membres à jour', value: membres.length > 0 ? membresAJour.length : 'Aucun membre', color: '#059669', background: '#ecfdf5' },
+                { label: 'Projection 30 jours', value: indicateurProjection, color: '#7c3aed', background: '#f5f3ff' },
               ]}
               menus={[
                 { key: 'dashboard', title: 'Tableau de bord présidentiel', description: 'Synthèse des membres, de la trésorerie et des indicateurs de santé.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('president', 'dashboard') },
@@ -2652,266 +2678,32 @@ export default function App() {
               role="Trésorier"
               accent={colors.tresorier.primary}
               title="Trésorerie, cotisations et rapports"
-              ticker={`Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)} /// Recouvrement : ${tauxRecouvrementPct}% /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
+              ticker={`Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'} /// Recouvrement : ${indicateurRecouvrement} /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
               metrics={[
-                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
-                { label: 'Recouvrement', value: `${tauxRecouvrementPct}%`, color: '#2563eb', background: '#eff6ff' },
-                { label: 'Reste net', value: formaterMonnaie(resteNetEstime, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
-                { label: 'Dépenses', value: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+                { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.tresorier.text, background: colors.tresorier.bg },
+                { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
+                { label: 'Reste net', value: activiteFinanciereDisponible ? formaterMonnaie(resteNetEstime, deviseDefaut) : 'Aucune donnée', color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Dépenses', value: activiteFinanciereDisponible ? formaterMonnaie(totalDepensesEnCours, deviseDefaut) : 'Aucune donnée', color: '#dc2626', background: '#fef2f2' },
               ]}
               menus={[
-                { key: 'pilotage', title: 'Pilotage et projection', description: 'Radar à 30 jours, score financier, recouvrement et audit.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('tresorier', 'dashboard_tresorier') },
+                { key: 'pilotage', title: 'Pilotage et projection', description: `Les indicateurs financiers sont ${activiteFinanciereDisponible ? 'synthétisés ci-dessus' : 'neutres tant qu’aucune activité n’est enregistrée'}.` },
                 { key: 'cotisations', title: 'Cotisations et encaissements', description: 'Suivi des membres, paiements, reçus et tableaux annuels.', actionLabel: 'Ouvrir les cotisations', onClick: () => naviguer('tresorier', 'cotisations') },
                 { key: 'engagements', title: 'Prêts, dettes et dépenses', description: 'Gestion des engagements, dépenses et contrôles de caisse.', actionLabel: 'Ouvrir prêts et dépenses', onClick: () => naviguer('tresorier', 'prets') },
-                { key: 'rapports', title: 'Banque et rapports', description: 'Liaison bancaire, préparation des réunions, export et WhatsApp.', actionLabel: 'Ouvrir banque et rapports', onClick: () => naviguer('tresorier', 'banque_rapport') },
+                {
+                  key: 'rapports',
+                  title: 'Banque et rapports',
+                  description: 'Liaison bancaire, rapports financiers, exports et archivage.',
+                  actionLabel: 'Ouvrir banque et rapports',
+                  onClick: () => naviguer('tresorier', 'banque_rapport'),
+                  actions: [
+                    { label: 'Exporter CSV', onClick: exporterCsvTransparence },
+                    { label: 'Exporter JSON', onClick: () => exporterDonneesModule('Tresorier') },
+                    { label: 'WhatsApp', onClick: envoyerRapportWhatsApp, color: '#16a34a' },
+                    { label: 'Archiver', onClick: () => archiverModule('Tresorier'), color: '#334155' },
+                  ],
+                },
               ]}
-              onExport={() => exporterDonneesModule('Tresorier')}
-              onArchive={() => archiverModule('Tresorier')}
             />
-            {sousPage === 'dashboard_tresorier' && (
-              <>
-                <div
-                  style={{
-                    background: 'linear-gradient(135deg, #064e3b 0%, #0f172a 100%)',
-                    color: '#ffffff',
-                    borderRadius: '14px',
-                    padding: '13px 15px',
-                    marginBottom: '12px',
-                    border: '1px solid #10b981',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#6ee7b7' }}>
-                      RADAR PREDICTIF 30J • IA FINANCIERE
-                    </span>
-                    <span style={{ fontSize: '11px', fontWeight: '800', color: '#fde68a' }}>
-                      SCORE {scoreSanteFinanciere}/100
-                    </span>
-                  </div>
-                  <p style={{ margin: 0, fontSize: '13px', fontWeight: '700' }}>
-                    Solde estime a 30 jours : {formaterMonnaie(projection30j, deviseDefaut)}
-                  </p>
-                  <p style={{ margin: '3px 0 0 0', fontSize: '11px', color: '#d1fae5' }}>
-                    Base sur {membres.length} membres ({formaterMonnaie(COTISATION_MENSUELLE, deviseDefaut)}/mois) et {tauxRecouvrementPct}% de recouvrement.
-                  </p>
-                </div>
-
-                
-
-                 <div
-                  style={{
-                    backgroundColor: '#ecfdf5',
-                    border: '1px solid #10b981',
-                    borderRadius: '12px',
-                    padding: '12px 14px',
-                    marginBottom: '12px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '12px', fontWeight: '800', color: '#065f46' }}>
-                      RECOUVREMENT TEMPS REEL
-                    </span>
-                    <span style={{ fontSize: '13px', fontWeight: '800', color: '#047857' }}>
-                      {tauxRecouvrementPct}% ({membresAJour.length}/{membres.length})
-                    </span>
-                  </div>
-                  <div style={{ width: '100%', height: '8px', backgroundColor: '#d1fae5', borderRadius: '999px', overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        width: `${Math.min(100, Math.max(0, tauxRecouvrementPct))}%`,
-                        height: '100%',
-                        backgroundColor: tauxRecouvrementPct >= 70 ? '#10b981' : tauxRecouvrementPct >= 40 ? '#f59e0b' : '#ef4444',
-                        transition: 'width 0.3s ease',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
-                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: colors.tresorier.bg, borderColor: colors.tresorier.primary }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: colors.tresorier.text, fontWeight: '700' }}>
-                      SOLDE DU COMPTE
-                    </p>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#065f46' }}>
-                      {formaterMonnaie(soldeCompte, deviseDefaut)}
-                    </p>
-                  </div>
-                  <div style={{ ...cardStyle, marginBottom: 0, backgroundColor: '#eff6ff', borderColor: '#60a5fa' }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#1d4ed8', fontWeight: '700' }}>
-                      RESTE NET HORS PRETS
-                    </p>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '17px', fontWeight: '800', color: '#1e3a8a' }}>
-                      {formaterMonnaie(resteNetEstime, deviseDefaut)}
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
-                      PRETS / DETTES ACTIFS
-                    </p>
-                    <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#b45309' }}>
-                      {formaterMonnaie(totalPretsEnCours, deviseDefaut)} ({prets.length})
-                    </p>
-                  </div>
-                  <div style={{ ...cardStyle, marginBottom: 0, padding: '12px' }}>
-                    <p style={{ margin: 0, fontSize: '11px', color: '#64748b', fontWeight: '600' }}>
-                      DEPENSES TOTALES
-                    </p>
-                    <p style={{ margin: '3px 0 0 0', fontSize: '15px', fontWeight: '800', color: '#dc2626' }}>
-                      {formaterMonnaie(totalDepensesEnCours, deviseDefaut)} ({depenses.length})
-                    </p>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '6px', marginBottom: '14px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={exporterCsvTransparence}
-                    style={{
-                      flex: 1,
-                      minWidth: '100px',
-                      padding: '9px 10px',
-                      borderRadius: '10px',
-                      border: '1px solid #cbd5e1',
-                      backgroundColor: '#ffffff',
-                      color: '#1e293b',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Export CSV
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => exporterDonneesModule('Tresorier')}
-                    style={{
-                      flex: 1,
-                      minWidth: '100px',
-                      padding: '9px 10px',
-                      borderRadius: '10px',
-                      border: '1px solid #cbd5e1',
-                      backgroundColor: '#f8fafc',
-                      color: '#0f172a',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Sauvegarde JSON
-                  </button>
-                  <button
-                    type="button"
-                    onClick={envoyerRapportWhatsApp}
-                    style={{
-                      flex: 1,
-                      minWidth: '100px',
-                      padding: '9px 10px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      backgroundColor: '#16a34a',
-                      color: '#ffffff',
-                      fontSize: '12px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    WhatsApp
-                  </button>
-                </div>
-
-                <div style={cardStyle}>
-                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Membres en retard ({membresNonAJour.length})
-                  </p>
-                  <div style={{ padding: '10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}><p style={{ margin: '0 0 6px 0', fontSize: '12px', fontWeight: '700', color: '#0f172a' }}>Encaissement automatique (Virement / PayPal / Wero / Mobile Money)</p><div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}><select value={membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id) || ''} onChange={(e) => setMembreAutoId(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px', marginBottom: 0 }}>{membresNonAJour.map((m, idx) => (<option key={m.id} value={m.id}>{m.nom}</option>))}</select><select value={modeAuto} onChange={(e) => setModeAuto(e.target.value)} style={{ ...inputStyle, width: '145px', marginBottom: 0 }}><option value='virement'>Virement</option><option value='paypal'>PayPal</option><option value='wero'>Wero</option><option value='mobile_money'>Mobile Money</option></select><button type='button' onClick={() => { const cibleId = membreAutoId || (membresNonAJour[0] && membresNonAJour[0].id); const cible = membresNonAJour.find((m) => String(m.id) === String(cibleId)) || membresNonAJour[0]; if (!cible) { showToast('Aucun membre en retard'); return; } declencherPaiementAutomatique(cible.id, cible.nom, modeAuto, COTISATION_MENSUELLE, new Date().getFullYear()); }} style={{ padding: '9px 12px', borderRadius: '8px', border: 'none', backgroundColor: '#0284c7', color: '#ffffff', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>Declencher auto</button></div>{notificationsMembres.length > 0 && (<div style={{ marginTop: '8px', fontSize: '11px', color: '#334155', backgroundColor: '#ffffff', padding: '6px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}><strong>Derniere notif membre :</strong> {notificationsMembres[0].message}</div>)}</div>
-                  {membresNonAJour.length === 0 ? (
-                    <p style={{ margin: 0, fontSize: '12px', color: '#059669', fontWeight: '600' }}>
-                      Aucun membre en retard : caisse a jour.
-                    </p>
-                  ) : (
-                    membresNonAJour.map((m, idx) => (
-                      <div
-                        key={m?.id ?? idx}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '7px 10px',
-                          borderRadius: '8px',
-                          backgroundColor: '#fff7ed',
-                          border: '1px solid #fed7aa',
-                          marginBottom: '6px',
-                          fontSize: '12px',
-                        }}
-                      >
-                        <span style={{ fontWeight: '700', color: '#9a3412' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</span>
-                        <div style={{ display: 'flex', gap: '5px' }}>
-                          <button
-                            type="button"
-                            onClick={(e) => ouvrirModaleContactMembre(m, e)}
-                            style={{
-                              padding: '4px 8px',
-                              borderRadius: '6px',
-                              border: '1px solid #cbd5e1',
-                              backgroundColor: '#ffffff',
-                              color: '#1e293b',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Contacter
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEncaissementModal({ membreId: membreSelectionne?.id, membreNom: membreSelectionne?.nom, montant: String(COTISATION_MENSUELLE), annee: String(new Date().getFullYear()), mode: 'especes' })}
-                            style={{
-                              padding: '4px 9px',
-                              borderRadius: '6px',
-                              border: 'none',
-                              backgroundColor: '#10b981',
-                              color: '#ffffff',
-                              fontSize: '11px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Encaisser
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <div style={cardStyle}>
-                  <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Journal d audit &amp; tracabilite ({journalAudit.length})
-                  </p>
-                  {journalAudit.map((entry) => (
-                    <div
-                      key={entry.id}
-                      style={{
-                        padding: '7px 10px',
-                        borderRadius: '8px',
-                        backgroundColor: '#f8fafc',
-                        border: '1px solid #e2e8f0',
-                        marginBottom: '6px',
-                        fontSize: '12px',
-                      }}
-                    >
-                      <span style={{ fontWeight: '800', color: '#047857' }}>[{entry.categorie}]</span>{' '}
-                      <span style={{ color: '#64748b', fontSize: '11px' }}>({entry.heure})</span>{' '}
-                      <span style={{ color: '#1e293b' }}>{entry.detail}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-
             {sousPage === 'cotisations' && (
   <div style={{ padding: '12px', borderRadius: '12px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', marginBottom: '14px' }}>
     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>

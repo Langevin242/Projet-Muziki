@@ -31,7 +31,12 @@ export default function RoleModuleOverview({
             <span
               key={duplicate}
               aria-hidden={duplicate === 1}
-              style={{ display: "inline-block", padding: "10px 34px", minWidth: "480px" }}
+              style={{
+                display: "inline-block",
+                boxSizing: "border-box",
+                padding: "10px 42px",
+                minWidth: "min(920px, calc(100vw - 32px))",
+              }}
             >
               {ticker}
             </span>
@@ -144,24 +149,27 @@ export default function RoleModuleOverview({
               {isOpen && (
                 <div style={{ padding: 12, color: "#334155", fontSize: 12, lineHeight: 1.55 }}>
                   <div>{menu.description}</div>
-                  {menu.actionLabel && menu.onClick && (
-                    <button
-                      type="button"
-                      onClick={menu.onClick}
-                      style={{
-                        marginTop: 9,
-                        border: 0,
-                        borderRadius: 8,
-                        padding: "7px 11px",
-                        background: color,
-                        color: "#fff",
-                        fontWeight: 800,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {menu.actionLabel}
-                    </button>
-                  )}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: menu.actionLabel || menu.actions?.length ? 9 : 0 }}>
+                    {menu.actionLabel && menu.onClick && (
+                      <button
+                        type="button"
+                        onClick={menu.onClick}
+                        style={accordionActionStyle(color)}
+                      >
+                        {menu.actionLabel}
+                      </button>
+                    )}
+                    {(menu.actions || []).map((action) => (
+                      <button
+                        key={action.label}
+                        type="button"
+                        onClick={action.onClick}
+                        style={accordionActionStyle(action.color || color)}
+                      >
+                        {action.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -185,6 +193,18 @@ export default function RoleModuleOverview({
       )}
     </section>
   );
+}
+
+function accordionActionStyle(color) {
+  return {
+    border: 0,
+    borderRadius: 8,
+    padding: "7px 11px",
+    background: color,
+    color: "#fff",
+    fontWeight: 800,
+    cursor: "pointer",
+  };
 }
 
 function actionButtonStyle(accent) {
