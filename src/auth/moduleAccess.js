@@ -1,5 +1,5 @@
 export function canOpenApiModule(context, view) {
-  if (!context) return false;
+  if (!context?.accessToken) return false;
 
   const role = String(context.role || "").trim().toLowerCase();
   const loginId = String(context.loginId || context.email || "").trim().toLowerCase();

@@ -4,7 +4,6 @@ import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_API_SAFEGUARD (désactivé pour diagnostic) */
 
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
-import { ACCESS_STATE_STORAGE_KEY, authenticateMainLogin } from "./auth/muzikiAuth";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
@@ -308,7 +307,7 @@ async function apiSignup({ email, password, firstName, lastName, role, associati
     body: JSON.stringify({
       email,
       password,
-      demo: true,
+      demo: false,
       firstName,
       lastName,
       role,
@@ -534,24 +533,8 @@ export default function App() {
   const [roleAssignmentDraft, setRoleAssignmentDraft] = useState({ memberId: '', role: 'membre' });
 
 
-  const [membresLocaux, setMembresLocaux] = useState(() => {
-    try {
-      const raw = localStorage.getItem('muziki_membres_locaux');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-  const [membres, setMembres] = useState(() => {
-    try {
-      const raw = localStorage.getItem('muziki_membres_locaux');
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
+  const [membresLocaux, setMembresLocaux] = useState([]);
+  const [membres, setMembres] = useState([]);
   const [overridesMembres, setOverridesMembres] = useState(() => chargerOverridesMembres());
   const [dashboard, setDashboard] = useState(null);
   const [docs, setDocs] = useState([]);
@@ -602,9 +585,9 @@ export default function App() {
     }
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
-  const [historiqueCotisations, setHistoriqueCotisations] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]'); } catch { return []; } });
+  const [historiqueCotisations, setHistoriqueCotisations] = useState([]);
   const [montantAttenduMensuel, setMontantAttenduMensuel] = useState(COTISATION_MENSUELLE);
-  const [notificationsMembres, setNotificationsMembres] = useState(() => { try { return JSON.parse(localStorage.getItem('muziki_notifications_membres') || '[]'); } catch { return []; } });
+  const [notificationsMembres, setNotificationsMembres] = useState([]);
   const [membreAutoId, setMembreAutoId] = useState('');
   const [modeAuto, setModeAuto] = useState('virement');
   const [optCroiseLeft1, setOptCroiseLeft1] = useState('membre_mois');
@@ -614,17 +597,11 @@ export default function App() {
   const [rechercheMembreCotis, setRechercheMembreCotis] = useState('');
 
   const [banqueReliee, setBanqueReliee] = useState(false);
-  const [banqueNom, setBanqueNom] = useState('Rawbank / EquityBCDC');
+  const [banqueNom, setBanqueNom] = useState('');
   const [banqueIban, setBanqueIban] = useState('');
-  const [notificationsBanque, setNotificationsBanque] = useState([
-    {
-      id: 'init-1',
-      heure: 'Temps reel',
-      texte: 'Module bancaire pret : activez la liaison pour recevoir les mouvements en direct.',
-    },
-  ]);
+  const [notificationsBanque, setNotificationsBanque] = useState([]);
 
-  const [titreReunion, setTitreReunion] = useState('Reunion mensuelle Muziki');
+  const [titreReunion, setTitreReunion] = useState('');
   const [dateReunion, setDateReunion] = useState(() => new Date().toISOString().slice(0, 10));
   const [noteReunion, setNoteReunion] = useState('');
   const [rapportApercu, setRapportApercu] = useState(false);
@@ -882,7 +859,21 @@ export default function App() {
 
   useEffect(() => {
     chargerDonnees();
-  }, [vue, sousPage]);
+  }, [vue, sousPage, apiSession?.accessToken]);
+
+  useEffect(() => {
+    const synchroniserSession = () => {
+      const session = lireSessionApi();
+      setApiSession(session);
+      if (!session) {
+        setMemberSession(null);
+        setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
+        setIndexHist(0);
+      }
+    };
+    window.addEventListener('muziki:api-auth-changed', synchroniserSession);
+    return () => window.removeEventListener('muziki:api-auth-changed', synchroniserSession);
+  }, []);
 
   useEffect(() => {
     try {
@@ -935,7 +926,22 @@ export default function App() {
     };
   }, [apiSession?.accessToken, banqueReliee, banqueNom]);
 
-  const chargerDonnees = async () => {
+  const chargerDonnees = async (sessionActive = apiSession) => {
+    if (!sessionActive?.accessToken) {
+      setMembres([]);
+      setMembresLocaux([]);
+      setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });
+      setDocs([]);
+      setDepenses([]);
+      setPrets([]);
+      setAbsences([]);
+      setHistoriqueCotisations([]);
+      setNotificationsMembres([]);
+      setNotificationsBanque([]);
+      setMembresRetires([]);
+      return;
+    }
+
     const archivesActives = chargerArchivesDepuisStorage();
     setMembresRetires(archivesActives);
     const overridesActuels = chargerOverridesMembres();
@@ -972,9 +978,9 @@ export default function App() {
       ecrireCacheApi('dashboard', rDash.data || null);
       ecrireCacheApi('membres', Array.isArray(rMembers.data) ? rMembers.data : []);
       ecrireCacheApi('documents', rDocs.data || []);
-      const depensesSynchronisees = Array.isArray(rDep.data) && rDep.data.length > 0 ? rDep.data : lireCacheApi('depenses', []);
-      const pretsSynchronises = Array.isArray(rPrets.data) && rPrets.data.length > 0 ? rPrets.data : lireCacheApi('prets', []);
-      const absencesSynchronisees = Array.isArray(rAbs.data) && rAbs.data.length > 0 ? rAbs.data : lireCacheApi('absences', []);
+      const depensesSynchronisees = Array.isArray(rDep.data) ? rDep.data : [];
+      const pretsSynchronises = Array.isArray(rPrets.data) ? rPrets.data : [];
+      const absencesSynchronisees = Array.isArray(rAbs.data) ? rAbs.data : [];
       ecrireCacheApi('depenses', depensesSynchronisees);
       ecrireCacheApi('prets', pretsSynchronises);
       ecrireCacheApi('absences', absencesSynchronisees);
@@ -982,13 +988,8 @@ export default function App() {
       try {
         const reponseCotisations = await axios.get(`${API}/api/cotisations`);
         const distantes = Array.isArray(reponseCotisations.data) ? reponseCotisations.data : [];
-        let cotisationsLocales = [];
-        try {
-          const brutesLocales = JSON.parse(localStorage.getItem('muziki_historique_cotisations') || '[]');
-          cotisationsLocales = Array.isArray(brutesLocales) ? brutesLocales : [];
-        } catch {}
         const fusion = new Map();
-        [...distantes, ...cotisationsLocales].forEach((ligne) => {
+        distantes.forEach((ligne) => {
           const cle = [
             ligne?.membreId ?? ligne?.memberId ?? '',
             Number(ligne?.montant ?? ligne?.amount) || 0,
@@ -1002,8 +1003,7 @@ export default function App() {
         localStorage.setItem('muziki_historique_cotisations', JSON.stringify(cotisationsFusionnees));
         ecrireCacheApi('cotisations', cotisationsFusionnees);
       } catch {
-        const cotisationsCache = lireCacheApi('cotisations', historiqueCotisations);
-        setHistoriqueCotisations(Array.isArray(cotisationsCache) ? cotisationsCache : historiqueCotisations);
+        setHistoriqueCotisations([]);
       }
 
       try {
@@ -1016,9 +1016,7 @@ export default function App() {
           ecrireCacheApi('association-contribution', reponseMontant.data || {});
         }
       } catch {
-        const parametresCaches = lireCacheApi('association-contribution', null);
-        const montantCache = Number(parametresCaches?.contribution);
-        if (Number.isFinite(montantCache) && montantCache >= 0) setMontantAttenduMensuel(montantCache);
+        setMontantAttenduMensuel(0);
       }
 
       let locauxActuels = [];
@@ -1029,7 +1027,7 @@ export default function App() {
       } catch {
         locauxActuels = [];
       }
-      const distantsFiltres = appliquerFiltreEtOverrides(lireCacheApi('membres', []));
+      const distantsFiltres = appliquerFiltreEtOverrides(Array.isArray(rMembers.data) ? rMembers.data : []);
       const locauxFiltres = appliquerFiltreEtOverrides(locauxActuels);
       const clesExistantes = new Set(
                         distantsFiltres.map((m, idx) => String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase())
@@ -1070,21 +1068,14 @@ export default function App() {
         return next;
       });
     } catch {
-      let locauxCache = [];
-      try {
-        const rawLoc = localStorage.getItem('muziki_membres_locaux');
-        locauxCache = rawLoc ? JSON.parse(rawLoc) : [];
-        if (!Array.isArray(locauxCache)) locauxCache = [];
-      } catch {
-        locauxCache = [];
-      }
-      const membresCache = lireCacheApi('membres', locauxCache);
-      setMembres(appliquerFiltreEtOverrides(membresCache));
-      setDashboard(lireCacheApi('dashboard', { solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 }));
-      setDocs(lireCacheApi('documents', []));
-      setDepenses(lireCacheApi('depenses', []));
-      setPrets(lireCacheApi('prets', []));
-      setAbsences(lireCacheApi('absences', []));
+      setMembres([]);
+      setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });
+      setDocs([]);
+      setDepenses([]);
+      setPrets([]);
+      setAbsences([]);
+      setHistoriqueCotisations([]);
+      setNotificationsMembres([]);
     }
   };
 
@@ -2383,7 +2374,7 @@ export default function App() {
                 >
                   <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
                   <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
-                    {autorise ? role.description : apiSession ? 'Connexion avec le rôle correspondant requise' : 'Connexion requise - cliquer pour se connecter'}
+                    {autorise ? role.description : 'Connexion requise - cliquer pour se connecter'}
                   </p>
                 </button>
               );
@@ -3783,24 +3774,7 @@ export default function App() {
                       setLoginFeedback(error.message);
                       return;
                     }
-                    try {
-                      localStorage.setItem(ACCESS_STATE_STORAGE_KEY, JSON.stringify({
-                        loginId: email,
-                        mainPassword: signupPassword,
-                        firstName: signupFirstName.trim(),
-                        lastName: signupLastName.trim(),
-                        role: signupRole,
-                        associationName: signupAssociation.trim(),
-                        localOnly: true,
-                      }));
-                      setLoginFeedback('API momentanément indisponible : compte local créé pour ce test.');
-                      setModeAcces('connexion');
-                      setLoginId(email);
-                      setLoginPassword(signupPassword);
-                      setSignupPassword('');
-                    } catch {
-                      setLoginFeedback('Impossible de créer le compte local.');
-                    }
+                    setLoginFeedback('API momentanément indisponible. Aucune inscription locale n’a été créée.');
                   }
                 }}
               >
@@ -3876,7 +3850,7 @@ export default function App() {
                     if (['membre', 'member'].includes(role)) {
                       setMemberSession({ id: normalizedSession.userId || email, nom: email, email });
                     }
-                    await chargerDonnees();
+                    await chargerDonnees(normalizedSession);
                     if (destination) {
                       const nextHistory = [{ vue: destination[0], sousPage: destination[1] }];
                       setHistorique(nextHistory);
@@ -3896,17 +3870,7 @@ export default function App() {
                       setLoginFeedback(error.message);
                       return;
                     }
-                    const raw = localStorage.getItem(ACCESS_STATE_STORAGE_KEY);
-                    const state = raw ? JSON.parse(raw) : null;
-                    if (state && state.mainPassword && !state.mainPasswordHash) {
-                      setLoginFeedback(
-                        state.loginId === email && state.mainPassword === loginPassword
-                          ? 'Connexion réussie.'
-                          : 'Identifiants incorrects.'
-                      );
-                      return;
-                    }
-                    setLoginFeedback('API indisponible. Aucun compte local correspondant.');
+                    setLoginFeedback('API indisponible. Connexion impossible ; aucune session locale n’est disponible.');
                   }
                 }}
               >

@@ -19,8 +19,9 @@ test("chaque utilisateur ne peut ouvrir que son module", () => {
     for (const module of ["president", "tresorier", "secretaire", "membre"]) {
       if (module !== ownModule) assert.equal(canOpenApiModule(session, module), false);
     }
-    assert.equal(canOpenApiModule({ role }, ownModule), true);
-    assert.equal(canOpenApiModule({ role }, "hub"), true);
+    assert.equal(canOpenApiModule({ role }, ownModule), false);
+    assert.equal(canOpenApiModule({ role }, "hub"), false);
+    assert.equal(canOpenApiModule(session, "hub"), true);
   }
 });
 
@@ -36,6 +37,7 @@ test("seul le super_admin identifié peut ouvrir les quatre modules", () => {
     );
   }
   assert.equal(canOpenApiModule({ role: "super_admin" }, "president"), false);
+  assert.equal(canOpenApiModule({ accessToken: "token", role: "super_admin" }, "president"), false);
   assert.equal(canOpenApiModule({ role: "super_admin", email: "autre@example.com" }, "president"), false);
   assert.equal(canOpenApiModule(null, "president"), false);
 });
