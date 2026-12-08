@@ -495,6 +495,9 @@ export default function App() {
   });
   const [modalAcces, setModalAcces] = useState(null);
   const [superAdminOuvert, setSuperAdminOuvert] = useState(false);
+  const [demoOuvert, setDemoOuvert] = useState(false);
+  const [demoAgrandie, setDemoAgrandie] = useState(false);
+  const [statutAbonnement, setStatutAbonnement] = useState(null);
   const [modeAcces, setModeAcces] = useState('connexion');
   const [apiSession, setApiSession] = useState(() => lireSessionApi());
   const [destinationConnexion, setDestinationConnexion] = useState(null);
@@ -936,6 +939,29 @@ export default function App() {
   useEffect(() => {
     chargerDonnees();
   }, [vue, sousPage, apiSession?.accessToken]);
+
+  useEffect(() => {
+    if (!apiSession?.accessToken) {
+      setStatutAbonnement(null);
+      setDemoOuvert(false);
+      return undefined;
+    }
+
+    let actif = true;
+    const chargerStatutAbonnement = async () => {
+      try {
+        const response = await axios.get(`${API}/api/subscription/status`);
+        if (actif) setStatutAbonnement(response.data || null);
+      } catch {
+        if (actif) setStatutAbonnement(null);
+      }
+    };
+
+    chargerStatutAbonnement();
+    return () => {
+      actif = false;
+    };
+  }, [apiSession?.accessToken, apiSession?.associationId]);
 
   useEffect(() => {
     const synchroniserSession = () => {
@@ -1983,6 +2009,19 @@ export default function App() {
     marginBottom: '8px',
   });
 
+  const finEssaiMs = new Date(statutAbonnement?.trialEndsAt || '').getTime();
+  const joursRestantsEssai = Number.isFinite(finEssaiMs) && finEssaiMs > Date.now()
+    ? Math.max(1, Math.ceil((finEssaiMs - Date.now()) / (24 * 60 * 60 * 1000)))
+    : 0;
+  const essaiGratuitActif = Boolean(
+    apiSession?.accessToken &&
+    String(apiSession.role || '').toLowerCase() !== 'super_admin' &&
+    String(apiSession.role || '').toLowerCase() !== 'superadmin' &&
+    statutAbonnement?.status === 'trialing' &&
+    String(statutAbonnement.associationId || '') === String(apiSession.associationId || '') &&
+    joursRestantsEssai > 0
+  );
+
   const peutAllerArriere =
     indexHist > 0 ||
     vue !== 'hub' ||
@@ -2268,6 +2307,28 @@ export default function App() {
             >
               Connexion - Inscription
             </button>
+            {essaiGratuitActif && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDemoAgrandie(false);
+                  setDemoOuvert(true);
+                }}
+                aria-label={`Ouvrir la démo : ${joursRestantsEssai} jour${joursRestantsEssai > 1 ? 's' : ''} restants`}
+                style={{
+                  background: '#fffbeb',
+                  border: '1px solid #f59e0b',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                  color: '#92400e',
+                  padding: '5px 9px',
+                  fontWeight: '800',
+                }}
+              >
+                Démo · {joursRestantsEssai} jour{joursRestantsEssai > 1 ? 's' : ''} restant{joursRestantsEssai > 1 ? 's' : ''}
+              </button>
+            )}
             {String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
               <>
                 <select
@@ -3929,6 +3990,109 @@ export default function App() {
           })}
           onClose={() => setSuperAdminOuvert(false)}
         />
+      )}
+
+      {demoOuvert && essaiGratuitActif && (
+        <div
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setDemoOuvert(false);
+              setDemoAgrandie(false);
+            }
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 130,
+            display: 'flex',
+            alignItems: demoAgrandie ? 'stretch' : 'center',
+            justifyContent: 'center',
+            padding: demoAgrandie ? '10px' : '16px',
+            background: 'rgba(15, 23, 42, 0.58)',
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="muziki-demo-title"
+            style={{
+              width: '100%',
+              maxWidth: demoAgrandie ? 'none' : '780px',
+              maxHeight: demoAgrandie ? 'none' : '88vh',
+              overflowY: 'auto',
+              boxSizing: 'border-box',
+              borderRadius: demoAgrandie ? '6px' : '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              boxShadow: '0 24px 70px rgba(15, 23, 42, 0.35)',
+            }}
+          >
+            <div style={{ position: 'sticky', top: 0, zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '14px 18px', borderBottom: '1px solid #e2e8f0', background: '#0f172a', color: '#ffffff' }}>
+              <div>
+                <p style={{ margin: 0, color: '#fbbf24', fontSize: '11px', fontWeight: '800' }}>OFFRE D'ESSAI</p>
+                <h2 id="muziki-demo-title" style={{ margin: '2px 0 0', fontSize: '20px' }}>Démo Muziki · guide des fonctions</h2>
+              </div>
+              <div style={{ display: 'flex', gap: '7px', flexShrink: 0 }}>
+                <button type="button" onClick={() => setDemoAgrandie((value) => !value)} style={{ padding: '7px 9px', border: '1px solid #64748b', borderRadius: '6px', background: '#1e293b', color: '#ffffff', cursor: 'pointer', fontWeight: '700' }}>
+                  {demoAgrandie ? 'Réduire' : 'Agrandir'}
+                </button>
+                <button type="button" aria-label="Fermer la démo" onClick={() => { setDemoOuvert(false); setDemoAgrandie(false); }} style={{ padding: '7px 9px', border: '1px solid #64748b', borderRadius: '6px', background: '#ffffff', color: '#0f172a', cursor: 'pointer', fontWeight: '700' }}>
+                  Fermer
+                </button>
+              </div>
+            </div>
+
+            <div style={{ padding: demoAgrandie ? '22px' : '18px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', marginBottom: '16px' }}>
+                <div style={{ padding: '13px', border: '1px solid #a7f3d0', borderRadius: '6px', background: '#ecfdf5' }}>
+                  <div style={{ color: '#047857', fontSize: '11px', fontWeight: '800' }}>OFFRE</div>
+                  <div style={{ marginTop: '4px', color: '#064e3b', fontSize: '18px', fontWeight: '900' }}>1 mois gratuit</div>
+                </div>
+                <div style={{ padding: '13px', border: '1px solid #fde68a', borderRadius: '6px', background: '#fffbeb' }}>
+                  <div style={{ color: '#92400e', fontSize: '11px', fontWeight: '800' }}>TEMPS RESTANT</div>
+                  <div style={{ marginTop: '4px', color: '#78350f', fontSize: '18px', fontWeight: '900' }}>{joursRestantsEssai} jour{joursRestantsEssai > 1 ? 's' : ''}</div>
+                </div>
+                <div style={{ padding: '13px', border: '1px solid #bfdbfe', borderRadius: '6px', background: '#eff6ff' }}>
+                  <div style={{ color: '#1d4ed8', fontSize: '11px', fontWeight: '800' }}>STATUT</div>
+                  <div style={{ marginTop: '4px', color: '#1e3a8a', fontSize: '18px', fontWeight: '900' }}>Période d'essai active</div>
+                </div>
+              </div>
+
+              <p style={{ margin: '0 0 16px', color: '#475569', fontSize: '13px', lineHeight: 1.55 }}>
+                Fin de la gratuité : <strong>{new Date(finEssaiMs).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Paris' })} (Europe/Paris)</strong>.
+                Ce panneau est un guide de consultation : il n'insère, ne simule et ne pré-remplit aucune donnée dans Muziki ni dans la base.
+              </p>
+
+              <div style={{ display: 'grid', gridTemplateColumns: demoAgrandie ? 'repeat(2, minmax(0, 1fr))' : '1fr', gap: '12px' }}>
+                <article style={{ border: '1px solid #fde68a', borderLeft: '5px solid #f59e0b', borderRadius: '6px', padding: '13px' }}>
+                  <h3 style={{ margin: 0, color: '#92400e', fontSize: '15px' }}>Président</h3>
+                  <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '12px', lineHeight: 1.5 }}>Pilotage de l'association, paramètres, rôles, synthèse financière, réunions, ordre du jour et procès-verbaux.</p>
+                </article>
+                <article style={{ border: '1px solid #a7f3d0', borderLeft: '5px solid #10b981', borderRadius: '6px', padding: '13px' }}>
+                  <h3 style={{ margin: 0, color: '#047857', fontSize: '15px' }}>Trésorier</h3>
+                  <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '12px', lineHeight: 1.5 }}>Cotisations, dépenses, prêts, comptes et rapports. Toute rectification de trésorerie exige un motif obligatoire et déclenche une notification automatique au Président.</p>
+                </article>
+                <article style={{ border: '1px solid #c7d2fe', borderLeft: '5px solid #6366f1', borderRadius: '6px', padding: '13px' }}>
+                  <h3 style={{ margin: 0, color: '#4338ca', fontSize: '15px' }}>Secrétaire</h3>
+                  <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '12px', lineHeight: 1.5 }}>Gestion des membres, des documents, des absences, des réunions, de l'ordre du jour et des procès-verbaux.</p>
+                </article>
+                <article style={{ border: '1px solid #fbcfe8', borderLeft: '5px solid #ec4899', borderRadius: '6px', padding: '13px' }}>
+                  <h3 style={{ margin: 0, color: '#be185d', fontSize: '15px' }}>Membre</h3>
+                  <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '12px', lineHeight: 1.5 }}>Suivi individuel des cotisations, présences, activités, documents publiés et demandes au bureau.</p>
+                </article>
+                <article style={{ gridColumn: '1 / -1', border: '1px solid #bae6fd', borderLeft: '5px solid #0ea5e9', borderRadius: '6px', padding: '13px' }}>
+                  <h3 style={{ margin: 0, color: '#0369a1', fontSize: '15px' }}>Messagerie et alertes</h3>
+                  <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '12px', lineHeight: 1.5 }}>Les échanges inter-modules et inter-membres restent isolés par association. Les nouveaux messages alimentent le bandeau défilant d'alertes, qui les rend visibles dans les espaces autorisés.</p>
+                </article>
+                <article style={{ gridColumn: '1 / -1', border: '1px solid #cbd5e1', borderLeft: '5px solid #334155', borderRadius: '6px', padding: '13px' }}>
+                  <h3 style={{ margin: 0, color: '#334155', fontSize: '15px' }}>Mode Agrandir</h3>
+                  <p style={{ margin: '6px 0 0', color: '#475569', fontSize: '12px', lineHeight: 1.5 }}>Le tableau financier du Trésorier propose les modes Agrandir et Réduire pour faciliter la lecture des tableaux. Ce panneau Démo dispose aussi de ce contrôle sans modifier vos données.</p>
+                </article>
+              </div>
+            </div>
+          </section>
+        </div>
       )}
 
       {modalAcces && (
