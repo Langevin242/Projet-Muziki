@@ -131,9 +131,9 @@ export default function LangevincomButton({ size = 44 }) {
         title="Langevincom — Éditeur de logiciels"
         style={{
           position: "fixed",
-          bottom: "16px",
-          left: "16px",
-          zIndex: 9999,
+          bottom: "calc(60px + env(safe-area-inset-bottom))",
+          left: "max(12px, env(safe-area-inset-left))",
+          zIndex: 30,
           width: `${size}px`,
           height: `${size}px`,
           borderRadius: "50%",

@@ -1937,14 +1937,26 @@ export default function App() {
 
   const libelleVueHeader =
     vue === 'president'
-      ? 'President'
+      ? 'Président'
       : vue === 'tresorier'
-      ? 'Tresorier'
+      ? 'Trésorier'
       : vue === 'secretaire'
-      ? 'Secretaire'
+      ? 'Secrétaire'
       : vue === 'membre'
       ? 'Membre'
       : '';
+  const roleSession = String(apiSession?.role || '').toLowerCase();
+  const libelleRoleSession = {
+    president: 'Président',
+    tresorier: 'Trésorier',
+    treasurer: 'Trésorier',
+    secretaire: 'Secrétaire',
+    secretary: 'Secrétaire',
+    membre: 'Membre',
+    member: 'Membre',
+    super_admin: 'Super administrateur',
+    superadmin: 'Super administrateur',
+  }[roleSession] || apiSession?.role || '';
 
   const colors = {
     president: { primary: '#F59E0B', bg: '#FFFBEB', text: '#B45309' },
@@ -2129,6 +2141,12 @@ export default function App() {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
+        @media (max-width: 520px) {
+          .muziki-footer { grid-template-columns: minmax(0, 1fr) auto !important; padding-inline: 10px !important; gap: 6px !important; }
+          .muziki-footer-spacer { display: none !important; }
+          .muziki-footer-support { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px !important; font-size: 10px !important; }
+          .muziki-footer-admin { padding: 4px 2px !important; font-size: 8px !important; }
+        }
         @media print {
           body * { visibility: hidden !important; }
           .muziki-member-dashboard, .muziki-member-dashboard * { visibility: visible !important; }
@@ -2244,7 +2262,7 @@ export default function App() {
             <button
               onClick={allerArriere}
               disabled={!peutAllerArriere}
-              title="Arriere"
+              title="Arrière"
               style={{
                 background: peutAllerArriere ? '#f1f5f9' : '#f8fafc',
                 border: '1px solid #e2e8f0',
@@ -2256,7 +2274,7 @@ export default function App() {
                 fontWeight: '700',
               }}
             >
-              &lt;- Arriere
+              ← Arrière
             </button>
             <button
               onClick={allerAvant}
@@ -2273,7 +2291,7 @@ export default function App() {
                 fontWeight: '700',
               }}
             >
-              Avant -&gt;
+              Avant →
             </button>
             <button
               onClick={allerAccueil}
@@ -2426,7 +2444,7 @@ export default function App() {
             <p style={{ fontSize: '14px', color: '#64748b', marginBottom: '12px' }}>
               Bienvenue sur <strong>Muziki</strong>
               {apiSession?.associationName ? <> · Association : <strong>{apiSession.associationName}</strong></> : ''}
-              {apiSession?.role ? <> · Rôle : <strong>{String(apiSession.role).toLowerCase() === 'super_admin' ? 'Super administrateur' : apiSession.role}</strong></> : ''}
+              {apiSession?.role ? <> · Rôle : <strong>{libelleRoleSession}</strong></> : ''}
             </p>
             <p style={{ margin: '-4px 0 12px', maxWidth: '980px', color: '#475569', fontSize: '13px', lineHeight: 1.55 }}>
               Muziki est une plateforme web qui aide les associations à gérer en toute transparence leurs cotisations, leur trésorerie, leurs réunions et leurs échanges entre membres et bureaux selon les rôles.
@@ -2463,10 +2481,10 @@ export default function App() {
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <span style={{ fontSize: '10px', fontWeight: '800', letterSpacing: '0.06em', color: '#38bdf8' }}>
-                  TRESORIE PREDICTIVE
+                  TRÉSORERIE PRÉDICTIVE
                 </span>
                 <span style={{ fontSize: '11px', fontWeight: '800', color: '#34d399' }}>
-                  SANTE {indicateurSante}
+                  SANTÉ {indicateurSante}
                 </span>
               </div>
               <p style={{ margin: '0 0 8px 0', fontSize: '12px', color: '#e2e8f0' }}>
@@ -2488,7 +2506,7 @@ export default function App() {
                     cursor: 'pointer',
                   }}
                 >
-                  + Gerer membres
+                  + Gérer les membres
                 </button>
                 <button
                   type="button"
@@ -2511,9 +2529,9 @@ export default function App() {
 
             <div className="muziki-role-grid">
             {[
-              { key: 'president', label: 'President', description: 'Pilote les décisions, les paramètres et la vision globale.', color: colors.president, target: ['president', 'dashboard'] },
-              { key: 'tresorier', label: 'Tresorier', description: 'Gère les cotisations, dépenses, prêts et rapports.', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
-              { key: 'secretaire', label: 'Secretaire', description: 'Centralise les membres, réunions, documents et PV.', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
+              { key: 'president', label: 'Président', description: 'Pilote les décisions, les paramètres et la vision globale.', color: colors.president, target: ['president', 'dashboard'] },
+              { key: 'tresorier', label: 'Trésorier', description: 'Gère les cotisations, dépenses, prêts et rapports.', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
+              { key: 'secretaire', label: 'Secrétaire', description: 'Centralise les membres, réunions, documents et PV.', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
               { key: 'membre', label: 'Membre', description: 'Suit les cotisations, présences et activités personnelles.', color: colors.membre, target: ['membre', 'dashboard_membre'] },
             ].map((role) => {
               const autorise = canOpenApiModule(apiSession, role.key);
@@ -5225,6 +5243,7 @@ export default function App() {
       )}
 
       <footer
+        className="muziki-footer"
         style={{
           position: 'fixed',
           bottom: 0,
@@ -5232,31 +5251,21 @@ export default function App() {
           right: 0,
           backgroundColor: 'rgba(248, 250, 252, 0.94)',
           borderTop: '1px solid #e2e8f0',
-          padding: '7px 14px',
-          display: 'flex',
-          justifyContent: 'center',
+          padding: '7px 14px calc(7px + env(safe-area-inset-bottom))',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+          alignItems: 'center',
+          gap: '10px',
+          boxSizing: 'border-box',
+          minHeight: '46px',
+          backdropFilter: 'blur(8px)',
           zIndex: 20,
         }}
       >
+        <span className="muziki-footer-spacer" aria-hidden="true" />
         <button
           type="button"
-          title="Administration"
-          onClick={() => {}}
-          style={{
-            position: 'absolute',
-            right: '10px',
-            fontSize: '9px',
-            color: '#94a3b8',
-            padding: '3px 7px',
-            border: 'none',
-            background: 'transparent',
-            cursor: 'pointer',
-          }}
-        >
-          Admin
-        </button>
-        <button
-          type="button"
+          className="muziki-footer-support"
           onClick={() => setSupportOuvert(true)}
           style={{
             fontSize: '11px',
@@ -5270,6 +5279,24 @@ export default function App() {
           }}
         >
           Support ({SUPPORT_EMAIL})
+        </button>
+        <button
+          type="button"
+          className="muziki-footer-admin"
+          title="Administration"
+          onClick={() => {}}
+          style={{
+            justifySelf: 'end',
+            fontSize: '9px',
+            color: '#64748b',
+            padding: '4px 7px',
+            border: 'none',
+            background: 'transparent',
+            cursor: 'pointer',
+            fontWeight: '600',
+          }}
+        >
+          Administration
         </button>
       </footer>
 
