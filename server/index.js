@@ -176,7 +176,10 @@ async function requireAssociation(req, res, next) {
   }
   if (!claims) return res.status(401).json({ error: "Authentication required." });
 
-  const associationId = req.get("x-association-id") || claims.association_id;
+  let associationId = req.get("x-association-id") || claims.association_id;
+  if (claims.role === "super_admin" && claims.association_id) {
+    associationId = claims.association_id;
+  }
   if (!uuidPattern.test(String(associationId || ""))) {
     return res.status(400).json({ error: "A valid association_id is required." });
   }
@@ -1690,9 +1693,10 @@ app.post("/api/messages/read", async (req, res) => {
 });
 
 app.get("/api/dashboard", async (req, res) => {
-  const assocId = req.header("X-Association-ID") || req.auth?.association_id || null;
-  const totalDepenses = __muzikiMemoryStore.depenses.reduce((s, d) => s + (Number(d.montant) || 0), 0);
-  const totalPrets = __muzikiMemoryStore.prets.reduce((s, p) => s + (Number(p.montant) || 0), 0);
+  const assocId = req.associationId || req.auth?.association_id || null;
+  const scoped = getScopedMemoryBucket(req);
+  const totalDepenses = (scoped?.bucket.depenses || []).reduce((s, d) => s + (Number(d.montant) || 0), 0);
+  const totalPrets = (scoped?.bucket.prets || []).reduce((s, p) => s + (Number(p.montant) || 0), 0);
   let soldeDb = 0;
   if (assocId) {
     try {
@@ -1717,10 +1721,10 @@ app.get("/api/dashboard", async (req, res) => {
     membres: [],
     cotisations: [],
     historiqueCotisations: [],
-    documents: __muzikiMemoryStore.documents,
-    depenses: __muzikiMemoryStore.depenses,
-    prets: __muzikiMemoryStore.prets,
-    absences: __muzikiMemoryStore.absences,
+    documents: scoped?.bucket.documents || [],
+    depenses: scoped?.bucket.depenses || [],
+    prets: scoped?.bucket.prets || [],
+    absences: scoped?.bucket.absences || [],
   });
 });
 

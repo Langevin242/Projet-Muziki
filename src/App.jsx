@@ -134,9 +134,15 @@ function nettoyerArchivesExpirees(liste) {
   });
 }
 
-function chargerArchivesDepuisStorage() {
+const associationScopedKey = (baseKey, session = null) => {
+  const active = session || window?.MUZIKI_AUTH_CONTEXT || null;
+  const associationId = String(active?.associationId || '').trim();
+  return associationId ? `${baseKey}_${associationId}` : `${baseKey}_disconnected`;
+};
+
+function chargerArchivesDepuisStorage(session = null) {
   try {
-    const brut = localStorage.getItem(STORAGE_ARCHIVES_KEY);
+    const brut = localStorage.getItem(associationScopedKey(STORAGE_ARCHIVES_KEY, session));
     if (!brut) return [];
     const parsed = JSON.parse(brut);
     const valides = nettoyerArchivesExpirees(Array.isArray(parsed) ? parsed : []);
@@ -147,17 +153,17 @@ function chargerArchivesDepuisStorage() {
   }
 }
 
-function sauvegarderArchivesDansStorage(liste) {
+function sauvegarderArchivesDansStorage(liste, session = null) {
   try {
     const valides = nettoyerArchivesExpirees(liste);
-    localStorage.setItem(STORAGE_ARCHIVES_KEY, JSON.stringify(valides));
+    localStorage.setItem(associationScopedKey(STORAGE_ARCHIVES_KEY, session), JSON.stringify(valides));
   } catch (e) {
   }
 }
 
-function chargerOverridesMembres() {
+function chargerOverridesMembres(session = null) {
   try {
-    const brut = localStorage.getItem(STORAGE_OVERRIDES_KEY);
+    const brut = localStorage.getItem(associationScopedKey(STORAGE_OVERRIDES_KEY, session));
     if (!brut) return {};
     const parsed = JSON.parse(brut);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -166,9 +172,9 @@ function chargerOverridesMembres() {
   }
 }
 
-function sauvegarderOverridesMembres(overrides) {
+function sauvegarderOverridesMembres(overrides, session = null) {
   try {
-    localStorage.setItem(STORAGE_OVERRIDES_KEY, JSON.stringify(overrides || {}));
+    localStorage.setItem(associationScopedKey(STORAGE_OVERRIDES_KEY, session), JSON.stringify(overrides || {}));
   } catch (e) {
   }
 }
@@ -351,11 +357,7 @@ function getMoisCotisesPourMembre(membre, indexMembre) {
   if (Array.isArray(membre.mois_cotises)) {
     return membre.mois_cotises;
   }
-  if (membre.statut === 'paye') {
-    const nb = Math.min(12, Math.max(1, (indexMembre % 6) + 1));
-    return MOIS_LISTE.slice(0, nb);
-  }
-  return indexMembre % 2 === 0 ? ['Jan'] : [];
+  return [];
 }
 
 function genererBadgeNumerique(membre) {
@@ -588,7 +590,7 @@ export default function App() {
 
   const [membresLocaux, setMembresLocaux] = useState([]);
   const [membres, setMembres] = useState([]);
-  const [overridesMembres, setOverridesMembres] = useState(() => chargerOverridesMembres());
+  const [overridesMembres, setOverridesMembres] = useState(() => chargerOverridesMembres(apiSession));
   const [dashboard, setDashboard] = useState(null);
   const [docs, setDocs] = useState([]);
   const [depenses, setDepenses] = useState([]);
@@ -596,7 +598,7 @@ export default function App() {
   const [absences, setAbsences] = useState([]);
   const [logoValide, setLogoValide] = useState(true);
 
-  const [membresRetires, setMembresRetires] = useState(() => chargerArchivesDepuisStorage());
+  const [membresRetires, setMembresRetires] = useState(() => chargerArchivesDepuisStorage(apiSession));
   const [motifRetraitChoisi, setMotifRetraitChoisi] = useState('demission');
   const [detailRetrait, setDetailRetrait] = useState('');
   const [alerteDetteConfirmee, setAlerteDetteConfirmee] = useState(false);
@@ -1030,9 +1032,9 @@ export default function App() {
       return;
     }
 
-    const archivesActives = chargerArchivesDepuisStorage();
+    const archivesActives = chargerArchivesDepuisStorage(sessionActive);
     setMembresRetires(archivesActives);
-    const overridesActuels = chargerOverridesMembres();
+    const overridesActuels = chargerOverridesMembres(sessionActive);
     setOverridesMembres(overridesActuels);
 
     const idsRetires = new Set(archivesActives.map((a) => String(a.id)));
@@ -1255,7 +1257,7 @@ export default function App() {
       [String(membreAEditer.id)]: payload,
     };
     setOverridesMembres(nextOverrides);
-    sauvegarderOverridesMembres(nextOverrides);
+    sauvegarderOverridesMembres(nextOverrides, apiSession);
 
     setMembres((prev) =>
       prev.map((m) => (String(m.id) === String(membreAEditer.id) ? { ...m, ...payload } : m))
@@ -1476,7 +1478,7 @@ export default function App() {
     ]);
 
     setMembresRetires(archivesMisesAJour);
-    sauvegarderArchivesDansStorage(archivesMisesAJour);
+    sauvegarderArchivesDansStorage(archivesMisesAJour, apiSession);
 
     setMembres((prev) =>
       prev.filter(
