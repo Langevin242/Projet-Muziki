@@ -1679,38 +1679,66 @@ app.post("/api/messages/read", async (req, res) => {
 
 app.get("/api/dashboard", async (req, res) => {
   const assocId = req.associationId || req.auth?.association_id || null;
-  const scoped = getScopedMemoryBucket(req);
-  const totalDepenses = (scoped?.bucket.depenses || []).reduce((s, d) => s + (Number(d.montant) || 0), 0);
-  const totalPrets = (scoped?.bucket.prets || []).reduce((s, p) => s + (Number(p.montant) || 0), 0);
-  let soldeDb = 0;
-  if (assocId) {
-    try {
-      const txRes = await pool.query(
-        `SELECT COALESCE(SUM(CASE WHEN kind = 'expense' THEN -amount ELSE amount END), 0) AS solde
+  if (!assocId) return res.status(400).json({ error: "association_id requis." });
+
+  try {
+    const balances = await pool.query(
+      `WITH transactions_balance AS (
+         SELECT COALESCE(SUM(
+           CASE WHEN kind IN ('expense', 'loan') THEN -amount ELSE amount END
+         ), 0) AS amount
          FROM public.transactions
-         WHERE association_id = $1`,
-        [assocId]
-      );
-      soldeDb = Number(txRes.rows?.[0]?.solde) || 0;
-    } catch (err) {
-      console.warn("Lecture solde public.transactions non aboutie :", err?.message || err);
-    }
+         WHERE association_id = $1
+       ), contributions_balance AS (
+         SELECT COALESCE(SUM(amount), 0) AS amount
+         FROM public.contributions
+         WHERE association_id = $1
+       ), corrections_balance AS (
+         SELECT COALESCE(SUM(adjustment_amount), 0) AS amount
+         FROM public.treasury_corrections
+         WHERE association_id = $1
+       )
+       SELECT
+         transactions_balance.amount AS transactions,
+         contributions_balance.amount AS contributions,
+         corrections_balance.amount AS corrections,
+         transactions_balance.amount
+           + contributions_balance.amount
+           + corrections_balance.amount AS solde
+       FROM transactions_balance, contributions_balance, corrections_balance`,
+      [assocId],
+    );
+    const row = balances.rows[0] || {};
+    const soldeDb = Number(row.solde) || 0;
+    return res.json({
+      association_id: assocId,
+      tresorerie: soldeDb,
+      solde: soldeDb,
+      compteCourant: soldeDb,
+      soldeEpargne: 0,
+      caisseActivite: 0,
+      tresorerieTotal: soldeDb,
+      horsCaisseActivite: soldeDb,
+      sources: {
+        transactions: Number(row.transactions) || 0,
+        contributions: Number(row.contributions) || 0,
+        corrections: Number(row.corrections) || 0,
+      },
+      pretsEnCours: 0,
+      depensesTotal: 0,
+      tauxRecouvrement: 0,
+      membres: [],
+      cotisations: [],
+      historiqueCotisations: [],
+      documents: getScopedMemoryBucket(req)?.bucket.documents || [],
+      depenses: [],
+      prets: [],
+      absences: getScopedMemoryBucket(req)?.bucket.absences || [],
+    });
+  } catch (error) {
+    console.error("Could not calculate treasury dashboard:", error.message);
+    return res.status(500).json({ error: "Impossible de calculer la trésorerie." });
   }
-  return res.json({
-    association_id: assocId,
-    tresorerie: soldeDb,
-    solde: soldeDb,
-    pretsEnCours: totalPrets,
-    depensesTotal: totalDepenses,
-    tauxRecouvrement: 0,
-    membres: [],
-    cotisations: [],
-    historiqueCotisations: [],
-    documents: scoped?.bucket.documents || [],
-    depenses: scoped?.bucket.depenses || [],
-    prets: scoped?.bucket.prets || [],
-    absences: scoped?.bucket.absences || [],
-  });
 });
 
 function resolveScopedAssociationId(req) {
@@ -1756,18 +1784,51 @@ app.post("/api/documents", async (req, res) => {
 });
 
 app.get("/api/depenses", async (req, res) => {
-  const scoped = getScopedMemoryBucket(req);
-  if (!scoped) return res.status(400).json({ error: "association_id requis." });
-  return res.json(scoped.bucket.depenses);
+  try {
+    const result = await pool.query(
+      `SELECT id, description AS motif, amount AS montant, currency AS devise,
+              occurred_at AS date, created_at
+       FROM public.transactions
+       WHERE association_id = $1 AND kind = 'expense'
+       ORDER BY occurred_at DESC, created_at DESC`,
+      [req.associationId],
+    );
+    return res.json(result.rows.map((row) => ({
+      ...row,
+      montant: Number(row.montant),
+    })));
+  } catch (error) {
+    console.error("Could not load expenses:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les dépenses." });
+  }
 });
 
 app.post("/api/depenses", async (req, res) => {
-  const scoped = getScopedMemoryBucket(req);
-  if (!scoped) return res.status(400).json({ error: "association_id requis." });
-  const { association_id: _ignoredAssoc, ...safeBody } = req.body || {};
-  const item = { id: Date.now().toString(), association_id: scoped.assocId, created_at: new Date().toISOString(), ...safeBody };
-  scoped.bucket.depenses.unshift(item);
-  return res.status(201).json(item);
+  const motif = String(req.body?.motif || "").trim();
+  const montant = Number(req.body?.montant ?? req.body?.amount);
+  const devise = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  const date = req.body?.date ? new Date(req.body.date) : new Date();
+  if (!motif || motif.length > 500 || !Number.isFinite(montant) || montant <= 0 ||
+      !/^[A-Z]{3}$/.test(devise) || Number.isNaN(date.getTime())) {
+    return res.status(400).json({ error: "Dépense invalide." });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO public.transactions
+         (association_id, kind, category, description, amount, currency, occurred_at)
+       VALUES ($1, 'expense', 'depense', $2, $3, $4, $5)
+       RETURNING id, description AS motif, amount AS montant, currency AS devise,
+                 occurred_at AS date, created_at`,
+      [req.associationId, motif, montant, devise, date],
+    );
+    return res.status(201).json({
+      ...result.rows[0],
+      montant: Number(result.rows[0].montant),
+    });
+  } catch (error) {
+    console.error("Could not save expense:", error.message);
+    return res.status(500).json({ error: "Impossible d'enregistrer la dépense." });
+  }
 });
 
 app.get("/api/association/contribution", async (req, res) => {
@@ -1854,15 +1915,17 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
   const memberId = String(req.body?.memberId || "").trim();
   const contributionId = String(req.body?.contributionId || "").trim();
   const targetType = String(req.body?.targetType || "").trim();
-  const adjustment = Number(req.body?.adjustment);
+  const requestedAdjustment = Number(req.body?.adjustment);
+  const requestedAmount = Number(req.body?.newAmount);
   const reason = String(req.body?.reason || "").trim();
   const currency = String(req.body?.currency || "EUR").trim().toUpperCase();
+  const hasRequestedAmount = req.body?.newAmount !== undefined && Number.isFinite(requestedAmount);
   if (
     !uuidPattern.test(memberId) ||
     (targetType !== "member_balance" && targetType !== "financial_entry") ||
     (targetType === "financial_entry" && !uuidPattern.test(contributionId)) ||
-    !Number.isFinite(adjustment) ||
-    adjustment === 0 ||
+    (!hasRequestedAmount && !Number.isFinite(requestedAdjustment)) ||
+    (hasRequestedAmount && requestedAmount < 0) ||
     reason.length < 3 ||
     reason.length > 500 ||
     !/^[A-Z]{3}$/.test(currency)
@@ -1919,7 +1982,16 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       beforeAmount = Number(balance.rows[0]?.amount || 0);
     }
 
-    const afterAmount = beforeAmount + adjustment;
+    const afterAmount = hasRequestedAmount ? requestedAmount : beforeAmount + requestedAdjustment;
+    const adjustment = afterAmount - beforeAmount;
+    if (!Number.isFinite(adjustment) || adjustment === 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "La nouvelle valeur doit être différente de la valeur actuelle." });
+    }
+    if (Math.abs(adjustment) > 999999999999.99) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "Le montant de la rectification est trop élevé." });
+    }
     if (afterAmount < 0) {
       await client.query("ROLLBACK");
       return res.status(400).json({ error: "La rectification rendrait le solde négatif." });
@@ -1927,22 +1999,23 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
 
     const memberName = [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ") || "Membre";
     const corrector = await client.query(
-      `SELECT first_name, last_name, login_id, role
+      `SELECT login_id, role
        FROM users
        WHERE id = $1 AND association_id = $2`,
       [req.auth?.sub, req.associationId],
     );
-    const correctorRow = corrector.rows[0] || {};
-    const correctedByName = [
-      String(correctorRow.first_name || "").trim(),
-      String(correctorRow.last_name || "").trim(),
-    ].filter(Boolean).join(" ") || String(correctorRow.login_id || "Trésorier").trim();
+    const correctorRow = corrector.rows[0];
+    if (!correctorRow) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Auteur de la rectification introuvable." });
+    }
+    const correctedByName = String(correctorRow.login_id || "Trésorier").trim();
     const correction = await client.query(
       `INSERT INTO treasury_corrections
          (association_id, member_id, contribution_id, target_type, member_name,
           category, currency, before_amount, adjustment_amount, after_amount,
           reason, corrected_by, corrected_by_name, corrected_by_role)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'tresorier')
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         req.associationId,
@@ -1958,6 +2031,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
         reason,
         uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
         correctedByName,
+        correctorRow.role || "tresorier",
       ],
     );
 
@@ -1969,11 +2043,12 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       `INSERT INTO association_messages
          (association_id, author_id, author_name, author_role, recipient_type,
           recipient_id, recipient_role, channel, body)
-       VALUES ($1, $2, $3, 'tresorier', 'role', NULL, 'president', 'inter_modules', $4)`,
+       VALUES ($1, $2, $3, $4, 'role', NULL, 'president', 'inter_modules', $5)`,
       [
         req.associationId,
         uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
         correctedByName,
+        correctorRow.role || "tresorier",
         `${operationLabel} — ${memberName}. Avant : ${beforeAmount.toFixed(2)} ${currency}; ajustement : ${signedAdjustment}; après : ${afterAmount.toFixed(2)} ${currency}. Motif : ${reason}`,
       ],
     );

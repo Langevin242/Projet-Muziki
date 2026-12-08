@@ -64,6 +64,56 @@ configuration absente `503`, échec d'envoi `502`. La file de bienvenue ne
 reçoit une entrée qu'après validation de l'adresse. Vérifier l'envoi et
 l'arrivée réels avec une adresse de recette autorisée.
 
+## Diagnostic et remise à zéro de la trésorerie
+
+Le solde PostgreSQL est calculé exclusivement depuis :
+
+1. les cotisations de `contributions` ;
+2. les transactions persistées, avec `expense` et `loan` négatifs ;
+3. les ajustements de `treasury_corrections`.
+
+Aucun montant initial, membre ou mouvement fictif n'est injecté par les
+migrations ou au démarrage. Les montants « Compte courant », « Trésorerie
+totale » et « Hors caisse d'activité » représentent donc le même agrégat tant
+qu'aucun compte d'épargne ou caisse d'activité distinct n'a été alimenté.
+
+Depuis un terminal possédant `psql` et la variable Render `DATABASE_URL`,
+identifier l'origine ligne par ligne avec :
+
+```bash
+psql "$DATABASE_URL" -v association_id='<UUID_ASSOCIATION>' \
+  -f db/scripts/diagnose-association-treasury.sql
+```
+
+La requête est en lecture seule et affiche les contributions, transactions
+et rectifications qui composent exactement le solde.
+
+Pour repartir de zéro sur une association, vérifier d'abord le diagnostic,
+puis exécuter :
+
+```bash
+psql "$DATABASE_URL" -v association_id='<UUID_ASSOCIATION>' \
+  -f db/scripts/reset-association-treasury.sql
+```
+
+Le nettoyage est transactionnel et limité à l'association fournie. Il supprime
+ses membres, cotisations, dépenses/transactions, rectifications et
+notifications de rectification, sans supprimer les comptes Président ou
+Trésorier de cette association. Recharger ensuite le frontend dans une
+navigation privée : le solde initial affiché doit être `0,00 €` (ou la devise
+configurée), avec zéro membre.
+
+Recette du parcours vierge :
+
+1. Ajouter un membre et vérifier qu'il possède un UUID serveur.
+2. Enregistrer une cotisation de test (par exemple `100,00`).
+3. Vérifier que `GET /api/dashboard` renvoie `contributions: 100` et
+   `solde: 100`.
+4. Enregistrer une dépense (par exemple `25,00`) et vérifier
+   `transactions: -25`, `solde: 75`.
+5. Rectifier une valeur avec un motif ; le résultat et la notification Président
+   doivent être créés dans la même transaction PostgreSQL.
+
 ### Recette locale sans SMTP
 
 Uniquement avec une base de test jetable et un serveur local non exposé,

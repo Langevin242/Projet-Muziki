@@ -1177,7 +1177,7 @@ export default function App() {
         memberId: correctionModal.memberId,
         contributionId: correctionModal.contributionId || null,
         targetType: correctionModal.targetType,
-        adjustment,
+        newAmount: nextAmount,
         currency: deviseDefaut,
         reason,
       });
@@ -1328,13 +1328,8 @@ export default function App() {
   const declencherPaiementAutomatique = async (membreId, nomMembre, modePaiement, montantSaisi, anneeSaisie) => {
     const montantNum = Number(montantSaisi) > 0 ? Number(montantSaisi) : Number(COTISATION_MENSUELLE);
     const anneeNum = Number(anneeSaisie) || new Date().getFullYear();
-    const nouvelleLigne = { id: Date.now(), membreId, membreNom: nomMembre, montant: montantNum, annee: anneeNum, mode: modePaiement, automatique: true, date: new Date().toISOString() };
-    setHistoriqueCotisations((prev) => {
-      const maj = [...prev, nouvelleLigne];
-      try { localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj)); } catch {}
-      return maj;
-    });
-    await validerPaiement(membreId, nomMembre, modePaiement, montantNum, anneeNum);
+    const enregistre = await validerPaiement(membreId, nomMembre, modePaiement, montantNum, anneeNum);
+    if (!enregistre) return;
     envoyerNotificationsPaiement(nomMembre, montantNum, anneeNum, modePaiement);
   };
   const changerDeviseAccueil = (nouvelleDevise) => {
@@ -1360,19 +1355,21 @@ export default function App() {
     const montant = Number(montantSaisi) > 0 ? Number(montantSaisi) : montantAttenduMensuel;
     const datePaiement = new Date();
     const identifiantDistant = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''));
+    if (!identifiantDistant) {
+      showToast('Le membre doit être enregistré dans l’API avant un paiement.');
+      return false;
+    }
     try {
-      if (identifiantDistant) {
-        await axios.post(`${API}/api/cotisations`, {
-          membreId: id,
-          membreNom: nomMembre,
-          montant,
-          devise: deviseDefaut,
-          annee: Number(anneeSaisie) || datePaiement.getFullYear(),
-          mode: modePaiement,
-          type: 'mensuelle',
-          date: datePaiement.toISOString(),
-        });
-      }
+      await axios.post(`${API}/api/cotisations`, {
+        membreId: id,
+        membreNom: nomMembre,
+        montant,
+        devise: deviseDefaut,
+        annee: Number(anneeSaisie) || datePaiement.getFullYear(),
+        mode: modePaiement,
+        type: 'mensuelle',
+        date: datePaiement.toISOString(),
+      });
       const moisCourant = MOIS_LISTE[new Date().getMonth()];
       setMoisParMembre((prev) => {
         const actuels = prev[id] || [];
@@ -1382,15 +1379,17 @@ export default function App() {
         };
       });
       tracerAudit('PAIEMENT', `${nomMembre} : cotisation validée (${modePaiement})`);
-      showToast(identifiantDistant ? `Paiement (${modePaiement}) valide pour ${nomMembre}` : `Paiement enregistré localement pour ${nomMembre}`);
+      showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
       if (banqueReliee) {
         ajouterNotificationBanque(
           `Mouvement +${montant.toLocaleString()} ${deviseDefaut} (${modePaiement}) : ${nomMembre}`
         );
       }
-      chargerDonnees();
-    } catch {
-      showToast(`Paiement enregistré localement pour ${nomMembre}. Synchronisation API à la reprise.`);
+      await chargerDonnees();
+      return true;
+    } catch (error) {
+      notifierErreurApi(error, 'Impossible d’enregistrer la cotisation', showToast);
+      return false;
     }
   };
 
@@ -1489,6 +1488,7 @@ export default function App() {
       await axios.post(`${API}/api/depenses`, {
         motif: depMotif,
         montant: mt,
+        devise: deviseDefaut,
       });
       tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${depMotif}"`);
       showToast('Depense enregistree');
@@ -1736,9 +1736,13 @@ export default function App() {
   };
 
   const getTotalCotiseMembre = (membre, index = 0) => {
-    const nbMois = getMoisMembre(membre, index).length;
-    if (nbMois > 0) return nbMois * COTISATION_MENSUELLE;
-    return membre.statut === 'paye' ? COTISATION_MENSUELLE : 0;
+    const cotisations = historiqueCotisations
+      .filter((item) => String(item?.membreId ?? item?.memberId ?? item?.member_id ?? '') === String(membre?.id ?? ''))
+      .reduce((total, item) => total + (Number(item?.montant ?? item?.amount) || 0), 0);
+    const corrections = treasuryCorrections
+      .filter((item) => String(item?.member_id ?? '') === String(membre?.id ?? ''))
+      .reduce((total, item) => total + (Number(item?.adjustment_amount) || 0), 0);
+    return cotisations + corrections;
   };
 
   const imprimerEtatFinancierPdf = (membre, index = 0) => {
@@ -1818,8 +1822,13 @@ export default function App() {
     }, 150);
   };
 
-  const membresAJour = membres.filter((m) => m.statut === 'paye');
-  const membresNonAJour = membres.filter((m) => m.statut !== 'paye');
+  const membresAJour = membres.filter((m) => {
+    const total = getTotalCotiseMembre(m);
+    return montantAttenduMensuel > 0
+      ? total >= montantAttenduMensuel * (new Date().getMonth() + 1)
+      : total > 0;
+  });
+  const membresNonAJour = membres.filter((m) => !membresAJour.includes(m));
   const absencesRepetees = calculerAbsencesRepetees(absences);
   const totalPretsEnCours = prets.reduce((acc, p) => acc + (Number(p.montant) || 0), 0);
   const totalDepensesEnCours = depenses.reduce((acc, d) => acc + (Number(d.montant) || 0), 0);
@@ -1828,11 +1837,13 @@ export default function App() {
     0
   );
   const soldeCompte = dashboard ? (Number(dashboard.tresorerie ?? dashboard.solde) || 0) : 0;
+  const soldeEpargne = dashboard ? (Number(dashboard.soldeEpargne) || 0) : 0;
+  const caisseActivite = dashboard ? (Number(dashboard.caisseActivite) || 0) : 0;
   const resteNetEstime = Math.max(0, soldeCompte - totalPretsEnCours);
   const tauxRecouvrementPct =
     membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
 
-  const fluxMensuelAttendu = membres.length * COTISATION_MENSUELLE;
+  const fluxMensuelAttendu = membres.length * montantAttenduMensuel;
   const activiteFinanciereDisponible =
     membres.length > 0 &&
     (historiqueCotisations.length > 0 || totalCotisationsGlobales > 0 || soldeCompte !== 0 || prets.length > 0 || depenses.length > 0);
@@ -2664,7 +2675,7 @@ export default function App() {
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
-                { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.president.text, background: colors.president.bg },
+                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
                 { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
                 { label: 'Membres à jour', value: membres.length > 0 ? membresAJour.length : 'Aucun membre', color: '#059669', background: '#ecfdf5' },
                 { label: 'Projection 30 jours', value: indicateurProjection, color: '#7c3aed', background: '#f5f3ff' },
@@ -3169,10 +3180,10 @@ export default function App() {
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'} /// Recouvrement : ${indicateurRecouvrement} /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
-                { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.tresorier.text, background: colors.tresorier.bg },
+                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
                 { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
-                { label: 'Reste net', value: activiteFinanciereDisponible ? formaterMonnaie(resteNetEstime, deviseDefaut) : 'Aucune donnée', color: '#7c3aed', background: '#f5f3ff' },
-                { label: 'Dépenses', value: activiteFinanciereDisponible ? formaterMonnaie(totalDepensesEnCours, deviseDefaut) : 'Aucune donnée', color: '#dc2626', background: '#fef2f2' },
+                { label: 'Reste net', value: formaterMonnaie(resteNetEstime, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Dépenses', value: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
               ]}
               menus={[
                 { key: 'pilotage', title: 'Pilotage et projection', description: `Les indicateurs financiers sont ${activiteFinanciereDisponible ? 'synthétisés ci-dessus' : 'neutres tant qu’aucune activité n’est enregistrée'}.` },
@@ -3203,6 +3214,8 @@ export default function App() {
                 devise={deviseDefaut}
                 depenses={depenses}
                 soldeCompte={soldeCompte}
+                soldeEpargne={soldeEpargne}
+                caisseActivite={caisseActivite}
                 getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
                 formaterMonnaie={formaterMonnaie}
                 corrections={treasuryCorrections}
@@ -5418,36 +5431,21 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const montantNum = Number(encaissementModal.montant);
                   if (!montantNum || montantNum <= 0) {
                     showToast('Entrez une somme valide');
                     return;
                   }
                   const anneeNum = Number(encaissementModal.annee) || new Date().getFullYear();
-                  const nouvelleLigne = {
-                    id: Date.now(),
-                    membreId: encaissementModal.membreId,
-                    membreNom: encaissementModal.membreNom,
-                    montant: montantNum,
-                    annee: anneeNum,
-                    mode: encaissementModal.mode || 'especes',
-                    date: new Date().toISOString(),
-                  };
-                  setHistoriqueCotisations((prev) => {
-                    const maj = [...prev, nouvelleLigne];
-                    try {
-                      localStorage.setItem('muziki_historique_cotisations', JSON.stringify(maj));
-                    } catch {}
-                    return maj;
-                  });
-                  validerPaiement(
+                  const enregistre = await validerPaiement(
                     encaissementModal.membreId,
                     encaissementModal.membreNom,
                     encaissementModal.mode || 'especes',
                     montantNum,
                     anneeNum
                   );
+                  if (!enregistre) return;
                   showToast('Encaissement valide (' + montantNum.toLocaleString() + ' - ' + anneeNum + ')');
                   envoyerNotificationsPaiement(encaissementModal.membreNom, montantNum, anneeNum, encaissementModal.mode || 'especes');
                   setEncaissementModal(null);

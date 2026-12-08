@@ -4,6 +4,9 @@
 !db/schema.sql
 !db/migrations/
 !db/migrations/*.sql
+!db/scripts/
+!db/scripts/diagnose-association-treasury.sql
+!db/scripts/reset-association-treasury.sql
 !server/
 !server/index.js
 !server/package.json
@@ -11,6 +14,7 @@
 !server/registration.js
 !server/registration.test.js
 !server/registration.integration.test.js
+!server/treasury.integration.test.js
 !server/package-lock.json
 !server/superAdmin.js
 !server/superAdmin.test.js
