@@ -33,6 +33,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "013_treasury_corrections.sql",
     "014_members_composite_key.sql",
     "015_cash_cheques.sql",
+    "016_encaissement_context.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -121,6 +122,10 @@ test("treasury is association-scoped and corrections stay atomic with notificati
         montant: 100,
         devise: "EUR",
         mode: "especes",
+        annee: 2025,
+        encaissement_at: "2025-12-08T09:35:00.000Z",
+        paymentContext: "Autre (préciser)",
+        paymentContextDetail: "Recette de la kermesse",
       }),
     });
     assert.equal(response.status, 201);
@@ -128,6 +133,9 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     assert.equal(contribution.paymentLocation, "cash");
     assert.equal(contribution.settlementStatus, "available");
     assert.ok(contribution.receiptReference);
+    assert.equal(contribution.encaissementAt, "2025-12-08T09:35:00.000Z");
+    assert.equal(contribution.annee, 2025);
+    assert.equal(contribution.paymentContextDetail, "Recette de la kermesse");
 
     response = await fetch(`${baseUrl}/api/depenses`, {
       method: "POST",

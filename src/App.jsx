@@ -26,6 +26,23 @@ const ENVIRONNEMENT_MUZIKI = String(
 const EST_PREPROD = ENVIRONNEMENT_MUZIKI === 'PREPROD';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 0;
+const maintenantPourInputLocal = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+};
+const formaterDateHeureFr = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Date invalide'
+    : date.toLocaleString('fr-FR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+};
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
@@ -1373,9 +1390,12 @@ export default function App() {
         devise: deviseDefaut,
         annee: Number(anneeSaisie) || datePaiement.getFullYear(),
         mode: modePaiement,
-        type: 'mensuelle',
-        date: datePaiement.toISOString(),
-        reference: String(detailsPaiement.reference || '').trim(),
+        type: String(detailsPaiement.paymentContextType || 'mensuelle'),
+        encaissement_at: detailsPaiement.encaissementAt
+          ? new Date(detailsPaiement.encaissementAt).toISOString()
+          : datePaiement.toISOString(),
+        paymentContext: String(detailsPaiement.paymentContext || 'Cotisation mensuelle'),
+        paymentContextDetail: String(detailsPaiement.paymentContextDetail || '').trim(),
         chequeNumber: String(detailsPaiement.chequeNumber || '').trim(),
         bankName: String(detailsPaiement.bankName || '').trim(),
         chequeHolder: String(detailsPaiement.chequeHolder || '').trim(),
@@ -1434,6 +1454,39 @@ export default function App() {
     } catch (error) {
       notifierErreurApi(error, 'Impossible de signaler le chèque impayé', showToast);
     }
+  };
+
+  const ouvrirRecuEncaissement = (paiement) => {
+    const fenetre = window.open('', '_blank');
+    if (!fenetre) {
+      showToast("Le navigateur a bloqué l'ouverture du reçu.");
+      return;
+    }
+    fenetre.opener = null;
+    const documentRecu = fenetre.document;
+    const titre = documentRecu.createElement('h1');
+    titre.textContent = 'Reçu d’encaissement Muziki';
+    documentRecu.body.appendChild(titre);
+    const lignes = [
+      `Référence : ${paiement.receiptReference || 'Non attribuée'}`,
+      `Membre : ${paiement.membreNom || 'Membre'}`,
+      `Montant : ${formaterMonnaie(paiement.montant, paiement.devise || deviseDefaut)}`,
+      `Date et heure : ${formaterDateHeureFr(paiement.encaissementAt || paiement.date)}`,
+      `Mode : ${paiement.mode || ''}`,
+      `Contexte : ${paiement.paymentContext === 'Autre (préciser)' ? paiement.paymentContextDetail : paiement.paymentContext}`,
+      `Année de cotisation : ${paiement.annee || ''}`,
+      `Statut : ${paiement.settlementStatus || 'available'}`,
+    ];
+    lignes.forEach((texte) => {
+      const ligne = documentRecu.createElement('p');
+      ligne.textContent = texte;
+      documentRecu.body.appendChild(ligne);
+    });
+    const bouton = documentRecu.createElement('button');
+    bouton.type = 'button';
+    bouton.textContent = 'Imprimer le reçu';
+    bouton.addEventListener('click', () => fenetre.print());
+    documentRecu.body.appendChild(bouton);
   };
 
   const ouvrirModaleRetrait = (membre, e) => {
@@ -3296,7 +3349,10 @@ export default function App() {
                   mode: 'especes',
                   montant: '',
                   annee: new Date().getFullYear(),
-                  reference: '',
+                  paymentContext: 'Cotisation mensuelle',
+                  paymentContextType: 'mensuelle',
+                  paymentContextDetail: '',
+                  encaissementAt: maintenantPourInputLocal(),
                   chequeNumber: '',
                   bankName: '',
                   chequeHolder: membre.nom,
@@ -3304,6 +3360,7 @@ export default function App() {
                 })}
                 onRemettreEnBanque={remettreReglementEnBanque}
                 onSignalerChequeImpaye={signalerChequeImpaye}
+                onOuvrirRecu={ouvrirRecuEncaissement}
               />
             )}
 
@@ -5494,13 +5551,40 @@ export default function App() {
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
               Référence / contexte
             </label>
-            <input
-              maxLength={255}
-              value={encaissementModal.reference || ''}
-              onChange={(e) => setEncaissementModal((prev) => ({ ...prev, reference: e.target.value }))}
-              placeholder="Cotisation, événement, reçu externe…"
+            <select
+              required
+              value={encaissementModal.paymentContext || 'Cotisation mensuelle'}
+              onChange={(e) => {
+                const context = e.target.value;
+                const type = {
+                  'Cotisation mensuelle': 'mensuelle',
+                  'Cotisation exceptionnelle': 'exceptionnelle',
+                  "Caisse d'activité / Événement": 'activite',
+                  'Remboursement prêt / dette': 'remboursement',
+                  "Adhésion / Droit d'entrée": 'adhesion',
+                  'Autre (préciser)': 'autre',
+                }[context];
+                setEncaissementModal((prev) => ({ ...prev, paymentContext: context, paymentContextType: type }));
+              }}
               style={{ ...inputStyle, marginBottom: '10px' }}
-            />
+            >
+              <option>Cotisation mensuelle</option>
+              <option>Cotisation exceptionnelle</option>
+              <option>Caisse d'activité / Événement</option>
+              <option>Remboursement prêt / dette</option>
+              <option>Adhésion / Droit d'entrée</option>
+              <option>Autre (préciser)</option>
+            </select>
+            {encaissementModal.paymentContext === 'Autre (préciser)' && (
+              <input
+                required
+                maxLength={255}
+                value={encaissementModal.paymentContextDetail || ''}
+                onChange={(e) => setEncaissementModal((prev) => ({ ...prev, paymentContextDetail: e.target.value }))}
+                placeholder="Précisez le contexte *"
+                style={{ ...inputStyle, marginBottom: '10px' }}
+              />
+            )}
             {encaissementModal.mode === 'cheque' && (
               <>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Numéro de chèque *</label>
@@ -5513,6 +5597,23 @@ export default function App() {
                 <input type="date" required value={encaissementModal.chequeDate || ''} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, chequeDate: e.target.value }))} style={{ ...inputStyle, marginBottom: 10 }} />
               </>
             )}
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+              Date et heure de l'encaissement
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={encaissementModal.encaissementAt || ''}
+              onChange={(e) => {
+                const value = e.target.value;
+                setEncaissementModal((prev) => ({
+                  ...prev,
+                  encaissementAt: value,
+                  annee: value ? new Date(value).getFullYear() : prev.annee,
+                }));
+              }}
+              style={{ ...inputStyle, marginBottom: '10px' }}
+            />
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
               Annee de cotisation
             </label>
@@ -5549,6 +5650,17 @@ export default function App() {
                   const montantNum = Number(encaissementModal.montant);
                   if (!montantNum || montantNum <= 0) {
                     showToast('Entrez une somme valide');
+                    return;
+                  }
+                  if (!encaissementModal.encaissementAt || Number.isNaN(new Date(encaissementModal.encaissementAt).getTime())) {
+                    showToast("La date et l'heure d'encaissement sont obligatoires.");
+                    return;
+                  }
+                  if (
+                    encaissementModal.paymentContext === 'Autre (préciser)'
+                    && !String(encaissementModal.paymentContextDetail || '').trim()
+                  ) {
+                    showToast('Précisez le contexte personnalisé.');
                     return;
                   }
                   if (encaissementModal.mode === 'cheque' && (

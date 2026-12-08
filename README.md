@@ -128,6 +128,18 @@ Recette des modes de règlement :
    saisir un montant positif et un motif. La notification Président doit
    mentionner le sens et le montant.
 
+Recette du contexte et de la date d'encaissement :
+
+1. Ouvrir « Encaisser » sur un membre : le menu de contexte propose les
+   libellés normalisés et « Autre (préciser) » affiche un champ obligatoire.
+2. Modifier la date/heure d'un reçu différé. L'année de cotisation suit la date,
+   mais reste ajustable pour rattacher l'opération à un autre exercice.
+3. Après validation, vérifier le contexte, la référence du reçu et la date au
+   format `JJ/MM/AAAA HH:mm` dans les entrées financières.
+4. Cliquer sur « Ouvrir le reçu » et vérifier que la date/heure complète,
+   le membre, le contexte et le montant y figurent.
+5. Recharger la page : l'horodatage doit rester exactement celui enregistré.
+
 ### Recette locale sans SMTP
 
 Uniquement avec une base de test jetable et un serveur local non exposé,

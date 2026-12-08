@@ -61,6 +61,7 @@ export default function TreasuryExcelTable({
   onEncaisser,
   onRemettreEnBanque,
   onSignalerChequeImpaye,
+  onOuvrirRecu,
 }) {
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("tous");
@@ -354,11 +355,17 @@ export default function TreasuryExcelTable({
             return (
               <div key={entree.id || index} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px", border: "1px solid #e2e8f0", borderRadius: 8, background: "#f8fafc", flexWrap: "wrap" }}>
                 <span style={{ fontSize: 12, color: "#334155" }}>
-                  <strong>{entree.membreNom || membre?.nom || "Membre"}</strong> · {format(montantRectifie)} · {entree.date ? new Date(entree.date).toLocaleDateString("fr-FR") : ""}
+                  <strong>{entree.membreNom || membre?.nom || "Membre"}</strong> · {format(montantRectifie)} · {entree.encaissementAt || entree.date ? new Date(entree.encaissementAt || entree.date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}
                   {" · "}{entree.settlementStatus === "pending" ? "Chèque en portefeuille" : entree.settlementStatus === "deposited" ? "Remis en banque" : entree.settlementStatus === "rejected" ? `Chèque rejeté${entree.rejectionReason ? ` : ${entree.rejectionReason}` : ""}` : entree.paymentLocation === "cash" ? "Caisse espèces" : "Compte courant"}
+                  {entree.paymentContext ? ` · ${entree.paymentContext === "Autre (préciser)" ? entree.paymentContextDetail : entree.paymentContext}` : ""}
                   {entree.receiptReference ? ` · ${entree.receiptReference}` : ""}
                   {entree.chequeNumber ? ` · Chèque ${entree.chequeNumber} (${entree.bankName || "banque"})` : ""}
                 </span>
+                {onOuvrirRecu && (
+                  <button type="button" onClick={() => onOuvrirRecu(entree)} style={{ border: "1px solid #475569", borderRadius: 7, background: "#f8fafc", color: "#334155", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
+                    Ouvrir le reçu
+                  </button>
+                )}
                 {onRemettreEnBanque && ["cash", "cheque"].includes(entree.paymentLocation) && ["available", "pending"].includes(entree.settlementStatus) && (
                   <button type="button" onClick={() => onRemettreEnBanque(entree)} style={{ border: "1px solid #1d4ed8", borderRadius: 7, background: "#eff6ff", color: "#1d4ed8", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
                     Remettre en banque

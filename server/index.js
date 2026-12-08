@@ -1879,7 +1879,8 @@ app.get("/api/cotisations", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT c.id, c.member_id, c.amount, c.currency, c.paid_at,
-              c.payment_method, c.reference, c.payment_location,
+              c.encaissement_at, c.payment_context, c.payment_context_detail,
+              c.contribution_year, c.payment_method, c.reference, c.payment_location,
               c.settlement_status, c.cheque_number, c.bank_name,
               c.cheque_holder, c.cheque_date, c.receipt_reference,
               c.deposited_at, c.rejected_at, c.rejection_reason,
@@ -1887,7 +1888,7 @@ app.get("/api/cotisations", async (req, res) => {
        FROM contributions c
        LEFT JOIN members m ON m.id = c.member_id AND m.association_id = c.association_id
        WHERE c.association_id = $1
-       ORDER BY c.paid_at DESC
+       ORDER BY c.encaissement_at DESC
        LIMIT 5000`,
       [req.associationId],
     );
@@ -1902,11 +1903,14 @@ app.get("/api/cotisations", async (req, res) => {
         membreNom: [row.first_name, row.last_name].filter(Boolean).join(" ") || details.nom || "Membre",
         montant: Number(row.amount) || 0,
         devise: row.currency,
-        date: row.paid_at,
-        annee: new Date(row.paid_at).getFullYear(),
+        date: row.encaissement_at,
+        encaissementAt: row.encaissement_at,
+        annee: row.contribution_year,
         mode: modeMatch?.[1] || marker || "especes",
         type: typeMatch?.[1] || "mensuelle",
         reference: row.reference,
+        paymentContext: row.payment_context,
+        paymentContextDetail: row.payment_context_detail,
         paymentLocation: row.payment_location,
         settlementStatus: row.settlement_status,
         chequeNumber: row.cheque_number,
@@ -2137,6 +2141,9 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
   const mode = String(req.body?.mode || "especes").trim().toLowerCase();
   const type = String(req.body?.type || "mensuelle").trim().toLowerCase();
   const reference = String(req.body?.reference || "").trim().slice(0, 255);
+  const paymentContext = String(req.body?.paymentContext || "Cotisation mensuelle").trim();
+  const paymentContextDetail = String(req.body?.paymentContextDetail || "").trim().slice(0, 255);
+  const requestedContributionYear = Number(req.body?.annee ?? req.body?.year);
   const chequeNumber = String(req.body?.chequeNumber || "").trim().slice(0, 100);
   const bankName = String(req.body?.bankName || "").trim().slice(0, 160);
   const chequeHolder = String(req.body?.chequeHolder || "").trim().slice(0, 160);
@@ -2149,15 +2156,34 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
       && chequeDate.toISOString().slice(0, 10) === chequeDateValue
   );
   const paidAt = req.body?.date ? new Date(req.body.date) : new Date();
+  const encaissementAtValue = String(req.body?.encaissement_at || req.body?.encaissementAt || "").trim();
+  const encaissementAt = encaissementAtValue ? new Date(encaissementAtValue) : paidAt;
+  const contributionYear = Number.isFinite(requestedContributionYear)
+    ? requestedContributionYear
+    : encaissementAt.getFullYear();
   const paymentLocation = mode === "cheque" ? "cheque" : mode === "especes" || mode === "cash" ? "cash" : "bank";
   const settlementStatus = mode === "cheque" ? "pending" : "available";
   const acceptedModes = ["especes", "cash", "cheque", "virement", "carte", "mobile", "autre"];
+  const acceptedContexts = [
+    "Cotisation mensuelle",
+    "Cotisation exceptionnelle",
+    "Caisse d'activité / Événement",
+    "Remboursement prêt / dette",
+    "Adhésion / Droit d'entrée",
+    "Autre (préciser)",
+  ];
   if (
     !uuidPattern.test(memberId) ||
     !validMoneyAmount(amount) ||
     !/^[A-Z]{3}$/.test(currency) ||
     !acceptedModes.includes(mode) ||
+    !acceptedContexts.includes(paymentContext) ||
+    (paymentContext === "Autre (préciser)" && !paymentContextDetail) ||
+    !Number.isInteger(contributionYear) ||
+    contributionYear < 2000 ||
+    contributionYear > 2100 ||
     Number.isNaN(paidAt.getTime()) ||
+    Number.isNaN(encaissementAt.getTime()) ||
     (mode === "cheque" && (
       !chequeNumber ||
       !bankName ||
@@ -2168,20 +2194,24 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
     return res.status(400).json({ error: "Cotisation invalide." });
   }
   try {
-    const receiptReference = `REC-${paidAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const receiptReference = `REC-${encaissementAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const result = await pool.query(
       `INSERT INTO contributions
-         (association_id, member_id, amount, currency, paid_at, payment_method, reference,
+         (association_id, member_id, amount, currency, paid_at, encaissement_at,
+          contribution_year, payment_context, payment_context_detail, payment_method, reference,
           payment_location, settlement_status, cheque_number, bank_name, cheque_holder,
           cheque_date, receipt_reference)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
        RETURNING *`,
       [
         req.associationId,
         memberId,
         amount,
         currency,
-        paidAt,
+        encaissementAt,
+        contributionYear,
+        paymentContext,
+        paymentContextDetail || null,
         `type:${type};mode:${mode}`,
         reference || null,
         paymentLocation,
@@ -2199,11 +2229,14 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
       membreId: row.member_id,
       montant: Number(row.amount),
       devise: row.currency,
-      date: row.paid_at,
-      annee: new Date(row.paid_at).getFullYear(),
+      date: row.encaissement_at,
+      encaissementAt: row.encaissement_at,
+      annee: row.contribution_year,
       mode,
       type,
       reference: row.reference,
+      paymentContext: row.payment_context,
+      paymentContextDetail: row.payment_context_detail,
       paymentLocation: row.payment_location,
       settlementStatus: row.settlement_status,
       chequeNumber: row.cheque_number,

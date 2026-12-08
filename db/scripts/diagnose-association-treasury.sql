@@ -44,6 +44,8 @@ ORDER BY occurred_at, created_at;
 
 \echo '--- Cotisations composant le solde ---'
 SELECT c.id, c.member_id, c.amount, c.currency, c.paid_at, c.payment_method,
+       c.encaissement_at, c.payment_context, c.payment_context_detail,
+       c.contribution_year,
        c.payment_location, c.settlement_status, c.receipt_reference,
        c.cheque_number, c.bank_name, c.cheque_holder, c.cheque_date,
        c.deposited_at, c.rejected_at, c.rejection_reason,
