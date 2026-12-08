@@ -26,6 +26,8 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
   await db.exec(migration);
   await db.exec(migration);
   await db.exec(await fs.readFile(new URL("migrations/008_unverified_demo.sql", root), "utf8"));
+  await db.exec(await fs.readFile(new URL("migrations/012_association_messages.sql", root), "utf8"));
+  await db.exec(await fs.readFile(new URL("migrations/013_treasury_corrections.sql", root), "utf8"));
   const oldUser = await db.query("SELECT email_verified_at, is_active FROM users WHERE login_id = $1", ["ancien@example.org"]);
   assert.ok(oldUser.rows[0].email_verified_at);
   assert.equal(oldUser.rows[0].is_active, true);
@@ -133,6 +135,76 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     assert.equal(tickets.rows[0].status, "draft");
     assert.ok(tickets.rows[0].user_id);
     const session = await (await login("demo@example.org")).json();
+    const member = await db.query(
+      `INSERT INTO members (association_id, first_name, last_name)
+       VALUES ($1, 'Aline', 'Test') RETURNING id`,
+      [session.associationId],
+    );
+    await db.query(
+      `INSERT INTO contributions (association_id, member_id, amount, currency, payment_method)
+       VALUES ($1, $2, 100, 'EUR', 'type:mensuelle;mode:especes')`,
+      [session.associationId, member.rows[0].id],
+    );
+    await db.query(
+      `INSERT INTO users
+         (association_id, login_id, email, password_hash, role, is_active, email_verified_at)
+       VALUES ($1, 'tresorier@example.org', 'tresorier@example.org', $2, 'tresorier', TRUE, NOW())`,
+      [session.associationId, passwordHash],
+    );
+    const treasurerSession = await (await login("tresorier@example.org")).json();
+    const correctionPayload = {
+      memberId: member.rows[0].id,
+      targetType: "member_balance",
+      adjustment: -10,
+      currency: "EUR",
+      reason: "Erreur de saisie corrigée",
+      authorName: "Trésorier Test",
+    };
+    assert.equal((await fetch(`${apiBase}/api/treasury/corrections`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.accessToken}` },
+      body: JSON.stringify(correctionPayload),
+    })).status, 403);
+    assert.equal((await fetch(`${apiBase}/api/treasury/corrections`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${treasurerSession.accessToken}`,
+      },
+      body: JSON.stringify({ ...correctionPayload, reason: "" }),
+    })).status, 400);
+    const correctionResponse = await fetch(`${apiBase}/api/treasury/corrections`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${treasurerSession.accessToken}`,
+      },
+      body: JSON.stringify(correctionPayload),
+    });
+    assert.equal(correctionResponse.status, 201);
+    const correction = await correctionResponse.json();
+    assert.equal(correction.before_amount, 100);
+    assert.equal(correction.adjustment_amount, -10);
+    assert.equal(correction.after_amount, 90);
+    const presidentSession = await (await login("demo@example.org")).json();
+    const presidentHeaders = { Authorization: `Bearer ${presidentSession.accessToken}` };
+    const presidentMessages = await (await fetch(`${apiBase}/api/messages/unread`, {
+      headers: presidentHeaders,
+    })).json();
+    assert.equal(presidentMessages.count, 1);
+    assert.match(presidentMessages.messages[0].body, /Rectification du solde membre/);
+    assert.match(presidentMessages.messages[0].body, /-10\.00 EUR/);
+    assert.match(presidentMessages.messages[0].body, /Erreur de saisie corrigée/);
+    assert.equal((await fetch(`${apiBase}/api/messages/read`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...presidentHeaders },
+      body: JSON.stringify({ messageIds: [presidentMessages.messages[0].id] }),
+    })).status, 200);
+    const presidentUnreadAfterRead = await (await fetch(`${apiBase}/api/messages/unread`, {
+      headers: presidentHeaders,
+    })).json();
+    assert.equal(presidentUnreadAfterRead.count, 0);
+
     const queue = () => fetch(`${apiBase}/api/super-admin/tickets`, { headers: { Authorization: `Bearer ${session.accessToken}` } });
     assert.equal((await queue()).status, 403);
     await db.query("UPDATE users SET role = 'super_admin' WHERE email = $1", ["demo@example.org"]);

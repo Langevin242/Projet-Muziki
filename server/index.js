@@ -554,6 +554,13 @@ function requirePresident(req, res, next) {
   return next();
 }
 
+function requireTreasurer(req, res, next) {
+  if (!["tresorier", "treasurer", "super_admin"].includes(String(req.auth.role || "").toLowerCase())) {
+    return res.status(403).json({ error: "Accès réservé au Trésorier." });
+  }
+  return next();
+}
+
 app.get("/api/association/settings", requirePresident, async (req, res, next) => {
   try {
     const association = await pool.query(
@@ -1473,7 +1480,9 @@ app.post("/api/transactions", async (req, res) => {
 
 app.get("/api/messages", async (req, res) => {
   try {
-    const recipientId = String(req.query.recipientId || "").trim();
+    const recipientId = uuidPattern.test(String(req.auth?.sub || ""))
+      ? String(req.auth.sub)
+      : String(req.query.recipientId || "").trim();
     const channel = ["inter_members", "inter_modules"].includes(String(req.query.channel || ""))
       ? String(req.query.channel)
       : "inter_modules";
@@ -1489,11 +1498,21 @@ app.get("/api/messages", async (req, res) => {
       FROM association_messages
       WHERE association_id = $1
         AND channel = $3
-        AND (recipient_type = 'common' OR recipient_id = $2 OR author_id = $2)
+        AND (
+          recipient_type = 'common'
+          OR recipient_id = $2
+          OR author_id = $2
+          OR (recipient_type = 'role' AND recipient_role = $4)
+        )
       ORDER BY created_at DESC
       LIMIT 500`;
     const readerId = uuidPattern.test(recipientId) ? recipientId : null;
-    const result = await pool.query(query, [req.associationId, readerId, channel]);
+    const result = await pool.query(query, [
+      req.associationId,
+      readerId,
+      channel,
+      String(req.auth?.role || "").toLowerCase(),
+    ]);
     return res.json(result.rows.reverse());
   } catch (error) {
     console.error("Could not load association messages:", error.message);
@@ -1509,6 +1528,9 @@ app.post("/api/messages", async (req, res) => {
     : "inter_modules";
   const recipientType = String(req.body?.recipientType || "common").trim();
   const recipientId = recipientType === "member" ? String(req.body?.recipientId || "").trim() : null;
+  const recipientRole = recipientType === "role"
+    ? String(req.body?.recipientRole || "").trim().toLowerCase()
+    : null;
   if (recipientId && !uuidPattern.test(recipientId)) {
     return res.status(400).json({ error: "Destinataire invalide." });
   }
@@ -1516,17 +1538,18 @@ app.post("/api/messages", async (req, res) => {
     const authorId = uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null;
     const result = await pool.query(
       `INSERT INTO association_messages
-       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, channel, body)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, recipient_role, channel, body)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id, association_id, author_id, author_name, author_role,
-                 recipient_type, recipient_id, channel, body, created_at`,
+                 recipient_type, recipient_id, recipient_role, channel, body, created_at`,
       [
         req.associationId,
         authorId,
         String(req.body?.authorName || "Utilisateur").slice(0, 120),
         String(req.auth?.role || req.body?.authorRole || "member").slice(0, 40),
-        recipientType === "member" ? "member" : "common",
+        ["member", "role"].includes(recipientType) ? recipientType : "common",
         recipientId,
+        recipientRole || null,
         channel,
         body,
       ],
@@ -1539,7 +1562,9 @@ app.post("/api/messages", async (req, res) => {
 });
 
 app.get("/api/messages/unread", async (req, res) => {
-  const readerId = String(req.query.readerId || "").trim();
+  const readerId = uuidPattern.test(String(req.auth?.sub || ""))
+    ? String(req.auth.sub)
+    : String(req.query.readerId || "").trim();
   if (!uuidPattern.test(readerId)) return res.json({ count: 0, messages: [] });
   try {
     const result = await pool.query(
@@ -1547,7 +1572,11 @@ app.get("/api/messages/unread", async (req, res) => {
        FROM association_messages m
        WHERE m.association_id = $1
          AND m.author_id IS DISTINCT FROM $2
-         AND (m.recipient_type = 'common' OR m.recipient_id = $2 OR m.recipient_type = 'member')
+         AND (
+           m.recipient_type = 'common'
+           OR m.recipient_id = $2
+           OR (m.recipient_type = 'role' AND m.recipient_role = $3)
+         )
          AND NOT EXISTS (
            SELECT 1 FROM association_message_reads r
            WHERE r.association_id = m.association_id
@@ -1556,7 +1585,7 @@ app.get("/api/messages/unread", async (req, res) => {
          )
        ORDER BY m.created_at DESC
        LIMIT 100`,
-      [req.associationId, readerId],
+      [req.associationId, readerId, String(req.auth?.role || "").toLowerCase()],
     );
     return res.json({ count: result.rows.length, messages: result.rows });
   } catch (error) {
@@ -1566,7 +1595,9 @@ app.get("/api/messages/unread", async (req, res) => {
 });
 
 app.post("/api/messages/read", async (req, res) => {
-  const readerId = String(req.body?.readerId || "").trim();
+  const readerId = uuidPattern.test(String(req.auth?.sub || ""))
+    ? String(req.auth.sub)
+    : String(req.body?.readerId || "").trim();
   if (!uuidPattern.test(readerId)) return res.status(400).json({ error: "Lecteur invalide." });
   const messageIds = Array.isArray(req.body?.messageIds) ? req.body.messageIds.filter((id) => uuidPattern.test(String(id))) : [];
   try {
@@ -1574,17 +1605,30 @@ app.post("/api/messages/read", async (req, res) => {
       await pool.query(
         `INSERT INTO association_message_reads (association_id, message_id, reader_id)
          SELECT $1, id, $2 FROM association_messages
-         WHERE association_id = $1 AND id = ANY($3::uuid[])
+         WHERE association_id = $1
+           AND id = ANY($3::uuid[])
+           AND (
+             recipient_type = 'common'
+             OR recipient_id = $2
+             OR author_id = $2
+             OR (recipient_type = 'role' AND recipient_role = $4)
+           )
          ON CONFLICT DO NOTHING`,
-        [req.associationId, readerId, messageIds],
+        [req.associationId, readerId, messageIds, String(req.auth?.role || "").toLowerCase()],
       );
     } else {
       await pool.query(
         `INSERT INTO association_message_reads (association_id, message_id, reader_id)
          SELECT $1, id, $2 FROM association_messages
          WHERE association_id = $1
+           AND (
+             recipient_type = 'common'
+             OR recipient_id = $2
+             OR author_id = $2
+             OR (recipient_type = 'role' AND recipient_role = $3)
+           )
          ON CONFLICT DO NOTHING`,
-        [req.associationId, readerId],
+        [req.associationId, readerId, String(req.auth?.role || "").toLowerCase()],
       );
     }
     return res.json({ success: true });
@@ -1738,6 +1782,164 @@ app.get("/api/cotisations", async (req, res) => {
   } catch (error) {
     console.error("Could not load contributions:", error.message);
     return res.status(500).json({ error: "Impossible de charger les cotisations." });
+  }
+});
+
+app.get("/api/treasury/corrections", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, association_id, member_id, contribution_id, target_type,
+              member_name, category, currency, before_amount, adjustment_amount,
+              after_amount, reason, corrected_by, corrected_by_name,
+              corrected_by_role, created_at
+       FROM treasury_corrections
+       WHERE association_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1000`,
+      [req.associationId],
+    );
+    return res.json(result.rows.map((row) => ({
+      ...row,
+      before_amount: Number(row.before_amount),
+      adjustment_amount: Number(row.adjustment_amount),
+      after_amount: Number(row.after_amount),
+    })));
+  } catch (error) {
+    console.error("Could not load treasury corrections:", error.message);
+    return res.status(500).json({ error: "Impossible de charger l'historique des rectifications." });
+  }
+});
+
+app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
+  const memberId = String(req.body?.memberId || "").trim();
+  const contributionId = String(req.body?.contributionId || "").trim();
+  const targetType = String(req.body?.targetType || "").trim();
+  const adjustment = Number(req.body?.adjustment);
+  const reason = String(req.body?.reason || "").trim();
+  const currency = String(req.body?.currency || "EUR").trim().toUpperCase();
+  if (
+    !uuidPattern.test(memberId) ||
+    (targetType !== "member_balance" && targetType !== "financial_entry") ||
+    (targetType === "financial_entry" && !uuidPattern.test(contributionId)) ||
+    !Number.isFinite(adjustment) ||
+    adjustment === 0 ||
+    reason.length < 3 ||
+    reason.length > 500 ||
+    !/^[A-Z]{3}$/.test(currency)
+  ) {
+    return res.status(400).json({ error: "Rectification invalide : membre, valeur et motif obligatoire requis." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const member = await client.query(
+      `SELECT id, first_name, last_name
+       FROM members
+       WHERE id = $1 AND association_id = $2
+       FOR UPDATE`,
+      [memberId, req.associationId],
+    );
+    if (!member.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Membre introuvable dans cette association." });
+    }
+
+    let beforeAmount;
+    let category = "mensuelle";
+    if (targetType === "financial_entry") {
+      const contribution = await client.query(
+        `SELECT c.amount, c.payment_method,
+                (SELECT COALESCE(SUM(tc.adjustment_amount), 0)
+                 FROM treasury_corrections tc
+                 WHERE tc.association_id = c.association_id
+                   AND tc.contribution_id = c.id) AS corrected_amount
+         FROM contributions c
+         WHERE c.id = $1 AND c.member_id = $2 AND c.association_id = $3
+         FOR UPDATE`,
+        [contributionId, memberId, req.associationId],
+      );
+      if (!contribution.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Entrée financière introuvable dans cette association." });
+      }
+      const typeMatch = String(contribution.rows[0].payment_method || "").match(/^type:([^;]+)/);
+      category = typeMatch?.[1] || "mensuelle";
+      beforeAmount = Number(contribution.rows[0].amount) + Number(contribution.rows[0].corrected_amount || 0);
+    } else {
+      const balance = await client.query(
+        `SELECT
+           (SELECT COALESCE(SUM(amount), 0) FROM contributions
+            WHERE association_id = $1 AND member_id = $2)
+           +
+           (SELECT COALESCE(SUM(adjustment_amount), 0) FROM treasury_corrections
+            WHERE association_id = $1 AND member_id = $2) AS amount`,
+        [req.associationId, memberId],
+      );
+      beforeAmount = Number(balance.rows[0]?.amount || 0);
+    }
+
+    const afterAmount = beforeAmount + adjustment;
+    if (afterAmount < 0) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ error: "La rectification rendrait le solde négatif." });
+    }
+
+    const memberName = [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ");
+    const correctedByName = String(req.body?.authorName || req.auth?.sub || "Trésorier").slice(0, 120);
+    const correction = await client.query(
+      `INSERT INTO treasury_corrections
+         (association_id, member_id, contribution_id, target_type, member_name,
+          category, currency, before_amount, adjustment_amount, after_amount,
+          reason, corrected_by, corrected_by_name, corrected_by_role)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'tresorier')
+       RETURNING *`,
+      [
+        req.associationId,
+        memberId,
+        targetType === "financial_entry" ? contributionId : null,
+        targetType,
+        memberName,
+        category,
+        currency,
+        beforeAmount,
+        adjustment,
+        afterAmount,
+        reason,
+        uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
+        correctedByName,
+      ],
+    );
+
+    const signedAdjustment = `${adjustment >= 0 ? "+" : ""}${adjustment.toFixed(2)} ${currency}`;
+    const operationLabel = targetType === "financial_entry"
+      ? "Rectification d'une entrée financière"
+      : "Rectification du solde membre";
+    await client.query(
+      `INSERT INTO association_messages
+         (association_id, author_id, author_name, author_role, recipient_type,
+          recipient_id, recipient_role, channel, body)
+       VALUES ($1, $2, $3, 'tresorier', 'role', NULL, 'president', 'inter_modules', $4)`,
+      [
+        req.associationId,
+        uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
+        correctedByName,
+        `${operationLabel} — ${memberName}. Avant : ${beforeAmount.toFixed(2)} ${currency}; ajustement : ${signedAdjustment}; après : ${afterAmount.toFixed(2)} ${currency}. Motif : ${reason}`,
+      ],
+    );
+    await client.query("COMMIT");
+    return res.status(201).json({
+      ...correction.rows[0],
+      before_amount: Number(correction.rows[0].before_amount),
+      adjustment_amount: Number(correction.rows[0].adjustment_amount),
+      after_amount: Number(correction.rows[0].after_amount),
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Could not save treasury correction:", error.message);
+    return res.status(500).json({ error: "Impossible d'enregistrer la rectification." });
+  } finally {
+    client.release();
   }
 });
 

@@ -5,7 +5,7 @@ const normaliser = (value) => String(value || "").trim().toLowerCase();
 function sommesParType(items, member, memberName, annee) {
   const lignes = items.filter((item) => {
     const anneeItem = Number(item?.annee ?? item?.year ?? (item?.date ? new Date(item.date).getFullYear() : 0));
-    if (anneeItem && anneeItem !== annee) return false;
+    if (annee && anneeItem && anneeItem !== annee) return false;
     const itemId = item?.membreId ?? item?.memberId ?? item?.member_id ?? item?.membre_id;
     if (itemId != null && member?.id != null) return String(itemId) === String(member.id);
     return normaliser(item?.membreNom ?? item?.member ?? item?.nom_membre) === normaliser(memberName);
@@ -25,6 +25,20 @@ function sommesParType(items, member, memberName, annee) {
   );
 }
 
+function appliquerRectifications(cotisations, corrections, member) {
+  for (const correction of corrections || []) {
+    if (String(correction?.member_id ?? "") !== String(member?.id ?? "")) continue;
+    const montant = Number(correction?.adjustment_amount) || 0;
+    const type = normaliser(correction?.category);
+    if (type.includes("exception")) cotisations.exceptionnelles += montant;
+    else if (type.includes("allocation")) cotisations.allocations += montant;
+    else if (type.includes("aide") || type.includes("activite") || type.includes("activité")) cotisations.caisseActivite += montant;
+    else cotisations.mensuelles += montant;
+    cotisations.total += montant;
+  }
+  return cotisations;
+}
+
 export default function TreasuryExcelTable({
   membres,
   historiqueCotisations,
@@ -38,6 +52,9 @@ export default function TreasuryExcelTable({
   soldeCompte = 0,
   soldeEpargne = 0,
   caisseActivite = 0,
+  corrections = [],
+  onRectifierSolde,
+  onRectifierEntree,
 }) {
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("tous");
@@ -68,7 +85,16 @@ export default function TreasuryExcelTable({
     const cibleAnnuelle = Math.max(0, Number(montantAttendu) || 0) * moisEcoules;
     return (membres || []).map((membre, index) => {
       const nom = getNomMembre(membre, index);
-      const cotisations = sommesParType(historiqueCotisations, membre, nom, annee);
+      const cotisations = appliquerRectifications(
+        sommesParType(historiqueCotisations, membre, nom, annee),
+        corrections,
+        membre,
+      );
+      const soldeTotal = appliquerRectifications(
+        sommesParType(historiqueCotisations, membre, nom, 0),
+        corrections,
+        membre,
+      ).total;
       const emprunts = (prets || [])
         .filter((pret) => normaliser(pret?.nom_membre ?? pret?.membreNom ?? pret?.member) === normaliser(nom))
         .reduce((total, pret) => total + (Number(pret?.montant ?? pret?.amount) || 0), 0);
@@ -88,13 +114,14 @@ export default function TreasuryExcelTable({
         aJour,
         eligible: cibleAnnuelle > 0 && aJour === true && emprunts === 0,
         pourcentageDette,
+        soldeTotal,
         ...cotisations,
         presences,
         reunions: presenceMembre.length,
         emprunts,
       };
     });
-  }, [absences, getNomMembre, historiqueCotisations, membres, montantAttendu, prets]);
+  }, [absences, corrections, getNomMembre, historiqueCotisations, membres, montantAttendu, prets]);
 
   const lignesVisibles = lignes.filter((ligne) => {
     if (recherche && !normaliser(ligne.nom).includes(normaliser(recherche))) return false;
@@ -254,11 +281,12 @@ export default function TreasuryExcelTable({
               <th style={th}>Présence aux réunions</th>
               <th style={th}>Emprunts en cours</th>
               <th style={th}>Allocations perçues</th>
+              <th style={th}>Action</th>
             </tr>
           </thead>
           <tbody>
             {lignesVisibles.length === 0 && (
-              <tr><td colSpan={12} style={{ ...td, padding: 24, textAlign: "center", color: "#64748b" }}>Aucun membre correspondant.</td></tr>
+              <tr><td colSpan={13} style={{ ...td, padding: 24, textAlign: "center", color: "#64748b" }}>Aucun membre correspondant.</td></tr>
             )}
             {lignesVisibles.map((ligne, index) => (
               <tr key={ligne.id} style={{ background: index % 2 ? "#f8fafc" : "#ffffff" }}>
@@ -279,10 +307,69 @@ export default function TreasuryExcelTable({
                 <td style={{ ...td, textAlign: "center" }}>{ligne.presences} / {ligne.reunions}</td>
                 <td style={{ ...td, textAlign: "right", color: ligne.emprunts > 0 ? "#b45309" : "#0f172a" }}>{format(ligne.emprunts)}</td>
                 <td style={{ ...td, textAlign: "right" }}>{format(ligne.allocations)}</td>
+                <td style={td}>
+                  {onRectifierSolde && (
+                    <button
+                      type="button"
+                      onClick={() => onRectifierSolde(ligne)}
+                      style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fffbeb", color: "#92400e", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}
+                    >
+                      Rectifier le solde
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      <div style={{ marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
+        <h4 style={{ margin: "0 0 8px", color: "#0f172a" }}>Entrées financières récentes</h4>
+        <div style={{ display: "grid", gap: 7 }}>
+          {(historiqueCotisations || []).slice(0, 30).map((entree, index) => {
+            const membre = (membres || []).find(
+              (item) => String(item.id) === String(entree.membreId ?? entree.memberId ?? entree.member_id),
+            );
+            const ajustementsEntree = (corrections || [])
+              .filter((item) => String(item.contribution_id || "") === String(entree.id || ""))
+              .reduce((sum, item) => sum + (Number(item.adjustment_amount) || 0), 0);
+            const montantRectifie = (Number(entree.montant ?? entree.amount) || 0) + ajustementsEntree;
+            return (
+              <div key={entree.id || index} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px", border: "1px solid #e2e8f0", borderRadius: 8, background: "#f8fafc", flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, color: "#334155" }}>
+                  <strong>{entree.membreNom || membre?.nom || "Membre"}</strong> · {format(montantRectifie)} · {entree.date ? new Date(entree.date).toLocaleDateString("fr-FR") : ""}
+                </span>
+                {onRectifierEntree && (
+                  <button
+                    type="button"
+                    onClick={() => onRectifierEntree({ ...entree, montant: montantRectifie }, membre)}
+                    style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fff", color: "#92400e", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}
+                  >
+                    Rectifier l’entrée
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          {!historiqueCotisations?.length && <p style={{ margin: 0, color: "#64748b", fontSize: 12 }}>Aucune entrée financière.</p>}
+        </div>
+      </div>
+      <div style={{ marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
+        <h4 style={{ margin: "0 0 8px", color: "#0f172a" }}>Historique des rectifications ({corrections.length})</h4>
+        <div style={{ display: "grid", gap: 7 }}>
+          {corrections.map((correction) => (
+            <div key={correction.id} style={{ padding: "8px 10px", border: "1px solid #fed7aa", borderRadius: 8, background: "#fff7ed", fontSize: 12, color: "#7c2d12" }}>
+              <strong>{correction.member_name}</strong> · {correction.target_type === "financial_entry" ? "entrée financière" : "solde membre"} ·
+              {" "}{correction.adjustment_amount >= 0 ? "+" : ""}{format(correction.adjustment_amount)}
+              {" "}({format(correction.before_amount)} → {format(correction.after_amount)})
+              <div style={{ marginTop: 3 }}><strong>Motif :</strong> {correction.reason}</div>
+              <div style={{ marginTop: 3, color: "#9a3412" }}>
+                {correction.corrected_by_name} · {correction.created_at ? new Date(correction.created_at).toLocaleString("fr-FR") : ""}
+              </div>
+            </div>
+          ))}
+          {!corrections.length && <p style={{ margin: 0, color: "#64748b", fontSize: 12 }}>Aucune rectification enregistrée.</p>}
+        </div>
       </div>
     </section>
   );

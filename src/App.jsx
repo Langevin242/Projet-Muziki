@@ -577,6 +577,7 @@ export default function App() {
 
   const [moisParMembre, setMoisParMembre] = useState({});
   const [encaissementModal, setEncaissementModal] = useState(null);
+  const [correctionModal, setCorrectionModal] = useState(null);
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
     try {
       return localStorage.getItem('muziki_devise_defaut') || 'EUR';
@@ -586,6 +587,7 @@ export default function App() {
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
   const [historiqueCotisations, setHistoriqueCotisations] = useState([]);
+  const [treasuryCorrections, setTreasuryCorrections] = useState([]);
   const [montantAttenduMensuel, setMontantAttenduMensuel] = useState(COTISATION_MENSUELLE);
   const [notificationsMembres, setNotificationsMembres] = useState([]);
   const [membreAutoId, setMembreAutoId] = useState('');
@@ -936,6 +938,7 @@ export default function App() {
       setPrets([]);
       setAbsences([]);
       setHistoriqueCotisations([]);
+      setTreasuryCorrections([]);
       setNotificationsMembres([]);
       setNotificationsBanque([]);
       setMembresRetires([]);
@@ -967,14 +970,16 @@ export default function App() {
         });
 
     try {
-      const [rDash, rMembers, rDocs, rDep, rPrets, rAbs] = await Promise.all([
+      const [rDash, rMembers, rDocs, rDep, rPrets, rAbs, rCorrections] = await Promise.all([
         axios.get(`${API}/api/dashboard`),
         axios.get(`${API}/api/members`),
         axios.get(`${API}/api/documents`),
         axios.get(`${API}/api/depenses`),
         axios.get(`${API}/api/prets`),
         axios.get(`${API}/api/absences`),
+        axios.get(`${API}/api/treasury/corrections`),
       ]);
+      setTreasuryCorrections(Array.isArray(rCorrections.data) ? rCorrections.data : []);
       ecrireCacheApi('dashboard', rDash.data || null);
       ecrireCacheApi('membres', Array.isArray(rMembers.data) ? rMembers.data : []);
       ecrireCacheApi('documents', rDocs.data || []);
@@ -1075,7 +1080,46 @@ export default function App() {
       setPrets([]);
       setAbsences([]);
       setHistoriqueCotisations([]);
+      setTreasuryCorrections([]);
       setNotificationsMembres([]);
+    }
+  };
+
+  const rectifierTresorerie = async (event) => {
+    event.preventDefault();
+    if (!correctionModal) return;
+    const nextAmount = Number(correctionModal.newAmount);
+    const beforeAmount = Number(correctionModal.beforeAmount);
+    const reason = String(correctionModal.reason || "").trim();
+    const adjustment = nextAmount - beforeAmount;
+    if (!Number.isFinite(nextAmount) || nextAmount < 0 || !Number.isFinite(adjustment) || adjustment === 0) {
+      showToast('Saisissez une nouvelle valeur différente de la valeur actuelle.');
+      return;
+    }
+    if (reason.length < 3) {
+      showToast('Le motif de rectification est obligatoire.');
+      return;
+    }
+    try {
+      const response = await axios.post(`${API}/api/treasury/corrections`, {
+        memberId: correctionModal.memberId,
+        contributionId: correctionModal.contributionId || null,
+        targetType: correctionModal.targetType,
+        adjustment,
+        currency: deviseDefaut,
+        reason,
+        authorName: apiSession?.loginId || 'Trésorier',
+      });
+      setTreasuryCorrections((current) => [response.data, ...current]);
+      tracerAudit(
+        'RECTIFICATION TRESORERIE',
+        `${correctionModal.memberName} : ${adjustment >= 0 ? '+' : ''}${adjustment.toLocaleString('fr-FR')} ${deviseDefaut} — ${reason}`,
+      );
+      setCorrectionModal(null);
+      await chargerDonnees();
+      showToast('Rectification enregistrée et Président notifié.');
+    } catch (error) {
+      showToast(error?.response?.data?.error || 'Impossible d’enregistrer la rectification.');
     }
   };
 
@@ -1918,6 +1962,11 @@ export default function App() {
       : 'Aucune absence repetee de suite (2+)';
 
   const bandeauMessage = `${texteNonAJour}   ///   ${texteAbsencesDeux}   ///   `;
+  const apercuMessagesNonLus = unreadMessages
+    .slice(0, 3)
+    .map((message) => String(message.body || '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' /// ');
 
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
@@ -2475,7 +2524,7 @@ export default function App() {
               role="Président"
               accent={colors.president.primary}
               title="Pilotage de l’association"
-              ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
+              ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
                 { label: 'Solde du compte', value: activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée', color: colors.president.text, background: colors.president.bg },
@@ -2909,6 +2958,26 @@ export default function App() {
                 soldeCompte={soldeCompte}
                 getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
                 formaterMonnaie={formaterMonnaie}
+                corrections={treasuryCorrections}
+                onRectifierSolde={(ligne) => setCorrectionModal({
+                  targetType: 'member_balance',
+                  memberId: ligne.id,
+                  memberName: ligne.nom,
+                  beforeAmount: Number(ligne.soldeTotal) || 0,
+                  newAmount: Number(ligne.soldeTotal) || 0,
+                  reason: '',
+                  label: `Solde de ${ligne.nom}`,
+                })}
+                onRectifierEntree={(entree, membre) => setCorrectionModal({
+                  targetType: 'financial_entry',
+                  memberId: entree.membreId ?? entree.memberId ?? entree.member_id ?? membre?.id,
+                  contributionId: entree.id,
+                  memberName: entree.membreNom ?? membre?.nom ?? membre?.name ?? 'Membre',
+                  beforeAmount: Number(entree.montant ?? entree.amount) || 0,
+                  newAmount: Number(entree.montant ?? entree.amount) || 0,
+                  reason: '',
+                  label: `Entrée financière de ${entree.membreNom ?? membre?.nom ?? 'ce membre'}`,
+                })}
               />
             )}
 
@@ -4849,7 +4918,72 @@ export default function App() {
           Support ({SUPPORT_EMAIL})
         </button>
       </footer>
-    
+
+      {correctionModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10000,
+            padding: '16px',
+          }}
+        >
+          <form
+            onSubmit={rectifierTresorerie}
+            style={{ ...cardStyle, width: '100%', maxWidth: '420px', backgroundColor: '#ffffff', margin: 0 }}
+          >
+            <h2 style={{ margin: '0 0 6px', fontSize: 18, color: '#7c2d12' }}>Rectification de trésorerie</h2>
+            <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 12 }}>
+              {correctionModal.label} · valeur actuelle :{' '}
+              <strong>{formaterMonnaie(correctionModal.beforeAmount, deviseDefaut)}</strong>
+            </p>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Nouvelle valeur ({deviseDefaut})
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              required
+              value={correctionModal.newAmount}
+              onChange={(event) => setCorrectionModal((current) => ({ ...current, newAmount: event.target.value }))}
+              style={inputStyle}
+            />
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Motif obligatoire
+            </label>
+            <textarea
+              required
+              minLength={3}
+              maxLength={500}
+              value={correctionModal.reason}
+              onChange={(event) => setCorrectionModal((current) => ({ ...current, reason: event.target.value }))}
+              placeholder="Expliquez la raison de la rectification"
+              style={{ ...inputStyle, minHeight: 90, resize: 'vertical' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setCorrectionModal(null)}
+                style={{ padding: '8px 12px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', color: '#334155', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                style={{ padding: '8px 14px', borderRadius: 8, border: 0, background: '#b45309', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+              >
+                Enregistrer et notifier le Président
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {encaissementModal && (
         <div
           style={{
