@@ -20,15 +20,7 @@ const API =
     import.meta.env.VITE_API_URL) ||
   'https://muziki-api-k69m.onrender.com';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
-const COTISATION_MENSUELLE = (() => {
-  try {
-    const config = JSON.parse(localStorage.getItem('muziki_config_installation') || 'null');
-    const montant = Number(config?.montantMensuel);
-    return Number.isFinite(montant) && montant > 0 ? montant : 0;
-  } catch {
-    return 0;
-  }
-})();
+const COTISATION_MENSUELLE = 0;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
@@ -751,13 +743,6 @@ export default function App() {
   const sauvegarderMontantAttendu = async () => {
     const montant = Math.max(0, Number(montantAttenduMensuel) || 0);
     setMontantAttenduMensuel(montant);
-    let configLocale = {};
-    try {
-      configLocale = JSON.parse(localStorage.getItem('muziki_config_installation') || '{}') || {};
-      localStorage.setItem('muziki_config_installation', JSON.stringify({ ...configLocale, montantMensuel: montant }));
-      window.dispatchEvent(new CustomEvent('muziki:expected-contribution-changed', { detail: montant }));
-    } catch {}
-
     try {
       const responseParametres = await axios.get(`${API}/api/association/settings`);
       const actuel = responseParametres.data || {};
@@ -781,7 +766,7 @@ export default function App() {
       ecrireCacheApi('association-settings', { ...actuel, contribution: montant });
       showToast('Montant attendu enregistré et synchronisé.');
     } catch {
-      showToast('Montant attendu enregistré localement. Synchronisation API à la reprise.');
+      showToast('Échec de l’enregistrement du montant attendu dans l’API.');
     }
   };
 
@@ -810,17 +795,10 @@ export default function App() {
   };
 
   const ouvrirMessagerieAssociation = (message) => {
-    if (!message || typeof message !== "object" || !message.id) {
-      message = unreadMessages[0];
-    }
-    if (message?.id) {
-      const messageIds = [message.id];
-      axios.post(`${API}/api/messages/read`, { readerId: apiSession?.userId, messageIds }).catch(() => {});
-      setUnreadMessages((previous) => previous.filter((item) => item.id !== message.id));
-      setMessageAlertTarget({ channel: message.channel || '', messageId: message.id });
-    } else {
-      setMessageAlertTarget({ channel: '', messageId: '' });
-    }
+    const selected = message && typeof message === "object" && message.id ? message : unreadMessages[0];
+    axios.post(`${API}/api/messages/read`, { readerId: apiSession?.userId, messageIds: [] }).catch(() => {});
+    setUnreadMessages([]);
+    setMessageAlertTarget({ channel: selected?.channel || '', messageId: selected?.id || '' });
     setSupportOuvert(true);
     setOngletSupport('association');
   };
@@ -1111,44 +1089,15 @@ export default function App() {
         setMontantAttenduMensuel(0);
       }
 
-      let locauxActuels = [];
-      try {
-        const rawLoc = localStorage.getItem('muziki_membres_locaux');
-        locauxActuels = rawLoc ? JSON.parse(rawLoc) : [];
-        if (!Array.isArray(locauxActuels)) locauxActuels = [];
-      } catch {
-        locauxActuels = [];
-      }
       const distantsFiltres = appliquerFiltreEtOverrides(Array.isArray(rMembers.data) ? rMembers.data : []);
-      const locauxFiltres = appliquerFiltreEtOverrides(locauxActuels);
-      const clesExistantes = new Set(
-                        distantsFiltres.map((m, idx) => String(m.id || '').trim() + '::' + String(m.nom || '').trim().toLowerCase())
-      );
-      const locauxAajouter = locauxFiltres.filter((m) => {
-        const cle = String(m?.id || '').trim() + '::' + String(m?.nom || '').trim().toLowerCase();
-        const nomDejaPresent = distantsFiltres.some(
-          (d) => (d.nom || '').trim().toLowerCase() === (m?.nom || '').trim().toLowerCase()
-        );
-        return !clesExistantes.has(cle) && !nomDejaPresent;
-      });
-      const membresActifs = [...distantsFiltres, ...locauxAajouter];
+      const membresActifs = distantsFiltres;
 
-      const estInstallConfiguree = Boolean(localStorage.getItem('muziki_install_validee'));
-      if (!estInstallConfiguree && locauxActuels.length === 0 && distantsFiltres.length === 0) {
-        setMembres([]);
-        setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });
-        setDocs([]);
-        setDepenses([]);
-        setPrets([]);
-        setAbsences([]);
-      } else {
-        setMembres(membresActifs);
-        setDashboard(rDash.data || null);
-        setDocs(rDocs.data || []);
-        setDepenses(depensesSynchronisees);
-        setPrets(pretsSynchronises);
-        setAbsences(absencesSynchronisees);
-      }
+      setMembres(membresActifs);
+      setDashboard(rDash.data || null);
+      setDocs(rDocs.data || []);
+      setDepenses(depensesSynchronisees);
+      setPrets(pretsSynchronises);
+      setAbsences(absencesSynchronisees);
 
       setMoisParMembre((prev) => {
         const next = { ...prev };

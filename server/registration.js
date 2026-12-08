@@ -165,7 +165,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     const password = typeof req.body?.password === "string" ? req.body.password : "";
     const demo = req.body?.demo;
     if (!email || email.length > 120 || !emailPattern.test(email) ||
-        password.length > 1024 || !validSignupPassword(password) || typeof demo !== "boolean") {
+        password.length > 1024 || !validSignupPassword(password) || demo !== false) {
       return res.status(400).json({ error: "Adresse e-mail ou mot de passe invalide." });
     }
     if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
@@ -204,16 +204,11 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
           await client.query("ROLLBACK");
           return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
         }
-        if (user.is_active && user.unverified_demo) {
-          if (!(await verifyPassword(password, user.password_hash))) {
-            await client.query("ROLLBACK");
-            return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
-          }
-          if (!mail) {
-            await client.query("ROLLBACK");
-            return res.status(503).json({ error: "La validation par e-mail est indisponible. Connectez-vous pour accéder à votre démo." });
-          }
-        } else if (!mail) {
+        if (user.unverified_demo) {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Cet identifiant n'est pas une inscription valide et ne peut pas être utilisé." });
+        }
+        if (!mail) {
           await client.query("ROLLBACK");
           return res.status(409).json({ error: "Une inscription est déjà en attente pour cet identifiant. Réessayez lorsque l'e-mail sera disponible." });
         }
@@ -229,18 +224,8 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
         userId = user.rows[0].id;
       }
       if (!mail) {
-        const user = await client.query(
-          "UPDATE users SET is_active = TRUE, unverified_demo = TRUE WHERE id = $1 RETURNING id, association_id, role, session_version",
-          [userId],
-        );
-        await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [user.rows[0].association_id]);
-        await client.query("COMMIT");
-        transactionOpen = false;
-        committed = true;
-        return res.status(201).json({
-          message: "Votre démo est active. Votre adresse e-mail n'a pas été vérifiée car l'envoi est indisponible.",
-          unverifiedDemo: true, ...createAccessToken(user.rows[0]),
-        });
+        await client.query("ROLLBACK");
+        return res.status(503).json({ error: "L'envoi des e-mails est indisponible. L'inscription n'a pas été créée." });
       }
       await client.query(
         `INSERT INTO signup_verifications (user_id, token_hash, expires_at, demo)
@@ -263,30 +248,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
       try {
         await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token));
       } catch (error) {
-        if (!demo || !newUser) throw error;
-        console.error("Signup mail delivery failed; enabling unverified demo:", error.message);
-        await client.query("BEGIN");
-        transactionOpen = true;
-        const user = await client.query(
-          `UPDATE users SET is_active = TRUE, unverified_demo = TRUE
-           WHERE id = $1 AND is_active = FALSE AND email_verified_at IS NULL AND password_hash = $2
-             AND EXISTS (SELECT 1 FROM signup_verifications WHERE user_id = $1 AND token_hash = $3)
-           RETURNING id, association_id, role, session_version`,
-          [userId, passwordHash, hashToken(token)],
-        );
-        if (!user.rowCount) {
-          await client.query("ROLLBACK");
-          transactionOpen = false;
-          return res.status(409).json({ error: "L'inscription a changé. Réessayez." });
-        }
-        await client.query("DELETE FROM signup_verifications WHERE user_id = $1", [userId]);
-        await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [user.rows[0].association_id]);
-        await client.query("COMMIT");
-        transactionOpen = false;
-        return res.status(201).json({
-          message: "Votre démo est active. Votre adresse e-mail n'a pas été vérifiée car l'envoi a échoué.",
-          unverifiedDemo: true, ...createAccessToken(user.rows[0]),
-        });
+        throw error;
       }
       return res.status(201).json({ message: "Vérifiez votre messagerie pour activer votre compte." });
     } catch (error) {
@@ -319,7 +281,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
         `SELECT v.user_id, v.demo, u.association_id, u.password_hash, u.unverified_demo FROM signup_verifications v
          JOIN users u ON u.id = v.user_id
          WHERE v.token_hash = $1 AND v.expires_at > NOW() AND u.email_verified_at IS NULL
-           AND (u.is_active = FALSE OR u.unverified_demo = TRUE)
+            AND u.is_active = FALSE AND u.unverified_demo = FALSE
          FOR UPDATE OF v, u`, [hashToken(token)],
       );
       if (!verification.rowCount) {

@@ -193,11 +193,7 @@ async function requireAssociation(req, res, next) {
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE
-         AND (
-           u.email_verified_at IS NOT NULL
-           OR (u.unverified_demo = TRUE AND u.role = 'president')
-           OR u.role = 'super_admin'
-         )`,
+         AND (u.email_verified_at IS NOT NULL OR u.role = 'super_admin')`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
@@ -511,11 +507,7 @@ app.post("/api/auth/login", async (req, res) => {
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE LOWER(u.login_id) = LOWER($1) AND u.is_active = TRUE
-         AND (
-           u.email_verified_at IS NOT NULL
-           OR (u.unverified_demo = TRUE AND u.role = 'president')
-           OR u.role = 'super_admin'
-         )
+         AND (u.email_verified_at IS NOT NULL OR u.role = 'super_admin')
        LIMIT 1`,
       [loginId],
     );
