@@ -89,7 +89,9 @@ export default function TreasuryExcelTable({
     const maintenant = new Date();
     const moisEcoules = maintenant.getMonth() + 1;
     const annee = maintenant.getFullYear();
-    const cibleAnnuelle = Math.max(0, Number(montantAttendu) || 0) * moisEcoules;
+    const montantMensuel = Math.max(0, Number(montantAttendu) || 0);
+    const cibleAnnuelle = montantMensuel * moisEcoules;
+    const baremeDefini = montantMensuel > 0;
     return (membres || []).map((membre, index) => {
       const nom = getNomMembre(membre, index);
       const cotisations = appliquerRectifications(
@@ -110,21 +112,35 @@ export default function TreasuryExcelTable({
         if (itemId != null && membre?.id != null) return String(itemId) === String(membre.id);
         return normaliser(item?.nom_membre ?? item?.membreNom ?? item?.nom) === normaliser(nom);
       });
-      const dette = Math.max(0, cibleAnnuelle - cotisations.mensuelles);
-      const pourcentageDette = cibleAnnuelle > 0 ? Math.min(100, Math.round((dette / cibleAnnuelle) * 100)) : 0;
-      const aJour = cibleAnnuelle > 0 ? dette === 0 : null;
+      const dette = baremeDefini
+        ? Math.max(0, cibleAnnuelle - cotisations.mensuelles)
+        : null;
+      const pourcentageDette = baremeDefini
+        ? Math.min(100, Math.round((dette / cibleAnnuelle) * 100))
+        : null;
+      const aJour = baremeDefini ? dette === 0 : null;
       const presences = presenceMembre.filter((item) => normaliser(item?.statut ?? item?.type) === "present").length;
+      const eligible = baremeDefini && aJour === true && emprunts === 0;
+      const eligibiliteMotif = !baremeDefini
+        ? "Montant mensuel non configuré"
+        : aJour !== true
+          ? "Cotisations mensuelles en retard"
+          : emprunts > 0
+            ? "Prêt ou dette en cours"
+            : "À jour, sans prêt en cours";
       return {
         id: membre?.id ?? `${nom}-${index}`,
         nom,
         dette,
         aJour,
-        eligible: cibleAnnuelle > 0 && aJour === true && emprunts === 0,
+        eligible,
+        eligibiliteMotif,
         pourcentageDette,
         soldeTotal,
         ...cotisations,
         presences,
         reunions: presenceMembre.length,
+        baremeDefini,
         emprunts,
       };
     });
@@ -134,11 +150,11 @@ export default function TreasuryExcelTable({
     if (recherche && !normaliser(ligne.nom).includes(normaliser(recherche))) return false;
     if (filtre === "a_jour") return ligne.aJour === true;
     if (filtre === "retard") return ligne.aJour === false;
-    if (filtre === "eligible") return ligne.eligible;
+    if (filtre === "eligible") return ligne.eligible === true;
     return true;
   }).sort((a, b) => {
     if (tri === "cotise") return b.total - a.total;
-    if (tri === "dette") return b.dette - a.dette;
+    if (tri === "dette") return (b.dette ?? 0) - (a.dette ?? 0);
     return normaliser(a.nom).localeCompare(normaliser(b.nom));
   });
 
@@ -193,6 +209,12 @@ export default function TreasuryExcelTable({
           <p style={{ margin: "3px 0 0", color: "#64748b", fontSize: 11 }}>
             Montant attendu mensuel : {montantAttendu > 0 ? format(montantAttendu) : "Non configuré dans le module Président"}
           </p>
+          <p style={{ margin: "3px 0 0", color: "#475569", fontSize: 11 }}>
+            Dette = cotisations mensuelles attendues de janvier à {new Date().toLocaleDateString("fr-FR", { month: "long" })} − cotisations mensuelles réelles de l’exercice.
+          </p>
+          <p title="La présence est informative pour le moment et n'est pas utilisée comme critère d'éligibilité." style={{ margin: "4px 0 0", color: "#7c2d12", fontSize: 11 }}>
+            Critères d’éligibilité actuels : cotisations mensuelles à jour et aucun prêt/dette en cours. La présence et l’ancienneté ne sont pas appliquées.
+          </p>
         </div>
         <button type="button" onClick={() => setAgrandit((value) => !value)} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #0f766e", background: "#0f766e", color: "#ffffff", fontWeight: 800, cursor: "pointer" }}>
           {agrandi ? "Réduire" : "Agrandir"}
@@ -216,16 +238,17 @@ export default function TreasuryExcelTable({
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8, marginBottom: 10 }}>
         {(() => {
-          const dette = lignes.reduce((sum, line) => sum + line.dette, 0);
+          const baremeDefini = lignes.length > 0 && lignes.every((line) => line.baremeDefini);
+          const dette = lignes.reduce((sum, line) => sum + (line.dette || 0), 0);
           const detteMoyenne = lignes.length ? dette / lignes.length : 0;
           const recouvrement = lignes.reduce((sum, line) => sum + line.mensuelles, 0);
           const aJour = lignes.filter((line) => line.aJour === true).length;
           const enAvance = lignes.filter((line) => line.total > 0 && line.dette === 0).length;
           const enRetard = lignes.filter((line) => line.aJour === false).length;
           return [
-            ["Dette à date", format(dette)],
-            ["Dette moyenne", format(detteMoyenne)],
-            ["Recouvrement du mois", format(recouvrement)],
+            ["Dette à date", baremeDefini ? format(dette) : "Non calculée"],
+            ["Dette moyenne", baremeDefini ? format(detteMoyenne) : "Non calculée"],
+            ["Cotisations mensuelles de l'exercice", format(recouvrement)],
             ["Membres à jour", String(aJour)],
             ["Membres en avance", String(enAvance)],
             ["Membres en retard", String(enRetard)],
@@ -300,15 +323,25 @@ export default function TreasuryExcelTable({
             {lignesVisibles.map((ligne, index) => (
               <tr key={ligne.id} style={{ background: index % 2 ? "#f8fafc" : "#ffffff" }}>
                 <td style={{ ...td, position: "sticky", left: 0, zIndex: 1, background: index % 2 ? "#f8fafc" : "#ffffff", fontWeight: 800 }}>{ligne.nom}</td>
-                <td style={{ ...td, textAlign: "right", color: ligne.dette > 0 ? "#b91c1c" : "#047857", fontWeight: 800 }}>{format(ligne.dette)}</td>
+                <td
+                  title={ligne.baremeDefini ? `Attendu : ${format(Number(montantAttendu) * (new Date().getMonth() + 1))} · Cotisé : ${format(ligne.mensuelles)}` : "Configurez le montant mensuel attendu pour calculer la dette."}
+                  style={{ ...td, textAlign: "right", color: ligne.dette > 0 ? "#b91c1c" : "#047857", fontWeight: 800 }}
+                >
+                  {ligne.baremeDefini ? format(ligne.dette) : "Non calculée"}
+                </td>
                 <td style={td}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, color: ligne.aJour === null ? "#64748b" : ligne.aJour ? "#1d4ed8" : "#b91c1c" }}>
                     <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", background: ligne.aJour === null ? "#94a3b8" : ligne.aJour ? "#2563eb" : "#dc2626" }} />
                     {ligne.aJour === null ? "Non calculé" : ligne.aJour ? "À jour" : "En retard"}
                   </span>
                 </td>
-                <td style={{ ...td, color: ligne.eligible ? "#047857" : "#64748b", fontWeight: 700 }}>{ligne.eligible ? "Éligible" : "Non éligible"}</td>
-                <td style={{ ...td, textAlign: "right", fontWeight: 700 }}>{ligne.pourcentageDette} %</td>
+                <td title={ligne.eligibiliteMotif} style={{ ...td, color: ligne.eligible ? "#047857" : "#64748b", fontWeight: 700 }}>
+                  {!ligne.baremeDefini ? "Indéterminée" : ligne.eligible ? "Éligible" : "Non éligible"}
+                  <div style={{ marginTop: 2, fontSize: 10, color: "#64748b", fontWeight: 500 }}>{ligne.eligibiliteMotif}</div>
+                </td>
+                <td title={ligne.baremeDefini ? `${format(ligne.dette)} sur ${format(Number(montantAttendu) * (new Date().getMonth() + 1))} attendus` : "Le pourcentage nécessite un montant mensuel configuré."} style={{ ...td, textAlign: "right", fontWeight: 700 }}>
+                  {ligne.baremeDefini ? `${ligne.pourcentageDette} %` : "—"}
+                </td>
                 <td style={{ ...td, textAlign: "right" }}>{format(ligne.mensuelles)}</td>
                 <td style={{ ...td, textAlign: "right" }}>{format(ligne.caisseActivite)}</td>
                 <td style={{ ...td, textAlign: "right" }}>{format(ligne.exceptionnelles)}</td>

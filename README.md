@@ -158,6 +158,30 @@ Recette du contexte et de la date d'encaissement :
    `Nom — Secrétaire` et `Nom — Président`, puis tester un message direct vers
    chaque rôle. L’échange doit rester une conversation privée un-à-un.
 
+## Recette des dettes et de l’éligibilité
+
+La dette affichée couvre uniquement les cotisations mensuelles de l’année en
+cours : `montant mensuel × mois écoulés − cotisations mensuelles réelles`.
+Les cotisations exceptionnelles, remboursements, allocations et aides n’effacent
+donc pas une dette de cotisation.
+
+1. Si le montant mensuel attendu est absent, vérifier que la dette et le taux
+   sont `Non calculée` / `—`, le statut `Non calculé` et l’éligibilité
+   `Indéterminée`.
+2. Configurer un montant mensuel réel, par exemple `10`, puis créer un membre.
+   Avant tout paiement, sa dette doit être `10 × mois écoulés` et son
+   pourcentage `100 %`.
+3. Enregistrer ses cotisations mensuelles dues à date. La dette passe à `0`,
+   le statut à `À jour`, le taux à `0 %` et, sans prêt en cours, il devient
+   `Éligible`.
+4. Enregistrer seulement une partie du dû pour un autre membre : la dette,
+   le taux et le motif d’éligibilité doivent refléter le reliquat exact.
+5. Ajouter un prêt/dette en cours : un membre même à jour devient
+   `Non éligible — Prêt ou dette en cours`.
+6. Vérifier que la présence reste informative : aucun critère d’ancienneté ou
+   de présence n’est appliqué tant qu’un barème associatif officiel n’est pas
+   configuré.
+
 ### Recette locale sans SMTP
 
 Uniquement avec une base de test jetable et un serveur local non exposé,
