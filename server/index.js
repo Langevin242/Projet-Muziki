@@ -42,7 +42,7 @@ const stripe = process.env.STRIPE_SECRET_KEY
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const allowedOrigins = String(
-  process.env.CORS_ALLOWED_ORIGINS || "https://muzikigo.onrender.com",
+  process.env.CORS_ALLOWED_ORIGINS || "",
 )
   .split(",")
   .map((origin) => origin.trim())
@@ -955,6 +955,7 @@ async function runMigrations() {
   const client = await pool.connect();
   try {
     await client.query("SELECT pg_advisory_lock(727274)");
+    await client.query("BEGIN");
     await client.query(
       `ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS login_id TEXT;
        ALTER TABLE IF EXISTS members ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
@@ -980,7 +981,11 @@ async function runMigrations() {
     for (const file of files) {
       await client.query(fs.readFileSync(file, "utf8"));
     }
+    await client.query("COMMIT");
     console.log("[DB] Migrations ÃƒÂ  jour");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
   } finally {
     await client.query("SELECT pg_advisory_unlock(727274)").catch(() => {});
     client.release();

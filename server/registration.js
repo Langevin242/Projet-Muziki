@@ -107,7 +107,7 @@ ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative"
 }
 
 function welcomeMessage(from, to) {
-  const logoUrl = "https://muzikigo.onrender.com/logo-m.png";
+  const logoUrl = `${String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "")}/logo-m.png`;
   const supportMail = "langevincom+support@gmail.com";
   const relationMail = "langevincom+relation@gmail.com";
 

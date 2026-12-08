@@ -18,7 +18,11 @@ const API =
   (typeof import.meta !== 'undefined' &&
     import.meta.env &&
     import.meta.env.VITE_API_URL) ||
-  'https://muziki-api-k69m.onrender.com';
+  '';
+const ENVIRONNEMENT_MUZIKI = String(
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_MUZIKI_ENVIRONMENT) || ''
+).trim().toUpperCase();
+const EST_PREPROD = ENVIRONNEMENT_MUZIKI === 'PREPROD';
 const SUPPORT_EMAIL = 'langevincom@gmail.com';
 const COTISATION_MENSUELLE = 0;
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
@@ -2148,6 +2152,21 @@ export default function App() {
             <span style={{ fontSize: '16px', fontWeight: '800', color: '#1e293b' }}>
               Muziki{libelleVueHeader ? ` - ${libelleVueHeader}` : ''}
             </span>
+            {EST_PREPROD && (
+              <span style={{
+                marginLeft: '8px',
+                border: '1px solid #d97706',
+                borderRadius: '999px',
+                background: '#fffbeb',
+                color: '#92400e',
+                padding: '2px 7px',
+                fontSize: '9px',
+                fontWeight: '900',
+                letterSpacing: '0.08em',
+              }}>
+                PREPROD
+              </span>
+            )}
           </div>
           <select
             value={themeSelectionne}
