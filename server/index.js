@@ -574,18 +574,11 @@ async function resolveMessageActor(req) {
     : null;
   const role = String(req.auth?.role || "member").toLowerCase();
   if (!fallbackId) return null;
-  if (!["member", "membre"].includes(role)) {
-    const user = await pool.query(
-      "SELECT id, login_id, role FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE",
-      [fallbackId, req.associationId],
-    );
-    if (!user.rowCount) return null;
-    return {
-      id: user.rows[0].id,
-      name: user.rows[0].login_id || "Utilisateur",
-      role: user.rows[0].role,
-    };
-  }
+  const user = await pool.query(
+    "SELECT id, login_id, email, role FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE",
+    [fallbackId, req.associationId],
+  );
+  if (!user.rowCount) return null;
   const member = await pool.query(
     `SELECT m.id, m.first_name, m.last_name
      FROM members m
@@ -604,14 +597,75 @@ async function resolveMessageActor(req) {
     return {
       id: member.rows[0].id,
       name: [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ") || "Membre",
-      role: "member",
+      role: ["tresorier", "treasurer"].includes(user.rows[0].role)
+        ? "tresorier"
+        : user.rows[0].role === "secretaire"
+          ? "secretaire"
+          : user.rows[0].role === "president"
+            ? "president"
+            : "member",
     };
   }
   return {
     id: fallbackId,
-    name: "Membre",
-    role: "member",
+    name: user.rows[0].login_id || "Utilisateur",
+    role: user.rows[0].role,
   };
+}
+
+async function findMessageRecipient(associationId, recipientId) {
+  const result = await pool.query(
+    `SELECT identity_id, role, name, association_id
+     FROM (
+       SELECT m.id AS identity_id,
+              COALESCE(
+                (SELECT ora.role_code
+                 FROM office_role_assignments ora
+                 WHERE ora.association_id = m.association_id
+                   AND ora.member_id = m.id
+                   AND ora.is_active = TRUE
+                 ORDER BY ora.assigned_at DESC
+                 LIMIT 1),
+                CASE
+                  WHEN u.role = 'treasurer' THEN 'tresorier'
+                  WHEN u.role IN ('president', 'tresorier', 'secretaire') THEN u.role
+                  ELSE 'member'
+                END
+              ) AS role,
+              TRIM(CONCAT_WS(' ', m.first_name, m.last_name)) AS name,
+              m.association_id
+       FROM members m
+       LEFT JOIN users u
+         ON u.association_id = m.association_id
+        AND (
+          LOWER(COALESCE(m.email, '')) = LOWER(u.email)
+          OR (m.member_login IS NOT NULL AND LOWER(m.member_login) = LOWER(u.login_id))
+        )
+        AND u.is_active = TRUE
+       WHERE m.archived_at IS NULL
+       UNION ALL
+       SELECT u.id AS identity_id,
+              CASE WHEN u.role = 'treasurer' THEN 'tresorier' ELSE u.role END AS role,
+              COALESCE(NULLIF(u.login_id, ''), u.email) AS name,
+              u.association_id
+       FROM users u
+       WHERE u.is_active = TRUE
+         AND u.role IN ('president', 'treasurer', 'tresorier', 'secretaire')
+         AND NOT EXISTS (
+           SELECT 1 FROM members m
+           WHERE m.association_id = u.association_id
+             AND m.archived_at IS NULL
+             AND (
+               LOWER(COALESCE(m.email, '')) = LOWER(u.email)
+               OR (m.member_login IS NOT NULL AND LOWER(m.member_login) = LOWER(u.login_id))
+             )
+         )
+     ) recipients
+     WHERE association_id = $1 AND identity_id = $2
+     LIMIT 1`,
+    [associationId, recipientId],
+  );
+  return result.rows[0] || null;
 }
 
 app.get("/api/association/settings", requirePresident, async (req, res, next) => {
@@ -1554,6 +1608,84 @@ app.post("/api/transactions", async (req, res) => {
 });
 /* MUZIKI_POST_TRANSACTIONS_END */
 
+app.get("/api/messages/recipients", async (req, res) => {
+  try {
+    const actor = await resolveMessageActor(req);
+    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    const result = await pool.query(
+      `SELECT identity_id AS id, role, name, member_kind
+       FROM (
+         SELECT m.id AS identity_id,
+                COALESCE(
+                  (SELECT ora.role_code
+                   FROM office_role_assignments ora
+                   WHERE ora.association_id = m.association_id
+                     AND ora.member_id = m.id
+                     AND ora.is_active = TRUE
+                   ORDER BY ora.assigned_at DESC
+                   LIMIT 1),
+                  CASE
+                    WHEN u.role = 'treasurer' THEN 'tresorier'
+                    WHEN u.role IN ('president', 'tresorier', 'secretaire') THEN u.role
+                    ELSE 'member'
+                  END
+                ) AS role,
+                NULLIF(TRIM(CONCAT_WS(' ', m.first_name, m.last_name)), '') AS name,
+                'member' AS member_kind
+         FROM members m
+         LEFT JOIN users u
+           ON u.association_id = m.association_id
+          AND u.is_active = TRUE
+          AND (
+            LOWER(COALESCE(m.email, '')) = LOWER(u.email)
+            OR (m.member_login IS NOT NULL AND LOWER(m.member_login) = LOWER(u.login_id))
+          )
+         WHERE m.association_id = $1 AND m.archived_at IS NULL
+         UNION ALL
+         SELECT u.id,
+                CASE WHEN u.role = 'treasurer' THEN 'tresorier' ELSE u.role END,
+                COALESCE(NULLIF(u.login_id, ''), u.email),
+                'office_account'
+         FROM users u
+         WHERE u.association_id = $1
+           AND u.is_active = TRUE
+           AND u.role IN ('president', 'treasurer', 'tresorier', 'secretaire')
+           AND NOT EXISTS (
+             SELECT 1 FROM members m
+             WHERE m.association_id = u.association_id
+               AND m.archived_at IS NULL
+               AND (
+                 LOWER(COALESCE(m.email, '')) = LOWER(u.email)
+                 OR (m.member_login IS NOT NULL AND LOWER(m.member_login) = LOWER(u.login_id))
+               )
+           )
+       ) recipients
+       WHERE identity_id <> $2::uuid
+       ORDER BY
+         CASE role
+           WHEN 'president' THEN 0
+           WHEN 'tresorier' THEN 1
+           WHEN 'secretaire' THEN 2
+           ELSE 3
+         END,
+         name`,
+      [req.associationId, actor.id],
+    );
+    return res.json(result.rows.map((row) => ({
+      ...row,
+      display_name: `${row.name || "Utilisateur"} — ${{
+        president: "Président",
+        tresorier: "Trésorier",
+        secretaire: "Secrétaire",
+        member: "Membre",
+      }[row.role] || "Membre"}`,
+    })));
+  } catch (error) {
+    console.error("Could not load message recipients:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les destinataires." });
+  }
+});
+
 app.get("/api/messages", async (req, res) => {
   try {
     const actor = await resolveMessageActor(req);
@@ -1650,14 +1782,12 @@ app.post("/api/messages", async (req, res) => {
     const actor = await resolveMessageActor(req);
     if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
     const authorId = actor.id;
+    let privateRecipientRole = null;
     if (channel === "inter_members" && recipientType === "member") {
-      const recipient = await pool.query(
-        `SELECT id FROM members
-         WHERE id = $1 AND association_id = $2 AND archived_at IS NULL`,
-        [recipientId, req.associationId],
-      );
-      if (!recipient.rowCount) return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+      const recipient = await findMessageRecipient(req.associationId, recipientId);
+      if (!recipient) return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
       if (recipientId === actor.id) return res.status(400).json({ error: "Choisissez un autre membre." });
+      privateRecipientRole = recipient.role;
     }
     if (channel === "inter_members" && recipientType !== "member") {
       return res.status(400).json({ error: "Le canal Inter-membres exige un destinataire membre." });
@@ -1678,7 +1808,7 @@ app.post("/api/messages", async (req, res) => {
         actor.role.slice(0, 40),
         ["member", "role"].includes(recipientType) ? recipientType : "common",
         recipientId,
-        recipientRole || null,
+        recipientRole || privateRecipientRole,
         channel,
         body,
       ],

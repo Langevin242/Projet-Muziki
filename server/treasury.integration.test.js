@@ -35,6 +35,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "015_cash_cheques.sql",
     "016_encaissement_context.sql",
     "017_member_messaging.sql",
+    "018_message_recipients.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -88,6 +89,14 @@ test("treasury is association-scoped and corrections stay atomic with notificati
      RETURNING id`,
     [associationId],
   );
+  const secretary = await db.query(
+    `INSERT INTO users
+       (association_id, login_id, email, password_hash, role, is_active, email_verified_at)
+     VALUES ($1, 'secretaire@test.invalid', 'secretaire@test.invalid', 'unused',
+             'secretaire', TRUE, NOW())
+     RETURNING id`,
+    [associationId],
+  );
   const memberA = await db.query(
     `INSERT INTO members (association_id, first_name, last_name, email, member_login)
      VALUES ($1, 'Membre', 'Alpha', 'membre.a@test.invalid', 'membre.a')
@@ -113,6 +122,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
   const presidentToken = accessToken(president.rows[0].id, associationId, "president");
   const memberAToken = accessToken(memberUserA.rows[0].id, associationId, "member");
   const memberBToken = accessToken(memberUserB.rows[0].id, associationId, "member");
+  const secretaryToken = accessToken(secretary.rows[0].id, associationId, "secretaire");
 
   try {
     let response = await fetch(`${baseUrl}/api/dashboard`, {
@@ -150,6 +160,35 @@ test("treasury is association-scoped and corrections stay atomic with notificati
 
     response = await fetch(`${baseUrl}/api/messages/unread`, {
       headers: { Authorization: `Bearer ${memberBToken}` },
+    });
+    assert.equal((await response.json()).count, 1);
+
+    response = await fetch(`${baseUrl}/api/messages/recipients`, {
+      headers: { Authorization: `Bearer ${memberAToken}` },
+    });
+    const recipients = await response.json();
+    assert.ok(recipients.some((recipient) => recipient.id === treasurer.rows[0].id && recipient.role === "tresorier"));
+    assert.ok(recipients.some((recipient) => recipient.id === secretary.rows[0].id && recipient.role === "secretaire"));
+    assert.ok(recipients.some((recipient) => recipient.id === president.rows[0].id && recipient.role === "president"));
+    assert.ok(!recipients.some((recipient) => recipient.id === memberA.rows[0].id));
+
+    response = await fetch(`${baseUrl}/api/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        channel: "inter_members",
+        recipientType: "member",
+        recipientId: treasurer.rows[0].id,
+        body: "Message direct au Trésorier",
+      }),
+    });
+    assert.equal(response.status, 201);
+
+    response = await fetch(`${baseUrl}/api/messages/unread`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
     });
     assert.equal((await response.json()).count, 1);
 
@@ -204,13 +243,33 @@ test("treasury is association-scoped and corrections stay atomic with notificati
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        channel: "inter_modules",
-        recipientType: "role",
-        recipientRole: "president",
+        channel: "inter_members",
+        recipientType: "member",
+        recipientId: president.rows[0].id,
         body: "Demande adressée au bureau",
       }),
     });
     assert.equal(response.status, 201);
+
+    response = await fetch(`${baseUrl}/api/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        channel: "inter_members",
+        recipientType: "member",
+        recipientId: secretary.rows[0].id,
+        body: "Message direct au Secrétaire",
+      }),
+    });
+    assert.equal(response.status, 201);
+
+    response = await fetch(`${baseUrl}/api/messages/unread`, {
+      headers: { Authorization: `Bearer ${secretaryToken}` },
+    });
+    assert.equal((await response.json()).count, 1);
 
     response = await fetch(`${baseUrl}/api/cotisations`, {
       method: "POST",

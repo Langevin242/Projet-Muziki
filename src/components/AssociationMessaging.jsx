@@ -15,14 +15,15 @@ export default function AssociationMessaging({
   const [messages, setMessages] = useState([]);
   const [body, setBody] = useState("");
   const [recipientId, setRecipientId] = useState("");
-  const [channel, setChannel] = useState("inter_modules");
-  const [recipientRole, setRecipientRole] = useState(memberMode ? "president" : "");
+  const [channel, setChannel] = useState(memberMode ? "inter_members" : "inter_modules");
+  const [recipientRole, setRecipientRole] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [recipients, setRecipients] = useState([]);
 
   const loadMessages = async () => {
     if (!associationId) return;
-    if (memberMode && !recipientId && !recipientRole) {
+    if (memberMode && !recipientId) {
       setMessages([]);
       return;
     }
@@ -39,6 +40,25 @@ export default function AssociationMessaging({
       setMessages([]);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadRecipients = async () => {
+      if (!associationId) return;
+      try {
+        const response = await axios.get(`${apiUrl}/api/messages/recipients`);
+        if (!cancelled) {
+          setRecipients(Array.isArray(response.data) ? response.data : []);
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          setError(requestError?.response?.data?.error || "Impossible de charger les destinataires.");
+        }
+      }
+    };
+    loadRecipients();
+    return () => { cancelled = true; };
+  }, [apiUrl, associationId]);
 
   useEffect(() => {
     loadMessages();
@@ -61,8 +81,8 @@ export default function AssociationMessaging({
   }, [openChannel]);
 
   useEffect(() => {
-    if (memberMode) setChannel(recipientId ? "inter_members" : "inter_modules");
-  }, [memberMode, recipientId]);
+    if (memberMode) setChannel("inter_members");
+  }, [memberMode]);
 
   useEffect(() => {
     const unreadIds = messages
@@ -76,8 +96,8 @@ export default function AssociationMessaging({
     event.preventDefault();
     const text = body.trim();
     if (!text) return;
-    if (memberMode && !recipientId && !recipientRole) {
-      setError("Sélectionnez un membre ou le bureau.");
+    if (memberMode && !recipientId) {
+      setError("Sélectionnez un destinataire.");
       return;
     }
     setSending(true);
@@ -101,7 +121,16 @@ export default function AssociationMessaging({
   };
 
   const unreadCount = messages.filter((message) => !message.is_mine && !message.is_read).length;
-  const memberOptions = members.filter((member) => String(member.id || "") !== String(userId || ""));
+  const memberOptions = recipients.length
+    ? recipients
+    : members
+        .filter((member) => String(member.id || "") !== String(userId || ""))
+        .map((member) => ({
+          id: member.id,
+          role: "member",
+          name: `${member.first_name || member.prenom || ""} ${member.last_name || member.nom || ""}`.trim(),
+          display_name: `${`${member.first_name || member.prenom || ""} ${member.last_name || member.nom || ""}`.trim()} — Membre`,
+        }));
   const accent = memberMode ? "#a21caf" : "#0f766e";
   const softAccent = memberMode ? "#fdf4ff" : "#f8fafc";
 
@@ -120,35 +149,38 @@ export default function AssociationMessaging({
         )}
         {memberMode ? (
           <select
-            value={recipientId ? `member:${recipientId}` : recipientRole === "president" ? "office" : ""}
+            value={recipientId ? `member:${recipientId}` : ""}
             onChange={(event) => {
               const target = event.target.value;
               if (target.startsWith("member:")) {
                 setRecipientId(target.slice(7));
                 setRecipientRole("");
                 setChannel("inter_members");
+              } else if (target === "office") {
+                const president = memberOptions.find((member) => member.role === "president");
+                setRecipientId(president?.id || "");
+                setRecipientRole("");
+                setChannel("inter_members");
               } else {
                 setRecipientId("");
-                setRecipientRole(target === "office" ? "president" : "");
-                setChannel("inter_modules");
               }
             }}
             style={{ flex: 1, border: "1px solid #d8b4fe", borderRadius: 10, padding: 10, background: "#fff" }}
           >
             <option value="">Sélectionner un destinataire</option>
-            <option value="office">Contacter le bureau / Président</option>
+            {memberOptions.some((member) => member.role === "president") && <option value="office">Contacter le bureau / Président</option>}
             {memberOptions.map((member, index) => (
               <option key={member.id || index} value={`member:${member.id || ""}`}>
-                {`${member.first_name || member.prenom || ""} ${member.last_name || member.nom || ""}`.trim() || `Membre ${index + 1}`}
+                {member.display_name || member.name || `Membre ${index + 1}`}
               </option>
             ))}
           </select>
         ) : channel === "inter_members" ? (
           <select value={recipientId} onChange={(event) => setRecipientId(event.target.value)} style={{ flex: 1, border: "1px solid #cbd5e1", borderRadius: 8, padding: 8 }}>
             <option value="">Choisir un membre</option>
-            {members.map((member, index) => (
+            {memberOptions.map((member, index) => (
               <option key={member.id || index} value={member.id || ""}>
-                {`${member.first_name || member.prenom || ""} ${member.last_name || member.nom || ""}`.trim() || `Membre ${index + 1}`}
+                {member.display_name || member.name || `Membre ${index + 1}`}
               </option>
             ))}
           </select>

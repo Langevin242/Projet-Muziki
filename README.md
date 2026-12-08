@@ -154,6 +154,9 @@ Recette du contexte et de la date d'encaissement :
    privée au bureau ; le Président reçoit une notification non lue.
 6. Avec un membre d’une autre association, vérifier que les participants de
    la première association ne sont ni proposés ni accessibles.
+7. Vérifier dans le menu les libellés `Nom — Membre`, `Nom — Trésorier`,
+   `Nom — Secrétaire` et `Nom — Président`, puis tester un message direct vers
+   chaque rôle. L’échange doit rester une conversation privée un-à-un.
 
 ### Recette locale sans SMTP
 
