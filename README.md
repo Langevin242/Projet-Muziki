@@ -140,6 +140,21 @@ Recette du contexte et de la date d'encaissement :
    le membre, le contexte et le montant y figurent.
 5. Recharger la page : l'horodatage doit rester exactement celui enregistré.
 
+## Recette de la messagerie intermembres
+
+1. Ouvrir deux sessions séparées avec deux comptes membres actifs de la même
+   association.
+2. Dans le premier Espace Membre, déplier « Messagerie entre membres »,
+   sélectionner le second membre et envoyer un message réel.
+3. Dans le second Espace Membre, vérifier l’indicateur de message non lu,
+   ouvrir le fil et constater le passage à « Lu ».
+4. Répondre depuis le second compte et vérifier que la réponse apparaît
+   uniquement dans les deux fils concernés.
+5. Sélectionner « Contacter le bureau / Président » pour créer une demande
+   privée au bureau ; le Président reçoit une notification non lue.
+6. Avec un membre d’une autre association, vérifier que les participants de
+   la première association ne sont ni proposés ni accessibles.
+
 ### Recette locale sans SMTP
 
 Uniquement avec une base de test jetable et un serveur local non exposé,

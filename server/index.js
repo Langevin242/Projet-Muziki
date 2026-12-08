@@ -568,6 +568,52 @@ function requireTreasurer(req, res, next) {
   return next();
 }
 
+async function resolveMessageActor(req) {
+  const fallbackId = uuidPattern.test(String(req.auth?.sub || ""))
+    ? String(req.auth.sub)
+    : null;
+  const role = String(req.auth?.role || "member").toLowerCase();
+  if (!fallbackId) return null;
+  if (!["member", "membre"].includes(role)) {
+    const user = await pool.query(
+      "SELECT id, login_id, role FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE",
+      [fallbackId, req.associationId],
+    );
+    if (!user.rowCount) return null;
+    return {
+      id: user.rows[0].id,
+      name: user.rows[0].login_id || "Utilisateur",
+      role: user.rows[0].role,
+    };
+  }
+  const member = await pool.query(
+    `SELECT m.id, m.first_name, m.last_name
+     FROM members m
+     JOIN users u ON u.id = $1
+       AND u.association_id = m.association_id
+     WHERE m.association_id = $2
+       AND m.archived_at IS NULL
+       AND (
+         LOWER(COALESCE(m.email, '')) = LOWER(u.email)
+         OR (m.member_login IS NOT NULL AND LOWER(m.member_login) = LOWER(u.login_id))
+       )
+     LIMIT 1`,
+    [fallbackId, req.associationId],
+  );
+  if (member.rowCount) {
+    return {
+      id: member.rows[0].id,
+      name: [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ") || "Membre",
+      role: "member",
+    };
+  }
+  return {
+    id: fallbackId,
+    name: "Membre",
+    role: "member",
+  };
+}
+
 app.get("/api/association/settings", requirePresident, async (req, res, next) => {
   try {
     const association = await pool.query(
@@ -1510,44 +1556,73 @@ app.post("/api/transactions", async (req, res) => {
 
 app.get("/api/messages", async (req, res) => {
   try {
-    const recipientId = uuidPattern.test(String(req.auth?.sub || ""))
-      ? String(req.auth.sub)
-      : String(req.query.recipientId || "").trim();
+    const actor = await resolveMessageActor(req);
+    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    const readerId = actor.id;
     const channel = ["inter_members", "inter_modules"].includes(String(req.query.channel || ""))
       ? String(req.query.channel)
       : "inter_modules";
+    const peerId = uuidPattern.test(String(req.query.peerId || ""))
+      ? String(req.query.peerId)
+      : null;
     let query = `
       SELECT id, association_id, author_id, author_name, author_role,
              recipient_type, recipient_id, channel, body, created_at,
-             EXISTS (
-               SELECT 1 FROM association_message_reads r
-               WHERE r.association_id = association_messages.association_id
-                 AND r.message_id = association_messages.id
-                 AND r.reader_id = $2
-             ) AS is_read
+             CASE
+               WHEN author_id = $2 AND recipient_id IS NOT NULL THEN EXISTS (
+                 SELECT 1 FROM association_message_reads r
+                 WHERE r.association_id = association_messages.association_id
+                   AND r.message_id = association_messages.id
+                   AND r.reader_id = recipient_id
+               )
+               ELSE EXISTS (
+                 SELECT 1 FROM association_message_reads r
+                 WHERE r.association_id = association_messages.association_id
+                   AND r.message_id = association_messages.id
+                   AND r.reader_id = $2
+               )
+             END AS is_read
       FROM association_messages
       WHERE association_id = $1
         AND channel = $3
         AND (
-          recipient_type = 'common'
-          OR recipient_id = $2
-          OR author_id = $2
-          OR (recipient_type = 'role' AND recipient_role = $4)
+          (
+            $3 = 'inter_members'
+            AND recipient_type = 'member'
+            AND (recipient_id = $2 OR author_id = $2)
+          )
+          OR (
+            $3 = 'inter_modules'
+            AND (
+              recipient_id = $2
+              OR author_id = $2
+              OR (recipient_type = 'role' AND recipient_role = $4)
+              OR (
+                $4 NOT IN ('member', 'membre')
+                AND recipient_type = 'common'
+              )
+            )
+          )
         )
         AND (
-          ($3 = 'inter_members' AND recipient_type IN ('common', 'member'))
-          OR ($3 = 'inter_modules')
+          $5::uuid IS NULL
+          OR (author_id = $2 AND recipient_id = $5)
+          OR (author_id = $5 AND recipient_id = $2)
         )
       ORDER BY created_at DESC
       LIMIT 500`;
-    const readerId = uuidPattern.test(recipientId) ? recipientId : null;
     const result = await pool.query(query, [
       req.associationId,
       readerId,
       channel,
-      String(req.auth?.role || "").toLowerCase(),
+      actor.role,
+      peerId,
     ]);
-    return res.json(result.rows.reverse());
+    return res.json(result.rows.reverse().map((row) => ({
+      ...row,
+      actor_id: actor.id,
+      is_mine: String(row.author_id) === String(actor.id),
+    })));
   } catch (error) {
     console.error("Could not load association messages:", error.message);
     return res.status(500).json({ error: "Impossible de charger les messages." });
@@ -1572,16 +1647,23 @@ app.post("/api/messages", async (req, res) => {
     if (recipientType === "role") return res.status(400).json({ error: "Rôle destinataire invalide." });
   }
   try {
-    const authorId = uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null;
+    const actor = await resolveMessageActor(req);
+    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    const authorId = actor.id;
     if (channel === "inter_members" && recipientType === "member") {
       const recipient = await pool.query(
-        `SELECT id FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE`,
+        `SELECT id FROM members
+         WHERE id = $1 AND association_id = $2 AND archived_at IS NULL`,
         [recipientId, req.associationId],
       );
       if (!recipient.rowCount) return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+      if (recipientId === actor.id) return res.status(400).json({ error: "Choisissez un autre membre." });
     }
-    if (channel === "inter_members" && recipientType === "role") {
-      return res.status(400).json({ error: "Le canal Inter-membres accepte uniquement les membres." });
+    if (channel === "inter_members" && recipientType !== "member") {
+      return res.status(400).json({ error: "Le canal Inter-membres exige un destinataire membre." });
+    }
+    if (["member", "membre"].includes(actor.role) && channel === "inter_modules" && recipientRole !== "president") {
+      return res.status(400).json({ error: "Le membre peut contacter uniquement le bureau / Président." });
     }
     const result = await pool.query(
       `INSERT INTO association_messages
@@ -1592,8 +1674,8 @@ app.post("/api/messages", async (req, res) => {
       [
         req.associationId,
         authorId,
-        String(req.body?.authorName || "Utilisateur").slice(0, 120),
-        String(req.auth?.role || req.body?.authorRole || "member").slice(0, 40),
+        actor.name.slice(0, 120),
+        actor.role.slice(0, 40),
         ["member", "role"].includes(recipientType) ? recipientType : "common",
         recipientId,
         recipientRole || null,
@@ -1609,20 +1691,28 @@ app.post("/api/messages", async (req, res) => {
 });
 
 app.get("/api/messages/unread", async (req, res) => {
-  const readerId = uuidPattern.test(String(req.auth?.sub || ""))
-    ? String(req.auth.sub)
-    : String(req.query.readerId || "").trim();
-  if (!uuidPattern.test(readerId)) return res.json({ count: 0, messages: [] });
   try {
+    const actor = await resolveMessageActor(req);
+    if (!actor) return res.json({ count: 0, messages: [] });
+    const readerId = actor.id;
     const result = await pool.query(
       `SELECT m.id, m.author_name, m.author_role, m.channel, m.body, m.created_at
        FROM association_messages m
        WHERE m.association_id = $1
          AND m.author_id IS DISTINCT FROM $2
          AND (
-           m.recipient_type = 'common'
-           OR m.recipient_id = $2
-           OR (m.recipient_type = 'role' AND m.recipient_role = $3)
+           (m.channel = 'inter_members' AND m.recipient_type = 'member' AND m.recipient_id = $2)
+           OR (
+             m.channel = 'inter_modules'
+             AND (
+               m.recipient_id = $2
+               OR (m.recipient_type = 'role' AND m.recipient_role = $3)
+               OR (
+                 $3 NOT IN ('member', 'membre')
+                 AND m.recipient_type = 'common'
+               )
+             )
+           )
          )
          AND NOT EXISTS (
            SELECT 1 FROM association_message_reads r
@@ -1632,7 +1722,7 @@ app.get("/api/messages/unread", async (req, res) => {
          )
        ORDER BY m.created_at DESC
        LIMIT 100`,
-      [req.associationId, readerId, String(req.auth?.role || "").toLowerCase()],
+      [req.associationId, readerId, actor.role],
     );
     return res.json({ count: result.rows.length, messages: result.rows });
   } catch (error) {
@@ -1642,10 +1732,9 @@ app.get("/api/messages/unread", async (req, res) => {
 });
 
 app.post("/api/messages/read", async (req, res) => {
-  const readerId = uuidPattern.test(String(req.auth?.sub || ""))
-    ? String(req.auth.sub)
-    : String(req.body?.readerId || "").trim();
-  if (!uuidPattern.test(readerId)) return res.status(400).json({ error: "Lecteur invalide." });
+  const actor = await resolveMessageActor(req);
+  if (!actor) return res.status(403).json({ error: "Lecteur invalide." });
+  const readerId = actor.id;
   const messageIds = Array.isArray(req.body?.messageIds) ? req.body.messageIds.filter((id) => uuidPattern.test(String(id))) : [];
   try {
     if (messageIds.length) {
@@ -1655,13 +1744,22 @@ app.post("/api/messages/read", async (req, res) => {
          WHERE association_id = $1
            AND id = ANY($3::uuid[])
            AND (
-             recipient_type = 'common'
-             OR recipient_id = $2
-             OR author_id = $2
-             OR (recipient_type = 'role' AND recipient_role = $4)
+             (channel = 'inter_members' AND recipient_type = 'member' AND recipient_id = $2)
+             OR (
+               channel = 'inter_modules'
+               AND (
+                 recipient_id = $2
+                 OR author_id = $2
+                 OR (recipient_type = 'role' AND recipient_role = $4)
+                 OR (
+                   $4 NOT IN ('member', 'membre')
+                   AND recipient_type = 'common'
+                 )
+               )
+             )
            )
          ON CONFLICT DO NOTHING`,
-        [req.associationId, readerId, messageIds, String(req.auth?.role || "").toLowerCase()],
+        [req.associationId, readerId, messageIds, actor.role],
       );
     } else {
       await pool.query(
@@ -1669,13 +1767,22 @@ app.post("/api/messages/read", async (req, res) => {
          SELECT $1, id, $2 FROM association_messages
          WHERE association_id = $1
            AND (
-             recipient_type = 'common'
-             OR recipient_id = $2
-             OR author_id = $2
-             OR (recipient_type = 'role' AND recipient_role = $3)
+             (channel = 'inter_members' AND recipient_type = 'member' AND recipient_id = $2)
+             OR (
+               channel = 'inter_modules'
+               AND (
+                 recipient_id = $2
+                 OR author_id = $2
+                 OR (recipient_type = 'role' AND recipient_role = $3)
+                 OR (
+                   $3 NOT IN ('member', 'membre')
+                   AND recipient_type = 'common'
+                 )
+               )
+             )
            )
          ON CONFLICT DO NOTHING`,
-        [req.associationId, readerId, String(req.auth?.role || "").toLowerCase()],
+        [req.associationId, readerId, actor.role],
       );
     }
     return res.json({ success: true });

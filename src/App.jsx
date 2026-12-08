@@ -2724,8 +2724,15 @@ export default function App() {
                   email: apiSession?.loginId || '',
                   statut: 'paye',
                 };
-                const idx = membres.findIndex((m) => String(m.id || m.nom) === String(sessionMembreActive.id || sessionMembreActive.nom));
+                const idx = membres.findIndex((m) =>
+                  String(m.id || m.nom) === String(sessionMembreActive.id || sessionMembreActive.nom)
+                  || (
+                    apiSession?.loginId
+                    && String(m.email || '').toLowerCase() === String(apiSession.loginId).toLowerCase()
+                  )
+                );
                 const membreConnecte = membres[idx] || sessionMembreActive;
+                const messagingMemberId = String(membreConnecte?.id || apiSession?.userId || '');
                 const isLate = membreConnecte.statut !== 'paye';
                 const months = getMoisMembre(membreConnecte, idx >= 0 ? idx : 0);
                 const memberAbsences = (absences || []).filter((a) => {
@@ -2739,27 +2746,50 @@ export default function App() {
                   ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` à ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` - ${reunion.lieuAutre}` : ''}`
                   : `Prochaine activité : ${dateReunion || 'à confirmer'}`;
                 return (
-                  <RoleModuleOverview
-                    role="Membre"
-                    accent={colors.membre.primary}
-                    title={`Espace de ${sessionMembreActive.nom}`}
-                    ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
-                    onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
-                    metrics={[
-                      { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
-                      { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', background: '#eff6ff' },
-                      { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', background: '#ecfdf5' },
-                      { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', background: '#f5f3ff' },
-                    ]}
-                    menus={[
-                      { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
-                      { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
-                      { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
-                      { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non à jour' : 'à jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
-                    ]}
-                    onExport={() => exporterDonneesModule('Membre')}
-                    onArchive={() => archiverModule('Membre')}
-                  />
+                  <>
+                    <RoleModuleOverview
+                      role="Membre"
+                      accent={colors.membre.primary}
+                      title={`Espace de ${sessionMembreActive.nom}`}
+                      ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
+                      onTickerClick={unreadMessages.length ? () => document.getElementById('messagerie-intermembres')?.scrollIntoView({ behavior: 'smooth' }) : undefined}
+                      metrics={[
+                        { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
+                        { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', background: '#eff6ff' },
+                        { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', background: '#ecfdf5' },
+                        { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', background: '#f5f3ff' },
+                      ]}
+                      menus={[
+                        { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
+                        { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
+                        { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
+                        { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non à jour' : 'à jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
+                      ]}
+                      onExport={() => exporterDonneesModule('Membre')}
+                      onArchive={() => archiverModule('Membre')}
+                    />
+                    <details
+                      id="messagerie-intermembres"
+                      open
+                      style={{ marginTop: 14, border: '2px solid #d946ef', borderRadius: 14, background: 'linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%)', padding: 14 }}
+                    >
+                      <summary style={{ cursor: 'pointer', color: '#a21caf', fontWeight: 900, fontSize: 16 }}>
+                        Messagerie entre membres{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
+                      </summary>
+                      <p style={{ margin: '8px 0 12px', color: '#701a75', fontSize: 12 }}>
+                        Échanges privés : seuls les participants au message dans cette association peuvent le consulter.
+                      </p>
+                      <AssociationMessaging
+                        apiUrl={API}
+                        associationId={apiSession?.associationId}
+                        role={apiSession?.role}
+                        userId={messagingMemberId}
+                        userName={sessionMembreActive.nom}
+                        members={membres}
+                        memberMode
+                      />
+                    </details>
+                  </>
                 );
               })()
             )}

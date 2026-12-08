@@ -34,6 +34,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "014_members_composite_key.sql",
     "015_cash_cheques.sql",
     "016_encaissement_context.sql",
+    "017_member_messaging.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -71,6 +72,34 @@ test("treasury is association-scoped and corrections stay atomic with notificati
      VALUES ($1, 'Autre', 'Membre') RETURNING id`,
     [otherAssociationId],
   );
+  const memberUserA = await db.query(
+    `INSERT INTO users
+       (association_id, login_id, email, password_hash, role, is_active, email_verified_at)
+     VALUES ($1, 'membre.a@test.invalid', 'membre.a@test.invalid', 'unused',
+             'member', TRUE, NOW())
+     RETURNING id`,
+    [associationId],
+  );
+  const memberUserB = await db.query(
+    `INSERT INTO users
+       (association_id, login_id, email, password_hash, role, is_active, email_verified_at)
+     VALUES ($1, 'membre.b@test.invalid', 'membre.b@test.invalid', 'unused',
+             'member', TRUE, NOW())
+     RETURNING id`,
+    [associationId],
+  );
+  const memberA = await db.query(
+    `INSERT INTO members (association_id, first_name, last_name, email, member_login)
+     VALUES ($1, 'Membre', 'Alpha', 'membre.a@test.invalid', 'membre.a')
+     RETURNING id`,
+    [associationId],
+  );
+  const memberB = await db.query(
+    `INSERT INTO members (association_id, first_name, last_name, email, member_login)
+     VALUES ($1, 'Membre', 'Bravo', 'membre.b@test.invalid', 'membre.b')
+     RETURNING id`,
+    [associationId],
+  );
 
   const originalQuery = pool.query;
   const originalConnect = pool.connect;
@@ -82,6 +111,8 @@ test("treasury is association-scoped and corrections stay atomic with notificati
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
   const treasurerToken = accessToken(treasurer.rows[0].id, associationId, "tresorier");
   const presidentToken = accessToken(president.rows[0].id, associationId, "president");
+  const memberAToken = accessToken(memberUserA.rows[0].id, associationId, "member");
+  const memberBToken = accessToken(memberUserB.rows[0].id, associationId, "member");
 
   try {
     let response = await fetch(`${baseUrl}/api/dashboard`, {
@@ -100,6 +131,86 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     });
     assert.equal(response.status, 201);
     const member = await response.json();
+
+    response = await fetch(`${baseUrl}/api/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        channel: "inter_members",
+        recipientType: "member",
+        recipientId: memberB.rows[0].id,
+        body: "Message privé entre membres",
+      }),
+    });
+    assert.equal(response.status, 201);
+    const privateMessage = await response.json();
+
+    response = await fetch(`${baseUrl}/api/messages/unread`, {
+      headers: { Authorization: `Bearer ${memberBToken}` },
+    });
+    assert.equal((await response.json()).count, 1);
+
+    response = await fetch(`${baseUrl}/api/messages?channel=inter_members&peerId=${memberA.rows[0].id}`, {
+      headers: { Authorization: `Bearer ${memberBToken}` },
+    });
+    const memberThread = await response.json();
+    assert.equal(memberThread.length, 1);
+    assert.equal(memberThread[0].id, privateMessage.id);
+    assert.equal(memberThread[0].is_mine, false);
+
+    response = await fetch(`${baseUrl}/api/messages/read`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberBToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ messageIds: [privateMessage.id] }),
+    });
+    assert.equal(response.status, 200);
+
+    response = await fetch(`${baseUrl}/api/messages/unread`, {
+      headers: { Authorization: `Bearer ${memberBToken}` },
+    });
+    assert.equal((await response.json()).count, 0);
+
+    response = await fetch(`${baseUrl}/api/messages?channel=inter_members&peerId=${memberB.rows[0].id}`, {
+      headers: { Authorization: `Bearer ${memberAToken}` },
+    });
+    const readByRecipient = await response.json();
+    assert.equal(readByRecipient[0].is_read, true);
+
+    response = await fetch(`${baseUrl}/api/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        channel: "inter_members",
+        recipientType: "member",
+        recipientId: otherMember.rows[0].id,
+        body: "Tentative inter-association",
+      }),
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        channel: "inter_modules",
+        recipientType: "role",
+        recipientRole: "president",
+        body: "Demande adressée au bureau",
+      }),
+    });
+    assert.equal(response.status, 201);
 
     response = await fetch(`${baseUrl}/api/cotisations`, {
       method: "POST",
@@ -354,7 +465,8 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     });
     assert.equal(response.status, 200);
     const unread = await response.json();
-    assert.equal(unread.count, 2);
+    assert.equal(unread.count, 3);
+    assert.match(unread.messages.map((message) => message.body).join("\n"), /Demande adressée au bureau/);
     assert.match(unread.messages.map((message) => message.body).join("\n"), /Ajout documenté/);
     assert.match(unread.messages.map((message) => message.body).join("\n"), /Retrait documenté/);
 
