@@ -1,3 +1,34 @@
+DO $members_constraint$
+BEGIN
+  IF to_regclass('public.members') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1
+       FROM pg_constraint c
+       JOIN pg_class t ON t.oid = c.conrelid
+       WHERE t.relname = 'members'
+         AND t.relnamespace = 'public'::regnamespace
+         AND c.contype IN ('p', 'u')
+         AND (
+           c.conkey = ARRAY[
+             (SELECT attnum FROM pg_attribute
+              WHERE attrelid = t.oid AND attname = 'id'),
+             (SELECT attnum FROM pg_attribute
+              WHERE attrelid = t.oid AND attname = 'association_id')
+           ]::smallint[]
+           OR c.conkey = ARRAY[
+             (SELECT attnum FROM pg_attribute
+              WHERE attrelid = t.oid AND attname = 'association_id'),
+             (SELECT attnum FROM pg_attribute
+              WHERE attrelid = t.oid AND attname = 'id')
+           ]::smallint[]
+         )
+     ) THEN
+    ALTER TABLE public.members
+      ADD CONSTRAINT members_id_association_key UNIQUE (id, association_id);
+  END IF;
+END
+$members_constraint$;
+
 ALTER TABLE association_messages
   ADD COLUMN IF NOT EXISTS recipient_role TEXT;
 
