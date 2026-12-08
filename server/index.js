@@ -41,6 +41,14 @@ const stripe = process.env.STRIPE_SECRET_KEY
   : null;
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const validMoneyAmount = (value) => Number.isFinite(value)
+  && value > 0
+  && value <= 999999999999.99
+  && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+const validMoneyAdjustment = (value) => Number.isFinite(value)
+  && value !== 0
+  && Math.abs(value) <= 999999999999.99
+  && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
 const allowedOrigins = String(
   process.env.CORS_ALLOWED_ORIGINS || "",
 )
@@ -1690,7 +1698,20 @@ app.get("/api/dashboard", async (req, res) => {
          FROM public.transactions
          WHERE association_id = $1
        ), contributions_balance AS (
-         SELECT COALESCE(SUM(amount), 0) AS amount
+         SELECT
+           COALESCE(SUM(amount) FILTER (
+             WHERE settlement_status <> 'rejected'
+           ), 0) AS total,
+           COALESCE(SUM(amount) FILTER (
+             WHERE settlement_status <> 'rejected'
+               AND (payment_location = 'bank' OR settlement_status = 'deposited')
+           ), 0) AS bank,
+           COALESCE(SUM(amount) FILTER (
+             WHERE payment_location = 'cash' AND settlement_status = 'available'
+           ), 0) AS cash,
+           COALESCE(SUM(amount) FILTER (
+             WHERE payment_location = 'cheque' AND settlement_status = 'pending'
+           ), 0) AS cheque_portfolio
          FROM public.contributions
          WHERE association_id = $1
        ), corrections_balance AS (
@@ -1700,10 +1721,14 @@ app.get("/api/dashboard", async (req, res) => {
        )
        SELECT
          transactions_balance.amount AS transactions,
-         contributions_balance.amount AS contributions,
+         contributions_balance.total AS contributions,
          corrections_balance.amount AS corrections,
+         contributions_balance.bank + transactions_balance.amount
+           + corrections_balance.amount AS bank,
+         contributions_balance.cash AS cash,
+         contributions_balance.cheque_portfolio AS cheque_portfolio,
          transactions_balance.amount
-           + contributions_balance.amount
+           + contributions_balance.total
            + corrections_balance.amount AS solde
        FROM transactions_balance, contributions_balance, corrections_balance`,
       [assocId],
@@ -1714,8 +1739,10 @@ app.get("/api/dashboard", async (req, res) => {
       association_id: assocId,
       tresorerie: soldeDb,
       solde: soldeDb,
-      compteCourant: soldeDb,
+      compteCourant: Number(row.bank) || 0,
       soldeEpargne: 0,
+      caisseEspeces: Number(row.cash) || 0,
+      chequesEnPortefeuille: Number(row.cheque_portfolio) || 0,
       caisseActivite: 0,
       tresorerieTotal: soldeDb,
       horsCaisseActivite: soldeDb,
@@ -1852,7 +1879,10 @@ app.get("/api/cotisations", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT c.id, c.member_id, c.amount, c.currency, c.paid_at,
-              c.payment_method, c.reference,
+              c.payment_method, c.reference, c.payment_location,
+              c.settlement_status, c.cheque_number, c.bank_name,
+              c.cheque_holder, c.cheque_date, c.receipt_reference,
+              c.deposited_at, c.rejected_at, c.rejection_reason,
               m.first_name, m.last_name, m.details
        FROM contributions c
        LEFT JOIN members m ON m.id = c.member_id AND m.association_id = c.association_id
@@ -1877,6 +1907,16 @@ app.get("/api/cotisations", async (req, res) => {
         mode: modeMatch?.[1] || marker || "especes",
         type: typeMatch?.[1] || "mensuelle",
         reference: row.reference,
+        paymentLocation: row.payment_location,
+        settlementStatus: row.settlement_status,
+        chequeNumber: row.cheque_number,
+        bankName: row.bank_name,
+        chequeHolder: row.cheque_holder,
+        chequeDate: row.cheque_date,
+        receiptReference: row.receipt_reference,
+        depositedAt: row.deposited_at,
+        rejectedAt: row.rejected_at,
+        rejectionReason: row.rejection_reason,
       };
     });
     return res.json(rows);
@@ -1917,15 +1957,25 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
   const targetType = String(req.body?.targetType || "").trim();
   const requestedAdjustment = Number(req.body?.adjustment);
   const requestedAmount = Number(req.body?.newAmount);
+  const operation = String(req.body?.operation || "").trim().toLowerCase();
+  const operationAmount = Number(req.body?.amount);
   const reason = String(req.body?.reason || "").trim();
   const currency = String(req.body?.currency || "EUR").trim().toUpperCase();
-  const hasRequestedAmount = req.body?.newAmount !== undefined && Number.isFinite(requestedAmount);
+  const hasRequestedAmount = req.body?.newAmount !== undefined
+    && Number.isFinite(requestedAmount)
+    && requestedAmount >= 0
+    && requestedAmount <= 999999999999.99
+    && Math.abs(requestedAmount * 100 - Math.round(requestedAmount * 100)) < 0.000001;
+  const hasOperation = ["add", "remove"].includes(operation)
+    && validMoneyAmount(operationAmount);
+  const hasRequestedAdjustment = validMoneyAdjustment(requestedAdjustment);
   if (
     !uuidPattern.test(memberId) ||
     (targetType !== "member_balance" && targetType !== "financial_entry") ||
     (targetType === "financial_entry" && !uuidPattern.test(contributionId)) ||
-    (!hasRequestedAmount && !Number.isFinite(requestedAdjustment)) ||
-    (hasRequestedAmount && requestedAmount < 0) ||
+    (!hasOperation && !hasRequestedAmount && !hasRequestedAdjustment) ||
+    (req.body?.operation !== undefined && !hasOperation) ||
+    (req.body?.newAmount !== undefined && !hasRequestedAmount) ||
     reason.length < 3 ||
     reason.length > 500 ||
     !/^[A-Z]{3}$/.test(currency)
@@ -1952,7 +2002,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
     let category = "mensuelle";
     if (targetType === "financial_entry") {
       const contribution = await client.query(
-        `SELECT c.amount, c.payment_method,
+        `SELECT c.amount, c.payment_method, c.settlement_status,
                 (SELECT COALESCE(SUM(tc.adjustment_amount), 0)
                  FROM treasury_corrections tc
                  WHERE tc.association_id = c.association_id
@@ -1966,6 +2016,10 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
         await client.query("ROLLBACK");
         return res.status(404).json({ error: "Entrée financière introuvable dans cette association." });
       }
+      if (contribution.rows[0].settlement_status === "rejected") {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "Une entrée rejetée ou impayée ne peut pas être rectifiée." });
+      }
       const typeMatch = String(contribution.rows[0].payment_method || "").match(/^type:([^;]+)/);
       category = typeMatch?.[1] || "mensuelle";
       beforeAmount = Number(contribution.rows[0].amount) + Number(contribution.rows[0].corrected_amount || 0);
@@ -1973,7 +2027,8 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       const balance = await client.query(
         `SELECT
            (SELECT COALESCE(SUM(amount), 0) FROM contributions
-            WHERE association_id = $1 AND member_id = $2)
+            WHERE association_id = $1 AND member_id = $2
+              AND settlement_status <> 'rejected')
            +
            (SELECT COALESCE(SUM(adjustment_amount), 0) FROM treasury_corrections
             WHERE association_id = $1 AND member_id = $2) AS amount`,
@@ -1982,7 +2037,14 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       beforeAmount = Number(balance.rows[0]?.amount || 0);
     }
 
-    const afterAmount = hasRequestedAmount ? requestedAmount : beforeAmount + requestedAdjustment;
+    const requestedDelta = hasOperation
+      ? (operation === "add" ? operationAmount : -operationAmount)
+      : null;
+    const afterAmount = requestedDelta !== null
+      ? beforeAmount + requestedDelta
+      : hasRequestedAmount
+        ? requestedAmount
+        : beforeAmount + requestedAdjustment;
     const adjustment = afterAmount - beforeAmount;
     if (!Number.isFinite(adjustment) || adjustment === 0) {
       await client.query("ROLLBACK");
@@ -2068,24 +2130,68 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
   }
 });
 
-app.post("/api/cotisations", async (req, res) => {
+app.post("/api/cotisations", requireTreasurer, async (req, res) => {
   const memberId = String(req.body?.membreId || req.body?.memberId || "").trim();
   const amount = Number(req.body?.montant ?? req.body?.amount);
   const currency = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
-  const mode = String(req.body?.mode || "especes").trim();
+  const mode = String(req.body?.mode || "especes").trim().toLowerCase();
   const type = String(req.body?.type || "mensuelle").trim().toLowerCase();
   const reference = String(req.body?.reference || "").trim().slice(0, 255);
+  const chequeNumber = String(req.body?.chequeNumber || "").trim().slice(0, 100);
+  const bankName = String(req.body?.bankName || "").trim().slice(0, 160);
+  const chequeHolder = String(req.body?.chequeHolder || "").trim().slice(0, 160);
+  const chequeDateValue = String(req.body?.chequeDate || "").trim();
+  const chequeDate = chequeDateValue ? new Date(`${chequeDateValue}T00:00:00Z`) : null;
+  const chequeDateIsValid = Boolean(
+    chequeDate
+      && /^\d{4}-\d{2}-\d{2}$/.test(chequeDateValue)
+      && !Number.isNaN(chequeDate.getTime())
+      && chequeDate.toISOString().slice(0, 10) === chequeDateValue
+  );
   const paidAt = req.body?.date ? new Date(req.body.date) : new Date();
-  if (!uuidPattern.test(memberId) || !Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3}$/.test(currency) || Number.isNaN(paidAt.getTime())) {
+  const paymentLocation = mode === "cheque" ? "cheque" : mode === "especes" || mode === "cash" ? "cash" : "bank";
+  const settlementStatus = mode === "cheque" ? "pending" : "available";
+  const acceptedModes = ["especes", "cash", "cheque", "virement", "carte", "mobile", "autre"];
+  if (
+    !uuidPattern.test(memberId) ||
+    !validMoneyAmount(amount) ||
+    !/^[A-Z]{3}$/.test(currency) ||
+    !acceptedModes.includes(mode) ||
+    Number.isNaN(paidAt.getTime()) ||
+    (mode === "cheque" && (
+      !chequeNumber ||
+      !bankName ||
+      !chequeHolder ||
+      !chequeDateIsValid
+    ))
+  ) {
     return res.status(400).json({ error: "Cotisation invalide." });
   }
   try {
+    const receiptReference = `REC-${paidAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const result = await pool.query(
       `INSERT INTO contributions
-         (association_id, member_id, amount, currency, paid_at, payment_method, reference)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, member_id, amount, currency, paid_at, payment_method, reference`,
-      [req.associationId, memberId, amount, currency, paidAt, `type:${type};mode:${mode}`, reference || null],
+         (association_id, member_id, amount, currency, paid_at, payment_method, reference,
+          payment_location, settlement_status, cheque_number, bank_name, cheque_holder,
+          cheque_date, receipt_reference)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       RETURNING *`,
+      [
+        req.associationId,
+        memberId,
+        amount,
+        currency,
+        paidAt,
+        `type:${type};mode:${mode}`,
+        reference || null,
+        paymentLocation,
+        settlementStatus,
+        chequeNumber || null,
+        bankName || null,
+        chequeHolder || null,
+        chequeDate || null,
+        receiptReference,
+      ],
     );
     const row = result.rows[0];
     return res.status(201).json({
@@ -2098,11 +2204,87 @@ app.post("/api/cotisations", async (req, res) => {
       mode,
       type,
       reference: row.reference,
+      paymentLocation: row.payment_location,
+      settlementStatus: row.settlement_status,
+      chequeNumber: row.cheque_number,
+      bankName: row.bank_name,
+      chequeHolder: row.cheque_holder,
+      chequeDate: row.cheque_date,
+      receiptReference: row.receipt_reference,
     });
   } catch (error) {
     if (error.code === "23503") return res.status(404).json({ error: "Membre introuvable." });
     console.error("Could not save contribution:", error.message);
     return res.status(500).json({ error: "Impossible d'enregistrer la cotisation." });
+  }
+});
+
+app.post("/api/cotisations/:id/deposit", requireTreasurer, async (req, res) => {
+  const contributionId = String(req.params.id || "").trim();
+  const depositedAt = req.body?.date ? new Date(req.body.date) : new Date();
+  const reference = String(req.body?.reference || "").trim().slice(0, 255);
+  if (!uuidPattern.test(contributionId) || Number.isNaN(depositedAt.getTime())) {
+    return res.status(400).json({ error: "Remise en banque invalide." });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE contributions
+       SET settlement_status = 'deposited',
+           deposited_at = $3,
+           reference = CASE WHEN $4::text = '' THEN reference ELSE $4 END,
+           rejected_at = NULL,
+           rejection_reason = NULL
+       WHERE id = $1 AND association_id = $2
+         AND settlement_status IN ('available', 'pending')
+         AND payment_location IN ('cash', 'cheque')
+       RETURNING *`,
+      [contributionId, req.associationId, depositedAt, reference],
+    );
+    if (!result.rowCount) {
+      return res.status(409).json({ error: "Ce règlement n’est pas en attente de remise dans cette association." });
+    }
+    return res.json({
+      id: result.rows[0].id,
+      settlementStatus: result.rows[0].settlement_status,
+      depositedAt: result.rows[0].deposited_at,
+      reference: result.rows[0].reference,
+    });
+  } catch (error) {
+    console.error("Could not deposit contribution:", error.message);
+    return res.status(500).json({ error: "Impossible d'enregistrer la remise en banque." });
+  }
+});
+
+app.post("/api/cotisations/:id/reject", requireTreasurer, async (req, res) => {
+  const contributionId = String(req.params.id || "").trim();
+  const reason = String(req.body?.reason || "").trim();
+  if (!uuidPattern.test(contributionId) || reason.length < 3 || reason.length > 500) {
+    return res.status(400).json({ error: "Motif de rejet invalide." });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE contributions
+       SET settlement_status = 'rejected',
+           rejected_at = NOW(),
+           rejection_reason = $3
+       WHERE id = $1 AND association_id = $2
+         AND payment_location = 'cheque'
+         AND settlement_status = 'pending'
+       RETURNING id, settlement_status, rejected_at, rejection_reason`,
+      [contributionId, req.associationId, reason],
+    );
+    if (!result.rowCount) {
+      return res.status(409).json({ error: "Seul un chèque en portefeuille peut être déclaré impayé." });
+    }
+    return res.json({
+      id: result.rows[0].id,
+      settlementStatus: result.rows[0].settlement_status,
+      rejectedAt: result.rows[0].rejected_at,
+      rejectionReason: result.rows[0].rejection_reason,
+    });
+  } catch (error) {
+    console.error("Could not reject cheque:", error.message);
+    return res.status(500).json({ error: "Impossible de signaler le chèque impayé." });
   }
 });
 

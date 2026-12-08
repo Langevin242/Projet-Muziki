@@ -32,6 +32,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "012_association_messages.sql",
     "013_treasury_corrections.sql",
     "014_members_composite_key.sql",
+    "015_cash_cheques.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -102,6 +103,16 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     response = await fetch(`${baseUrl}/api/cotisations`, {
       method: "POST",
       headers: {
+        Authorization: `Bearer ${presidentToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ memberId: member.id, montant: 1, devise: "EUR", mode: "especes" }),
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/cotisations`, {
+      method: "POST",
+      headers: {
         Authorization: `Bearer ${treasurerToken}`,
         "Content-Type": "application/json",
       },
@@ -114,6 +125,9 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     });
     assert.equal(response.status, 201);
     const contribution = await response.json();
+    assert.equal(contribution.paymentLocation, "cash");
+    assert.equal(contribution.settlementStatus, "available");
+    assert.ok(contribution.receiptReference);
 
     response = await fetch(`${baseUrl}/api/depenses`, {
       method: "POST",
@@ -128,11 +142,70 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     response = await fetch(`${baseUrl}/api/dashboard`, {
       headers: { Authorization: `Bearer ${treasurerToken}` },
     });
-    assert.deepEqual(await response.json().then((body) => body.sources), {
+    let dashboard = await response.json();
+    assert.deepEqual(dashboard.sources, {
       transactions: -10,
       contributions: 100,
       corrections: 0,
     });
+    assert.equal(dashboard.compteCourant, -10);
+    assert.equal(dashboard.caisseEspeces, 100);
+    assert.equal(dashboard.chequesEnPortefeuille, 0);
+    assert.equal(dashboard.tresorerieTotal, 90);
+
+    response = await fetch(`${baseUrl}/api/cotisations`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        memberId: member.id,
+        montant: 40,
+        devise: "EUR",
+        mode: "cheque",
+      }),
+    });
+    assert.equal(response.status, 400);
+
+    response = await fetch(`${baseUrl}/api/cotisations`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        memberId: member.id,
+        montant: 40,
+        devise: "EUR",
+        mode: "cheque",
+        chequeNumber: "CHQ-0001",
+        bankName: "Banque test",
+        chequeHolder: "Aline Test",
+        chequeDate: "2026-12-08",
+      }),
+    });
+    assert.equal(response.status, 201);
+    const cheque = await response.json();
+    assert.equal(cheque.settlementStatus, "pending");
+
+    response = await fetch(`${baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
+    });
+    dashboard = await response.json();
+    assert.equal(dashboard.caisseEspeces, 100);
+    assert.equal(dashboard.chequesEnPortefeuille, 40);
+    assert.equal(dashboard.tresorerieTotal, 130);
+
+    response = await fetch(`${baseUrl}/api/cotisations/${cheque.id}/reject`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ reason: "Provision insuffisante" }),
+    });
+    assert.equal(response.status, 200);
 
     response = await fetch(`${baseUrl}/api/treasury/corrections`, {
       method: "POST",
@@ -142,18 +215,114 @@ test("treasury is association-scoped and corrections stay atomic with notificati
       },
       body: JSON.stringify({
         memberId: member.id,
-        contributionId: contribution.id,
-        targetType: "member_balance",
-        newAmount: 80,
+        contributionId: cheque.id,
+        targetType: "financial_entry",
+        operation: "add",
+        amount: 1,
         currency: "EUR",
-        reason: "Erreur de report corrigée",
+        reason: "Tentative sur chèque rejeté",
+      }),
+    });
+    assert.equal(response.status, 409);
+
+    response = await fetch(`${baseUrl}/api/cotisations/${contribution.id}/deposit`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ reference: "Bordereau 2026-001" }),
+    });
+    assert.equal(response.status, 200);
+
+    response = await fetch(`${baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
+    });
+    dashboard = await response.json();
+    assert.equal(dashboard.compteCourant, 90);
+    assert.equal(dashboard.caisseEspeces, 0);
+    assert.equal(dashboard.chequesEnPortefeuille, 0);
+    assert.equal(dashboard.tresorerieTotal, 90);
+
+    response = await fetch(`${baseUrl}/api/cotisations`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        memberId: member.id,
+        montant: 20,
+        devise: "EUR",
+        mode: "cheque",
+        chequeNumber: "CHQ-0002",
+        bankName: "Banque test",
+        chequeHolder: "Aline Test",
+        chequeDate: "2026-12-08",
+      }),
+    });
+    assert.equal(response.status, 201);
+    const depositedCheque = await response.json();
+
+    response = await fetch(`${baseUrl}/api/cotisations/${depositedCheque.id}/deposit`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ reference: "Bordereau 2026-002" }),
+    });
+    assert.equal(response.status, 200);
+
+    response = await fetch(`${baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
+    });
+    dashboard = await response.json();
+    assert.equal(dashboard.compteCourant, 110);
+    assert.equal(dashboard.caisseEspeces, 0);
+    assert.equal(dashboard.chequesEnPortefeuille, 0);
+    assert.equal(dashboard.tresorerieTotal, 110);
+
+    response = await fetch(`${baseUrl}/api/treasury/corrections`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        memberId: member.id,
+        targetType: "member_balance",
+        operation: "add",
+        amount: 10,
+        currency: "EUR",
+        reason: "Ajout documenté",
       }),
     });
     assert.equal(response.status, 201);
     const correction = await response.json();
-    assert.equal(correction.before_amount, 100);
-    assert.equal(correction.adjustment_amount, -20);
-    assert.equal(correction.after_amount, 80);
+    assert.equal(correction.before_amount, 120);
+    assert.equal(correction.adjustment_amount, 10);
+    assert.equal(correction.after_amount, 130);
+
+    response = await fetch(`${baseUrl}/api/treasury/corrections`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        memberId: member.id,
+        targetType: "member_balance",
+        operation: "remove",
+        amount: 30,
+        currency: "EUR",
+        reason: "Retrait documenté",
+      }),
+    });
+    assert.equal(response.status, 201);
+    const removal = await response.json();
+    assert.equal(removal.adjustment_amount, -30);
+    assert.equal(removal.after_amount, 100);
 
     response = await fetch(`${baseUrl}/api/treasury/corrections`, {
       method: "POST",
@@ -164,7 +333,8 @@ test("treasury is association-scoped and corrections stay atomic with notificati
       body: JSON.stringify({
         memberId: otherMember.rows[0].id,
         targetType: "member_balance",
-        newAmount: 1,
+        operation: "add",
+        amount: 1,
         currency: "EUR",
         reason: "Tentative inter-association",
       }),
@@ -176,17 +346,18 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     });
     assert.equal(response.status, 200);
     const unread = await response.json();
-    assert.equal(unread.count, 1);
-    assert.match(unread.messages[0].body, /Erreur de report corrigée/);
+    assert.equal(unread.count, 2);
+    assert.match(unread.messages.map((message) => message.body).join("\n"), /Ajout documenté/);
+    assert.match(unread.messages.map((message) => message.body).join("\n"), /Retrait documenté/);
 
     response = await fetch(`${baseUrl}/api/dashboard`, {
       headers: { Authorization: `Bearer ${treasurerToken}` },
     });
-    const dashboard = await response.json();
-    assert.equal(dashboard.solde, 70);
+    dashboard = await response.json();
+    assert.equal(dashboard.solde, 90);
     assert.deepEqual(dashboard.sources, {
       transactions: -10,
-      contributions: 100,
+      contributions: 120,
       corrections: -20,
     });
   } finally {

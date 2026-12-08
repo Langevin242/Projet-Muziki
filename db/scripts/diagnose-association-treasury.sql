@@ -17,7 +17,18 @@ SELECT
      CASE WHEN kind IN ('expense', 'loan') THEN -amount ELSE amount END
    ), 0) FROM transactions WHERE association_id = a.id) AS transactions_balance,
   (SELECT COALESCE(SUM(amount), 0)
-   FROM contributions WHERE association_id = a.id) AS contributions_balance,
+   FROM contributions
+   WHERE association_id = a.id AND settlement_status <> 'rejected') AS contributions_balance,
+  (SELECT COALESCE(SUM(amount), 0)
+   FROM contributions
+   WHERE association_id = a.id
+     AND payment_location = 'cash'
+     AND settlement_status = 'available') AS caisse_especes,
+  (SELECT COALESCE(SUM(amount), 0)
+   FROM contributions
+   WHERE association_id = a.id
+     AND payment_location = 'cheque'
+     AND settlement_status = 'pending') AS cheques_en_portefeuille,
   (SELECT COALESCE(SUM(adjustment_amount), 0)
    FROM treasury_corrections WHERE association_id = a.id) AS corrections_balance
 FROM associations a
@@ -33,6 +44,9 @@ ORDER BY occurred_at, created_at;
 
 \echo '--- Cotisations composant le solde ---'
 SELECT c.id, c.member_id, c.amount, c.currency, c.paid_at, c.payment_method,
+       c.payment_location, c.settlement_status, c.receipt_reference,
+       c.cheque_number, c.bank_name, c.cheque_holder, c.cheque_date,
+       c.deposited_at, c.rejected_at, c.rejection_reason,
        CONCAT_WS(' ', m.first_name, m.last_name) AS member_name
 FROM contributions c
 LEFT JOIN members m

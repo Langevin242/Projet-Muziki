@@ -1160,12 +1160,17 @@ export default function App() {
   const rectifierTresorerie = async (event) => {
     event.preventDefault();
     if (!correctionModal) return;
-    const nextAmount = Number(correctionModal.newAmount);
+    const amount = Number(correctionModal.amount);
     const beforeAmount = Number(correctionModal.beforeAmount);
+    const operation = correctionModal.operation;
     const reason = String(correctionModal.reason || "").trim();
-    const adjustment = nextAmount - beforeAmount;
-    if (!Number.isFinite(nextAmount) || nextAmount < 0 || !Number.isFinite(adjustment) || adjustment === 0) {
-      showToast('Saisissez une nouvelle valeur différente de la valeur actuelle.');
+    const adjustment = operation === 'add' ? amount : -amount;
+    if (!['add', 'remove'].includes(operation) || !Number.isFinite(amount) || amount <= 0) {
+      showToast('Choisissez Ajouter ou Retirer et saisissez un montant positif.');
+      return;
+    }
+    if (operation === 'remove' && beforeAmount - amount < 0) {
+      showToast('Le retrait ne peut pas rendre le solde négatif.');
       return;
     }
     if (reason.length < 3) {
@@ -1177,7 +1182,8 @@ export default function App() {
         memberId: correctionModal.memberId,
         contributionId: correctionModal.contributionId || null,
         targetType: correctionModal.targetType,
-        newAmount: nextAmount,
+        operation,
+        amount,
         currency: deviseDefaut,
         reason,
       });
@@ -1350,7 +1356,7 @@ export default function App() {
     }
   };
 
-  const validerPaiement = async (id, nomMembre, modePaiement, montantSaisi, anneeSaisie) => {
+  const validerPaiement = async (id, nomMembre, modePaiement, montantSaisi, anneeSaisie, detailsPaiement = {}) => {
     if (!verifierAccesEcriture()) return;
     const montant = Number(montantSaisi) > 0 ? Number(montantSaisi) : montantAttenduMensuel;
     const datePaiement = new Date();
@@ -1369,6 +1375,11 @@ export default function App() {
         mode: modePaiement,
         type: 'mensuelle',
         date: datePaiement.toISOString(),
+        reference: String(detailsPaiement.reference || '').trim(),
+        chequeNumber: String(detailsPaiement.chequeNumber || '').trim(),
+        bankName: String(detailsPaiement.bankName || '').trim(),
+        chequeHolder: String(detailsPaiement.chequeHolder || '').trim(),
+        chequeDate: String(detailsPaiement.chequeDate || '').trim(),
       });
       const moisCourant = MOIS_LISTE[new Date().getMonth()];
       setMoisParMembre((prev) => {
@@ -1390,6 +1401,38 @@ export default function App() {
     } catch (error) {
       notifierErreurApi(error, 'Impossible d’enregistrer la cotisation', showToast);
       return false;
+    }
+  };
+
+  const remettreReglementEnBanque = async (paiement) => {
+    if (!verifierAccesEcriture()) return;
+    const reference = window.prompt(
+      `Référence de remise en banque pour ${paiement.membreNom || 'ce règlement'}`,
+      '',
+    );
+    if (reference === null) return;
+    try {
+      await axios.post(`${API}/api/cotisations/${paiement.id}/deposit`, { reference });
+      await chargerDonnees();
+      showToast('Remise en banque enregistrée. Le compte courant a été crédité.');
+    } catch (error) {
+      notifierErreurApi(error, 'Impossible d’enregistrer la remise', showToast);
+    }
+  };
+
+  const signalerChequeImpaye = async (paiement) => {
+    if (!verifierAccesEcriture()) return;
+    const reason = String(window.prompt('Motif obligatoire du chèque rejeté / impayé', '') || '').trim();
+    if (reason.length < 3) {
+      showToast('Le motif du chèque impayé est obligatoire.');
+      return;
+    }
+    try {
+      await axios.post(`${API}/api/cotisations/${paiement.id}/reject`, { reason });
+      await chargerDonnees();
+      showToast('Chèque signalé impayé et retiré des soldes.');
+    } catch (error) {
+      notifierErreurApi(error, 'Impossible de signaler le chèque impayé', showToast);
     }
   };
 
@@ -1737,7 +1780,10 @@ export default function App() {
 
   const getTotalCotiseMembre = (membre, index = 0) => {
     const cotisations = historiqueCotisations
-      .filter((item) => String(item?.membreId ?? item?.memberId ?? item?.member_id ?? '') === String(membre?.id ?? ''))
+      .filter((item) =>
+        String(item?.membreId ?? item?.memberId ?? item?.member_id ?? '') === String(membre?.id ?? '')
+        && String(item?.settlementStatus || '').toLowerCase() !== 'rejected'
+      )
       .reduce((total, item) => total + (Number(item?.montant ?? item?.amount) || 0), 0);
     const corrections = treasuryCorrections
       .filter((item) => String(item?.member_id ?? '') === String(membre?.id ?? ''))
@@ -1836,8 +1882,10 @@ export default function App() {
     (acc, m, idx) => acc + getTotalCotiseMembre(m, idx),
     0
   );
-  const soldeCompte = dashboard ? (Number(dashboard.tresorerie ?? dashboard.solde) || 0) : 0;
+  const soldeCompte = dashboard ? (Number(dashboard.compteCourant ?? dashboard.tresorerie ?? dashboard.solde) || 0) : 0;
   const soldeEpargne = dashboard ? (Number(dashboard.soldeEpargne) || 0) : 0;
+  const caisseEspeces = dashboard ? (Number(dashboard.caisseEspeces) || 0) : 0;
+  const chequesEnPortefeuille = dashboard ? (Number(dashboard.chequesEnPortefeuille) || 0) : 0;
   const caisseActivite = dashboard ? (Number(dashboard.caisseActivite) || 0) : 0;
   const resteNetEstime = Math.max(0, soldeCompte - totalPretsEnCours);
   const tauxRecouvrementPct =
@@ -3215,6 +3263,8 @@ export default function App() {
                 depenses={depenses}
                 soldeCompte={soldeCompte}
                 soldeEpargne={soldeEpargne}
+                caisseEspeces={caisseEspeces}
+                chequesEnPortefeuille={chequesEnPortefeuille}
                 caisseActivite={caisseActivite}
                 getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
                 formaterMonnaie={formaterMonnaie}
@@ -3224,7 +3274,8 @@ export default function App() {
                   memberId: ligne.id,
                   memberName: ligne.nom,
                   beforeAmount: Number(ligne.soldeTotal) || 0,
-                  newAmount: Number(ligne.soldeTotal) || 0,
+                  operation: 'add',
+                  amount: '',
                   reason: '',
                   label: `Solde de ${ligne.nom}`,
                 })}
@@ -3234,10 +3285,25 @@ export default function App() {
                   contributionId: entree.id,
                   memberName: entree.membreNom ?? membre?.nom ?? membre?.name ?? 'Membre',
                   beforeAmount: Number(entree.montant ?? entree.amount) || 0,
-                  newAmount: Number(entree.montant ?? entree.amount) || 0,
+                  operation: 'add',
+                  amount: '',
                   reason: '',
                   label: `Entrée financière de ${entree.membreNom ?? membre?.nom ?? 'ce membre'}`,
                 })}
+                onEncaisser={(membre) => setEncaissementModal({
+                  membreId: membre.id,
+                  membreNom: membre.nom,
+                  mode: 'especes',
+                  montant: '',
+                  annee: new Date().getFullYear(),
+                  reference: '',
+                  chequeNumber: '',
+                  bankName: '',
+                  chequeHolder: membre.nom,
+                  chequeDate: new Date().toISOString().slice(0, 10),
+                })}
+                onRemettreEnBanque={remettreReglementEnBanque}
+                onSignalerChequeImpaye={signalerChequeImpaye}
               />
             )}
 
@@ -5316,15 +5382,34 @@ export default function App() {
               <strong>{formaterMonnaie(correctionModal.beforeAmount, deviseDefaut)}</strong>
             </p>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
-              Nouvelle valeur ({deviseDefaut})
+              Opération
+            </label>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+              <button
+                type="button"
+                onClick={() => setCorrectionModal((current) => ({ ...current, operation: 'add' }))}
+                style={{ flex: 1, padding: '9px 10px', borderRadius: 8, border: '1px solid #15803d', background: correctionModal.operation === 'add' ? '#15803d' : '#f0fdf4', color: correctionModal.operation === 'add' ? '#fff' : '#166534', fontWeight: 800, cursor: 'pointer' }}
+              >
+                Ajouter (+)
+              </button>
+              <button
+                type="button"
+                onClick={() => setCorrectionModal((current) => ({ ...current, operation: 'remove' }))}
+                style={{ flex: 1, padding: '9px 10px', borderRadius: 8, border: '1px solid #b91c1c', background: correctionModal.operation === 'remove' ? '#b91c1c' : '#fef2f2', color: correctionModal.operation === 'remove' ? '#fff' : '#991b1b', fontWeight: 800, cursor: 'pointer' }}
+              >
+                Retirer (-)
+              </button>
+            </div>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
+              Montant à {correctionModal.operation === 'remove' ? 'retirer' : 'ajouter'} ({deviseDefaut})
             </label>
             <input
               type="number"
-              min="0"
+              min="0.01"
               step="0.01"
               required
-              value={correctionModal.newAmount}
-              onChange={(event) => setCorrectionModal((current) => ({ ...current, newAmount: event.target.value }))}
+              value={correctionModal.amount}
+              onChange={(event) => setCorrectionModal((current) => ({ ...current, amount: event.target.value }))}
               style={inputStyle}
             />
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
@@ -5384,8 +5469,15 @@ export default function App() {
             <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '15px', color: '#1e293b' }}>
               Encaisser - {encaissementModal.membreNom}
             </p>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Mode de reglement</label>
-            <select value={encaissementModal.mode || 'especes'} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, mode: e.target.value }))} style={{ ...inputStyle, marginBottom: '10px' }}><option value='especes'>Especes</option><option value='cheque'>Cheque</option></select>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>Mode de règlement</label>
+            <select value={encaissementModal.mode || 'especes'} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, mode: e.target.value }))} style={{ ...inputStyle, marginBottom: '10px' }}>
+              <option value="especes">Espèces</option>
+              <option value="cheque">Chèque</option>
+              <option value="virement">Virement</option>
+              <option value="carte">Carte</option>
+              <option value="mobile">Paiement mobile</option>
+              <option value="autre">Autre</option>
+            </select>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
               Somme encaissee
             </label>
@@ -5399,6 +5491,28 @@ export default function App() {
               }
               style={{ ...inputStyle, marginBottom: '10px' }}
             />
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+              Référence / contexte
+            </label>
+            <input
+              maxLength={255}
+              value={encaissementModal.reference || ''}
+              onChange={(e) => setEncaissementModal((prev) => ({ ...prev, reference: e.target.value }))}
+              placeholder="Cotisation, événement, reçu externe…"
+              style={{ ...inputStyle, marginBottom: '10px' }}
+            />
+            {encaissementModal.mode === 'cheque' && (
+              <>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Numéro de chèque *</label>
+                <input required value={encaissementModal.chequeNumber || ''} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, chequeNumber: e.target.value }))} style={{ ...inputStyle, marginBottom: 8 }} />
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Banque émettrice *</label>
+                <input required value={encaissementModal.bankName || ''} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, bankName: e.target.value }))} style={{ ...inputStyle, marginBottom: 8 }} />
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Titulaire *</label>
+                <input required value={encaissementModal.chequeHolder || ''} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, chequeHolder: e.target.value }))} style={{ ...inputStyle, marginBottom: 8 }} />
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>Date du chèque *</label>
+                <input type="date" required value={encaissementModal.chequeDate || ''} onChange={(e) => setEncaissementModal((prev) => ({ ...prev, chequeDate: e.target.value }))} style={{ ...inputStyle, marginBottom: 10 }} />
+              </>
+            )}
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
               Annee de cotisation
             </label>
@@ -5437,13 +5551,23 @@ export default function App() {
                     showToast('Entrez une somme valide');
                     return;
                   }
+                  if (encaissementModal.mode === 'cheque' && (
+                    !String(encaissementModal.chequeNumber || '').trim()
+                    || !String(encaissementModal.bankName || '').trim()
+                    || !String(encaissementModal.chequeHolder || '').trim()
+                    || !String(encaissementModal.chequeDate || '').trim()
+                  )) {
+                    showToast('Numéro, banque, titulaire et date du chèque sont obligatoires.');
+                    return;
+                  }
                   const anneeNum = Number(encaissementModal.annee) || new Date().getFullYear();
                   const enregistre = await validerPaiement(
                     encaissementModal.membreId,
                     encaissementModal.membreNom,
                     encaissementModal.mode || 'especes',
                     montantNum,
-                    anneeNum
+                    anneeNum,
+                    encaissementModal,
                   );
                   if (!enregistre) return;
                   showToast('Encaissement valide (' + montantNum.toLocaleString() + ' - ' + anneeNum + ')');

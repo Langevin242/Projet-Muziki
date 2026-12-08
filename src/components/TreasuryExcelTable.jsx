@@ -4,6 +4,7 @@ const normaliser = (value) => String(value || "").trim().toLowerCase();
 
 function sommesParType(items, member, memberName, annee) {
   const lignes = items.filter((item) => {
+    if (normaliser(item?.settlementStatus) === "rejected") return false;
     const anneeItem = Number(item?.annee ?? item?.year ?? (item?.date ? new Date(item.date).getFullYear() : 0));
     if (annee && anneeItem && anneeItem !== annee) return false;
     const itemId = item?.membreId ?? item?.memberId ?? item?.member_id ?? item?.membre_id;
@@ -51,10 +52,15 @@ export default function TreasuryExcelTable({
   depenses = [],
   soldeCompte = 0,
   soldeEpargne = 0,
+  caisseEspeces = 0,
+  chequesEnPortefeuille = 0,
   caisseActivite = 0,
   corrections = [],
   onRectifierSolde,
   onRectifierEntree,
+  onEncaisser,
+  onRemettreEnBanque,
+  onSignalerChequeImpaye,
 }) {
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("tous");
@@ -194,10 +200,12 @@ export default function TreasuryExcelTable({
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8, marginBottom: 10 }}>
         {[
           ["Compte courant", soldeCompte, "#dbeafe", "#1d4ed8"],
+          ["Caisse espèces", caisseEspeces, "#fef3c7", "#92400e"],
+          ["Chèques en portefeuille", chequesEnPortefeuille, "#fce7f3", "#be185d"],
           ["Compte épargne", soldeEpargne, "#dcfce7", "#166534"],
           ["Caisse d'activité", caisseActivite, "#fef3c7", "#92400e"],
-          ["Trésorerie totale", Number(soldeCompte) + Number(soldeEpargne) + Number(caisseActivite), "#ede9fe", "#6d28d9"],
-          ["Hors caisse d'activité", Number(soldeCompte) + Number(soldeEpargne), "#e0f2fe", "#0369a1"],
+          ["Trésorerie totale", Number(soldeCompte) + Number(caisseEspeces) + Number(chequesEnPortefeuille) + Number(soldeEpargne) + Number(caisseActivite), "#ede9fe", "#6d28d9"],
+          ["Hors caisse d'activité", Number(soldeCompte) + Number(caisseEspeces) + Number(chequesEnPortefeuille) + Number(soldeEpargne), "#e0f2fe", "#0369a1"],
         ].map(([label, value, background, color]) => (
           <div key={label} style={{ background, borderRadius: 10, padding: "10px 12px", border: "1px solid #e2e8f0" }}>
             <div style={{ color, fontSize: 10, fontWeight: 800 }}>{label}</div>
@@ -308,6 +316,15 @@ export default function TreasuryExcelTable({
                 <td style={{ ...td, textAlign: "right", color: ligne.emprunts > 0 ? "#b45309" : "#0f172a" }}>{format(ligne.emprunts)}</td>
                 <td style={{ ...td, textAlign: "right" }}>{format(ligne.allocations)}</td>
                 <td style={td}>
+                  {onEncaisser && (
+                    <button
+                      type="button"
+                      onClick={() => onEncaisser(ligne)}
+                      style={{ border: "1px solid #047857", borderRadius: 7, background: "#ecfdf5", color: "#047857", fontWeight: 800, padding: "5px 8px", cursor: "pointer", marginRight: 6 }}
+                    >
+                      Encaisser
+                    </button>
+                  )}
                   {onRectifierSolde && (
                     <button
                       type="button"
@@ -338,8 +355,21 @@ export default function TreasuryExcelTable({
               <div key={entree.id || index} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px", border: "1px solid #e2e8f0", borderRadius: 8, background: "#f8fafc", flexWrap: "wrap" }}>
                 <span style={{ fontSize: 12, color: "#334155" }}>
                   <strong>{entree.membreNom || membre?.nom || "Membre"}</strong> · {format(montantRectifie)} · {entree.date ? new Date(entree.date).toLocaleDateString("fr-FR") : ""}
+                  {" · "}{entree.settlementStatus === "pending" ? "Chèque en portefeuille" : entree.settlementStatus === "deposited" ? "Remis en banque" : entree.settlementStatus === "rejected" ? `Chèque rejeté${entree.rejectionReason ? ` : ${entree.rejectionReason}` : ""}` : entree.paymentLocation === "cash" ? "Caisse espèces" : "Compte courant"}
+                  {entree.receiptReference ? ` · ${entree.receiptReference}` : ""}
+                  {entree.chequeNumber ? ` · Chèque ${entree.chequeNumber} (${entree.bankName || "banque"})` : ""}
                 </span>
-                {onRectifierEntree && (
+                {onRemettreEnBanque && ["cash", "cheque"].includes(entree.paymentLocation) && ["available", "pending"].includes(entree.settlementStatus) && (
+                  <button type="button" onClick={() => onRemettreEnBanque(entree)} style={{ border: "1px solid #1d4ed8", borderRadius: 7, background: "#eff6ff", color: "#1d4ed8", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
+                    Remettre en banque
+                  </button>
+                )}
+                {onSignalerChequeImpaye && entree.paymentLocation === "cheque" && entree.settlementStatus === "pending" && (
+                  <button type="button" onClick={() => onSignalerChequeImpaye(entree)} style={{ border: "1px solid #b91c1c", borderRadius: 7, background: "#fef2f2", color: "#b91c1c", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
+                    Signaler impayé
+                  </button>
+                )}
+                {onRectifierEntree && entree.settlementStatus !== "rejected" && (
                   <button
                     type="button"
                     onClick={() => onRectifierEntree({ ...entree, montant: montantRectifie }, membre)}

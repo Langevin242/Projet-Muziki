@@ -114,6 +114,20 @@ Recette du parcours vierge :
 5. Rectifier une valeur avec un motif ; le résultat et la notification Président
    doivent être créés dans la même transaction PostgreSQL.
 
+Recette des modes de règlement :
+
+1. Enregistrer une cotisation en espèces. Elle crédite exclusivement
+   `caisseEspeces` et reçoit une référence de reçu horodatée.
+2. Utiliser « Remettre en banque » sur cette cotisation. `caisseEspeces`
+   diminue et `compteCourant` augmente du même montant.
+3. Enregistrer un chèque avec son numéro, sa banque, son titulaire et sa date.
+   Il apparaît dans `chequesEnPortefeuille`, pas dans le compte courant.
+4. Remettre le chèque en banque, ou le signaler impayé avec un motif. Le rejet
+   exclut le montant des soldes tout en conservant son historique.
+5. Ouvrir « Rectifier le solde », choisir `Ajouter (+)` ou `Retirer (-)`,
+   saisir un montant positif et un motif. La notification Président doit
+   mentionner le sens et le montant.
+
 ### Recette locale sans SMTP
 
 Uniquement avec une base de test jetable et un serveur local non exposé,
