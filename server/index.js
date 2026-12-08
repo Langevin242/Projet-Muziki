@@ -958,36 +958,24 @@ async function runMigrations() {
     await client.query(
       `ALTER TABLE IF EXISTS users ADD COLUMN IF NOT EXISTS login_id TEXT;
        ALTER TABLE IF EXISTS members ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
-       DO $members_constraint$
+       DO $members_composite_key$
        BEGIN
          IF to_regclass('public.members') IS NOT NULL
-            AND NOT EXISTS (
+            AND EXISTS (
               SELECT 1
-              FROM pg_constraint c
-              JOIN pg_class t ON t.oid = c.conrelid
-              WHERE t.relname = 'members'
-                AND t.relnamespace = 'public'::regnamespace
-                AND c.contype IN ('p', 'u')
-                AND (
-                  c.conkey = ARRAY[
-                    (SELECT attnum FROM pg_attribute
-                     WHERE attrelid = t.oid AND attname = 'id'),
-                    (SELECT attnum FROM pg_attribute
-                     WHERE attrelid = t.oid AND attname = 'association_id')
-                  ]::smallint[]
-                  OR c.conkey = ARRAY[
-                    (SELECT attnum FROM pg_attribute
-                     WHERE attrelid = t.oid AND attname = 'association_id'),
-                    (SELECT attnum FROM pg_attribute
-                     WHERE attrelid = t.oid AND attname = 'id')
-                  ]::smallint[]
-                )
-            ) THEN
-           ALTER TABLE public.members
-             ADD CONSTRAINT members_id_association_key UNIQUE (id, association_id);
+              FROM pg_attribute
+              WHERE attrelid = 'public.members'::regclass
+                AND attname IN ('id', 'association_id')
+                AND NOT attisdropped
+                AND attnum > 0
+                HAVING COUNT(DISTINCT attname) = 2
+            )
+         THEN
+           CREATE UNIQUE INDEX IF NOT EXISTS members_id_association_unique_idx
+             ON public.members (id, association_id);
          END IF;
        END
-       $members_constraint$;`,
+       $members_composite_key$;`,
     );
     for (const file of files) {
       await client.query(fs.readFileSync(file, "utf8"));
@@ -999,7 +987,7 @@ async function runMigrations() {
   }
 }
 
-export { app, pool };
+export { app, pool, runMigrations };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 8000;
