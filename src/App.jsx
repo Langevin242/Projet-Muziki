@@ -696,6 +696,7 @@ export default function App() {
 
   const [supportOuvert, setSupportOuvert] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState([]);
+  const [messageAlertTarget, setMessageAlertTarget] = useState({ channel: '', messageId: '' });
   const [ongletSupport, setOngletSupport] = useState('ia');
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
@@ -806,7 +807,18 @@ export default function App() {
     }
   };
 
-  const ouvrirMessagerieAssociation = () => {
+  const ouvrirMessagerieAssociation = (message) => {
+    if (!message || typeof message !== "object" || !message.id) {
+      message = unreadMessages[0];
+    }
+    if (message?.id) {
+      const messageIds = [message.id];
+      axios.post(`${API}/api/messages/read`, { readerId: apiSession?.userId, messageIds }).catch(() => {});
+      setUnreadMessages((previous) => previous.filter((item) => item.id !== message.id));
+      setMessageAlertTarget({ channel: message.channel || '', messageId: message.id });
+    } else {
+      setMessageAlertTarget({ channel: '', messageId: '' });
+    }
     setSupportOuvert(true);
     setOngletSupport('association');
   };
@@ -2041,7 +2053,12 @@ export default function App() {
   const bandeauMessage = `${texteNonAJour}   ///   ${texteAbsencesDeux}   ///   `;
   const apercuMessagesNonLus = unreadMessages
     .slice(0, 3)
-    .map((message) => String(message.body || '').replace(/\s+/g, ' ').trim())
+    .map((message) => {
+      const canal = message.channel === 'inter_members' ? 'Inter-membres' : 'Inter-modules';
+      const expediteur = String(message.author_name || message.author_role || 'Utilisateur').trim();
+      const texte = String(message.body || '').replace(/\s+/g, ' ').trim();
+      return `${canal} · ${expediteur}${texte ? ` : ${texte}` : ''}`;
+    })
     .filter(Boolean)
     .join(' /// ');
 
@@ -4726,6 +4743,8 @@ export default function App() {
                 userId={apiSession?.userId}
                 userName={apiSession?.loginId || apiSession?.associationName || 'Utilisateur'}
                 members={membres}
+                openChannel={messageAlertTarget.channel}
+                openMessageId={messageAlertTarget.messageId}
               />
             )}
 

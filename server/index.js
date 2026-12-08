@@ -1538,6 +1538,10 @@ app.get("/api/messages", async (req, res) => {
           OR author_id = $2
           OR (recipient_type = 'role' AND recipient_role = $4)
         )
+        AND (
+          ($3 = 'inter_members' AND recipient_type IN ('common', 'member'))
+          OR ($3 = 'inter_modules')
+        )
       ORDER BY created_at DESC
       LIMIT 500`;
     const readerId = uuidPattern.test(recipientId) ? recipientId : null;
@@ -1568,8 +1572,21 @@ app.post("/api/messages", async (req, res) => {
   if (recipientId && !uuidPattern.test(recipientId)) {
     return res.status(400).json({ error: "Destinataire invalide." });
   }
+  if (!["president", "tresorier", "secretaire", "member", "super_admin"].includes(recipientRole || "")) {
+    if (recipientType === "role") return res.status(400).json({ error: "Rôle destinataire invalide." });
+  }
   try {
     const authorId = uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null;
+    if (channel === "inter_members" && recipientType === "member") {
+      const recipient = await pool.query(
+        `SELECT id FROM users WHERE id = $1 AND association_id = $2 AND is_active = TRUE`,
+        [recipientId, req.associationId],
+      );
+      if (!recipient.rowCount) return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+    }
+    if (channel === "inter_members" && recipientType === "role") {
+      return res.status(400).json({ error: "Le canal Inter-membres accepte uniquement les membres." });
+    }
     const result = await pool.query(
       `INSERT INTO association_messages
        (association_id, author_id, author_name, author_role, recipient_type, recipient_id, recipient_role, channel, body)
