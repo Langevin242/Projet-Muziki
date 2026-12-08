@@ -814,6 +814,13 @@ export default function App() {
       };
       setSignupRole(rolesInscription[destination[0]] || 'president');
     }
+    setLoginId('');
+    setLoginPassword('');
+    setSignupFirstName('');
+    setSignupLastName('');
+    setSignupEmail('');
+    setSignupPassword('');
+    setSignupAssociation('');
     setModeAcces('connexion');
     setLoginFeedback('');
     setModalAcces('accueil');
@@ -2298,12 +2305,24 @@ export default function App() {
                   setApiSession(null);
                   setMemberSession(null);
                   setSuperAdminOuvert(false);
+                  setMembres([]);
+                  setMembresLocaux([]);
+                  setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });
+                  setDocs([]);
+                  setDepenses([]);
+                  setPrets([]);
+                  setAbsences([]);
+                  setHistoriqueCotisations([]);
+                  setTreasuryCorrections([]);
+                  setNotificationsMembres([]);
+                  setNotificationsBanque([]);
                   setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
                   setIndexHist(0);
                   try { localStorage.removeItem('muziki_api_session'); } catch {}
                   delete axios.defaults.headers.common.Authorization;
                   delete axios.defaults.headers.common['X-Association-ID'];
                   window.MUZIKI_AUTH_CONTEXT = null;
+                  window.dispatchEvent(new Event('muziki:api-auth-changed'));
                   allerAccueil();
                   showToast('Session déconnectée');
                 }}
