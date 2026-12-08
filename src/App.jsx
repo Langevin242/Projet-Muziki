@@ -840,11 +840,9 @@ export default function App() {
 
   const naviguer = (nouvelleVue, nouvelleSousPage, sessionActive = apiSession) => {
     if (nouvelleVue !== 'hub' && !sessionActive) {
-      ouvrirAccesCentral([nouvelleVue, nouvelleSousPage]);
       return;
     }
     if (nouvelleVue !== 'hub' && !canOpenApiModule(sessionActive, nouvelleVue)) {
-      ouvrirAccesCentral([nouvelleVue, nouvelleSousPage]);
       return;
     }
     const cible = { vue: nouvelleVue, sousPage: nouvelleSousPage };
@@ -2443,14 +2441,10 @@ export default function App() {
                 <button
                   key={role.key}
                   type="button"
-                  aria-haspopup={!autorise ? 'dialog' : undefined}
-                  aria-label={autorise ? `Ouvrir le module ${role.label}` : `Ouvrir la connexion pour le module ${role.label}`}
+                  aria-label={autorise ? `Ouvrir le module ${role.label}` : `Module ${role.label}`}
                   title={autorise ? `Ouvrir le module ${role.label}` : `Connexion requise pour ${role.label}`}
                   onClick={() => {
-                    if (!apiSession || !autorise) {
-                      ouvrirAccesCentral(role.target);
-                      return;
-                    }
+                    if (!apiSession || !autorise) return;
                     naviguer(role.key, role.target[1]);
                   }}
                   style={{
@@ -5064,7 +5058,7 @@ export default function App() {
         <button
           type="button"
           title="Administration"
-          onClick={() => ouvrirAccesCentral(['president', 'dashboard'])}
+          onClick={() => {}}
           style={{
             position: 'absolute',
             right: '10px',
