@@ -32,6 +32,18 @@ const COTISATION_MENSUELLE = (() => {
 const STORAGE_ARCHIVES_KEY = 'muziki_archives_ex_membres';
 const STORAGE_OVERRIDES_KEY = 'muziki_membres_overrides';
 const DUREE_ARCHIVE_MS = 2 * 365 * 24 * 60 * 60 * 1000;
+const associationSettingsStorageKey = (session) =>
+  session?.associationId
+    ? `muziki_association_settings_${session.associationId}`
+    : session?.associationName
+      ? `muziki_association_settings_${encodeURIComponent(session.associationName)}`
+      : null;
+const associationLogoStorageKey = (session) =>
+  session?.associationId
+    ? `muziki_association_logo_${session.associationId}`
+    : session?.associationName
+      ? `muziki_association_logo_${encodeURIComponent(session.associationName)}`
+      : null;
 
 const formaterMonnaie = (value, currency = "EUR") =>
   new Intl.NumberFormat("fr-FR", {
@@ -219,7 +231,6 @@ function lireSessionApi() {
     if (saved.expiresAt && saved.expiresAt <= Date.now()) return null;
     if (String(saved.loginId || '').toLowerCase() === 'langevincom@gmail.com') {
       saved.role = 'super_admin';
-      saved.associationName = saved.associationName || 'Ba yaya dia ba dia';
     }
     return saved;
   } catch {
@@ -516,11 +527,7 @@ export default function App() {
   const [memberMustChangePassword, setMemberMustChangePassword] = useState(false);
   const [memberNewPassword, setMemberNewPassword] = useState('');
   const [associationLogo, setAssociationLogo] = useState(() => {
-    try {
-      return localStorage.getItem('muziki_association_logo_png') || '';
-    } catch {
-      return '';
-    }
+    return '';
   });
   const [roleAssignments, setRoleAssignments] = useState(() => {
     try {
@@ -531,6 +538,52 @@ export default function App() {
     }
   });
   const [roleAssignmentDraft, setRoleAssignmentDraft] = useState({ memberId: '', role: 'membre' });
+  const [associationSettingsDraft, setAssociationSettingsDraft] = useState({
+    name: '',
+    motto: '',
+    exercise: '',
+    periodicity: 'mensuelle',
+    displayBalances: 'detail',
+    bannerAlerts: true,
+    interModuleMessaging: true,
+    treasuryRectifications: true,
+  });
+
+  useEffect(() => {
+    const settingsKey = associationSettingsStorageKey(apiSession);
+    const logoKey = associationLogoStorageKey(apiSession);
+    if (!settingsKey) {
+      setAssociationSettingsDraft({
+        name: '',
+        motto: '',
+        exercise: '',
+        periodicity: 'mensuelle',
+        displayBalances: 'detail',
+        bannerAlerts: true,
+        interModuleMessaging: true,
+        treasuryRectifications: true,
+      });
+      setAssociationLogo('');
+      return;
+    }
+    try {
+      const parsed = JSON.parse(localStorage.getItem(settingsKey) || 'null');
+      setAssociationSettingsDraft((previous) => ({
+        ...previous,
+        ...(parsed && typeof parsed === 'object' ? parsed : {}),
+        name: parsed?.name || apiSession.associationName || '',
+      }));
+      if (parsed?.currency) setDeviseDefaut(parsed.currency);
+      if (parsed?.expectedAmount !== undefined) setMontantAttenduMensuel(Math.max(0, Number(parsed.expectedAmount) || 0));
+    } catch {
+      setAssociationSettingsDraft((previous) => ({ ...previous, name: apiSession.associationName || '' }));
+    }
+    try {
+      setAssociationLogo(logoKey ? (localStorage.getItem(logoKey) || '') : '');
+    } catch {
+      setAssociationLogo('');
+    }
+  }, [apiSession?.associationId, apiSession?.associationName]);
 
 
   const [membresLocaux, setMembresLocaux] = useState([]);
@@ -579,11 +632,7 @@ export default function App() {
   const [encaissementModal, setEncaissementModal] = useState(null);
   const [correctionModal, setCorrectionModal] = useState(null);
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
-    try {
-      return localStorage.getItem('muziki_devise_defaut') || 'EUR';
-    } catch {
-      return 'EUR';
-    }
+    return '';
   });
   const [deviseInscription, setDeviseInscription] = useState('EUR');
   const [historiqueCotisations, setHistoriqueCotisations] = useState([]);
@@ -730,6 +779,30 @@ export default function App() {
       showToast('Montant attendu enregistré et synchronisé.');
     } catch {
       showToast('Montant attendu enregistré localement. Synchronisation API à la reprise.');
+    }
+  };
+
+  const sauvegarderParametresAssociation = () => {
+    const settingsKey = associationSettingsStorageKey(apiSession);
+    if (!settingsKey) {
+      showToast('Aucune association active à configurer');
+      return;
+    }
+    const payload = {
+      ...associationSettingsDraft,
+      name: associationSettingsDraft.name.trim(),
+      expectedAmount: montantAttenduMensuel,
+      currency: deviseDefaut,
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify(payload));
+      if (payload.name) {
+        setApiSession((previous) => previous ? { ...previous, associationName: payload.name } : previous);
+      }
+      showToast('Paramètres de l’association active enregistrés');
+    } catch {
+      showToast('Impossible d’enregistrer les paramètres');
     }
   };
 
@@ -1273,7 +1346,11 @@ export default function App() {
       setDeviseInscription(dev);
     }
     try {
-      localStorage.setItem('muziki_devise_defaut', dev);
+      const settingsKey = associationSettingsStorageKey(apiSession);
+      if (settingsKey) {
+        const parsed = JSON.parse(localStorage.getItem(settingsKey) || '{}');
+        localStorage.setItem(settingsKey, JSON.stringify({ ...(parsed || {}), currency: dev }));
+      }
     } catch {}
     if (typeof showToast === 'function') {
       showToast('Devise active : ' + dev);
@@ -2294,7 +2371,7 @@ export default function App() {
               <label style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', marginBottom: '12px', fontSize: '12px', fontWeight: '700' }}>
                 Association pilotée
                 <select
-                  value={apiSession.associationName || 'Ba yaya dia ba dia'}
+                  value={apiSession.associationName || ''}
                   onChange={(e) => {
                     const next = { ...apiSession, associationName: e.target.value };
                     setApiSession(next);
@@ -2303,8 +2380,10 @@ export default function App() {
                   }}
                   style={{ ...inputStyle, width: 'auto', minWidth: '210px', marginBottom: 0 }}
                 >
-                  <option value="Ba yaya dia ba dia">Ba yaya dia ba dia</option>
-                  <option value="Toutes les associations">Toutes les associations</option>
+                  <option value="">Aucune association active</option>
+                  {apiSession.associationName && (
+                    <option value={apiSession.associationName}>{apiSession.associationName}</option>
+                  )}
                 </select>
               </label>
             )}
@@ -2746,6 +2825,53 @@ export default function App() {
             )}
             {sousPage === 'parametres' && (
               <>
+                <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Identité et exercice de l’association</h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+                    <label style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Nom de l’association
+                      <input
+                        value={associationSettingsDraft.name}
+                        onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, name: event.target.value }))}
+                        placeholder="Nom officiel"
+                        style={inputStyle}
+                      />
+                    </label>
+                    <label style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Devise
+                      <select value={deviseDefaut} onChange={(event) => setDeviseDefaut(event.target.value)} style={inputStyle}>
+                        <option value="">Sélectionner</option>
+                        <option value="EUR">EUR</option>
+                        <option value="USD">USD</option>
+                        <option value="GBP">GBP</option>
+                        <option value="XAF">XAF</option>
+                        <option value="CDF">CDF</option>
+                      </select>
+                    </label>
+                    <label style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Période / exercice en cours
+                      <input
+                        value={associationSettingsDraft.exercise}
+                        onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, exercise: event.target.value }))}
+                        placeholder="Ex. 2026-2027"
+                        style={inputStyle}
+                      />
+                    </label>
+                    <label style={{ gridColumn: '1 / -1', fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Devise / devise générale / motto
+                      <input
+                        value={associationSettingsDraft.motto}
+                        onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, motto: event.target.value }))}
+                        placeholder="Devise ou slogan"
+                        style={inputStyle}
+                      />
+                    </label>
+                  </div>
+                  <button type="button" onClick={sauvegarderParametresAssociation} style={{ ...btnPrimary('#7c3aed'), width: 'auto', marginTop: 10, marginBottom: 0 }}>
+                    Enregistrer les paramètres
+                  </button>
+                </div>
+
                 <div style={{ ...cardStyle, borderTop: '6px solid #0f766e' }}>
                   <h3 style={{ margin: '0 0 10px 0', color: '#0f766e' }}>Montant attendu mensuel</h3>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
@@ -2759,6 +2885,31 @@ export default function App() {
                         onChange={(event) => setMontantAttenduMensuel(Math.max(0, Number(event.target.value) || 0))}
                         style={inputStyle}
                       />
+                    </label>
+                    <label style={{ flex: '1 1 180px', fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Périodicité
+                      <select
+                        value={associationSettingsDraft.periodicity}
+                        onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, periodicity: event.target.value }))}
+                        style={inputStyle}
+                      >
+                        <option value="mensuelle">Mensuelle</option>
+                        <option value="trimestrielle">Trimestrielle</option>
+                        <option value="semestrielle">Semestrielle</option>
+                        <option value="annuelle">Annuelle</option>
+                      </select>
+                    </label>
+                    <label style={{ flex: '1 1 180px', fontSize: 12, fontWeight: 800, color: '#334155' }}>
+                      Affichage des soldes
+                      <select
+                        value={associationSettingsDraft.displayBalances}
+                        onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, displayBalances: event.target.value }))}
+                        style={inputStyle}
+                      >
+                        <option value="detail">Détail</option>
+                        <option value="total">Total uniquement</option>
+                        <option value="cache">Masquer les soldes</option>
+                      </select>
                     </label>
                     <button type="button" onClick={sauvegarderMontantAttendu} style={{ ...btnPrimary('#0f766e'), width: 'auto', marginBottom: 10 }}>
                       Enregistrer le montant
@@ -2785,7 +2936,8 @@ export default function App() {
                         reader.onload = () => {
                           const value = String(reader.result || '');
                           setAssociationLogo(value);
-                          try { localStorage.setItem('muziki_association_logo_png', value); } catch {}
+                          const logoKey = associationLogoStorageKey(apiSession);
+                          try { if (logoKey) localStorage.setItem(logoKey, value); } catch {}
                           showToast('Logo PNG enregistré');
                         };
                         reader.readAsDataURL(file);
@@ -2800,7 +2952,8 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setAssociationLogo('');
-                          try { localStorage.removeItem('muziki_association_logo_png'); } catch {}
+                          const logoKey = associationLogoStorageKey(apiSession);
+                          try { if (logoKey) localStorage.removeItem(logoKey); } catch {}
                         }}
                         style={{ ...btnPrimary('#dc2626'), marginTop: '10px', marginBottom: 0 }}
                       >
@@ -2810,6 +2963,42 @@ export default function App() {
                   ) : (
                     <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Aucun logo PNG enregistré.</p>
                   )}
+                </div>
+
+                <div style={{ ...cardStyle, borderTop: '6px solid #f59e0b' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#b45309' }}>Notifications et alertes</h3>
+                  {[
+                    ['bannerAlerts', 'Bandeau défilant des alertes'],
+                    ['interModuleMessaging', 'Messagerie inter-modules'],
+                    ['treasuryRectifications', 'Rectifications du Trésorier'],
+                  ].map(([key, label]) => (
+                    <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, fontSize: 13, color: '#334155' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(associationSettingsDraft[key])}
+                        onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, [key]: event.target.checked }))}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                  <button type="button" onClick={sauvegarderParametresAssociation} style={{ ...btnPrimary('#d97706'), width: 'auto', marginTop: 6, marginBottom: 0 }}>
+                    Enregistrer les notifications
+                  </button>
+                </div>
+
+                <div style={{ ...cardStyle, borderTop: '6px solid #334155' }}>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#334155' }}>Archivage et export des données</h3>
+                  <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
+                    Les opérations concernent uniquement l’association actuellement active.
+                  </p>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" onClick={() => archiverExporterPresident()} style={{ ...btnPrimary('#334155'), width: 'auto', marginBottom: 0 }}>
+                      Archiver et exporter
+                    </button>
+                    <button type="button" onClick={() => exporterDonneesModule('President')} style={{ ...btnPrimary('#0369a1'), width: 'auto', marginBottom: 0 }}>
+                      Export propre JSON
+                    </button>
+                  </div>
                 </div>
 
                 <div style={{ ...cardStyle, borderTop: '6px solid #0ea5e9' }}>
@@ -3895,7 +4084,7 @@ export default function App() {
                         ? { ...session, role: 'super_admin' }
                         : session;
                     if (normalizedSession.role === 'super_admin' && !normalizedSession.associationName) {
-                      normalizedSession.associationName = 'Ba yaya dia ba dia';
+                      normalizedSession.associationName = '';
                     }
                     if (normalizedSession.role === 'super_admin') {
                       appliquerSessionApi(normalizedSession);
