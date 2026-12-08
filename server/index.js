@@ -1932,8 +1932,18 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       return res.status(400).json({ error: "La rectification rendrait le solde négatif." });
     }
 
-    const memberName = [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ");
-    const correctedByName = String(req.body?.authorName || req.auth?.sub || "Trésorier").slice(0, 120);
+    const memberName = [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ") || "Membre";
+    const corrector = await client.query(
+      `SELECT first_name, last_name, login_id, role
+       FROM users
+       WHERE id = $1 AND association_id = $2`,
+      [req.auth?.sub, req.associationId],
+    );
+    const correctorRow = corrector.rows[0] || {};
+    const correctedByName = [
+      String(correctorRow.first_name || "").trim(),
+      String(correctorRow.last_name || "").trim(),
+    ].filter(Boolean).join(" ") || String(correctorRow.login_id || "Trésorier").trim();
     const correction = await client.query(
       `INSERT INTO treasury_corrections
          (association_id, member_id, contribution_id, target_type, member_name,

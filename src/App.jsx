@@ -1151,9 +1151,8 @@ export default function App() {
         adjustment,
         currency: deviseDefaut,
         reason,
-        authorName: apiSession?.loginId || 'Trésorier',
       });
-      setTreasuryCorrections((current) => [response.data, ...current]);
+      setTreasuryCorrections((current) => [response.data, ...current.filter((item) => item.id !== response.data.id)]);
       tracerAudit(
         'RECTIFICATION TRESORERIE',
         `${correctionModal.memberName} : ${adjustment >= 0 ? '+' : ''}${adjustment.toLocaleString('fr-FR')} ${deviseDefaut} — ${reason}`,
@@ -5153,6 +5152,7 @@ export default function App() {
               </button>
               <button
                 type="submit"
+                disabled={String(correctionModal.reason || "").trim().length < 3}
                 style={{ padding: '8px 14px', borderRadius: 8, border: 0, background: '#b45309', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
               >
                 Enregistrer et notifier le Président
