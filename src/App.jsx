@@ -1567,7 +1567,7 @@ export default function App() {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
     try {
-      await axios.post(`${API}/api/membres`, {
+      const response = await axios.post(`${API}/api/members`, {
         nom,
         telephone,
         email,
@@ -1578,34 +1578,13 @@ export default function App() {
         nom_mere: nomMere,
         devise: deviseInscription,
       });
-      const nouveauMembreObjet = {
-        id: 'local-' + Date.now(),
-        nom: nom.trim(),
-        telephone: telephone.trim(),
-        email: email.trim(),
-        adresse: adresse.trim(),
-        nom_conjoint: nomConjoint.trim(),
-        noms_enfants: nomsEnfants.trim(),
-        nom_pere: nomPere.trim(),
-        nom_mere: nomMere.trim(),
-        devise: deviseInscription,
-        statut: 'retard',
-      };
-      setMembresLocaux((prev) => {
-        const maj = [...prev, nouveauMembreObjet];
-        try {
-          localStorage.setItem('muziki_membres_locaux', JSON.stringify(maj));
-        } catch {}
-        return maj;
-      });
+      const nouveauMembre = response.data;
       setMembres((prev) => {
-        const existe = prev.some(
-          (m) => (m.nom || '').trim().toLowerCase() === nouveauMembreObjet.nom.toLowerCase()
-        );
-        return existe ? prev : [...prev, nouveauMembreObjet];
+        const existe = prev.some((m) => String(m.id) === String(nouveauMembre.id));
+        return existe ? prev : [...prev, nouveauMembre];
       });
-      tracerAudit('MEMBRE', `Nouveau membre ajouté : ${nom}`);
-      showToast('Membre ajoute');
+      tracerAudit('MEMBRE', `Nouveau membre ajouté : ${nouveauMembre.nom}`);
+      showToast('Membre ajouté');
       setNom('');
       setTelephone('');
       setEmail('');

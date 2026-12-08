@@ -783,7 +783,7 @@ app.post("/api/members/bulk", async (req, res) => {
   }
 });
 
-app.post("/api/members", async (req, res) => {
+app.post(["/api/members", "/api/membres"], async (req, res) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return res.status(400).json({ error: "A member object is required." });
