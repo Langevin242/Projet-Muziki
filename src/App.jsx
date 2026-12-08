@@ -2771,12 +2771,12 @@ export default function App() {
                     <details
                       id="messagerie-intermembres"
                       open
-                      style={{ marginTop: 14, border: '2px solid #d946ef', borderRadius: 14, background: 'linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%)', padding: 14 }}
+                      style={{ marginTop: 10, border: '1px solid #d946ef', borderRadius: 10, background: 'linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%)', padding: 10 }}
                     >
                       <summary style={{ cursor: 'pointer', color: '#a21caf', fontWeight: 900, fontSize: 16 }}>
                         Messagerie entre membres{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
                       </summary>
-                      <p style={{ margin: '8px 0 12px', color: '#701a75', fontSize: 12 }}>
+                      <p style={{ margin: '5px 0 8px', color: '#701a75', fontSize: 11 }}>
                         Échanges privés : seuls les participants au message dans cette association peuvent le consulter.
                       </p>
                       <AssociationMessaging
