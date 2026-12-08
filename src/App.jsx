@@ -5,6 +5,7 @@ import LangevincomButton from "./components/LangevincomButton";
 
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
 import { canOpenApiModule } from "./auth/moduleAccess";
+import { PasswordInput } from "./auth/PasswordInput";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
@@ -4229,10 +4230,10 @@ export default function App() {
                   Adresse e-mail
                   <input type="email" value={signupEmail} onChange={(e) => setSignupEmail(e.target.value)} required style={inputStyle} />
                 </label>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
-                  Mot de passe
-                  <input type="password" value={signupPassword} onChange={(e) => setSignupPassword(e.target.value)} required style={inputStyle} />
-                </label>
+                <div style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  <label htmlFor="signup-password">Mot de passe</label>
+                  <PasswordInput id="signup-password" value={signupPassword} onChange={(e) => setSignupPassword(e.target.value)} autoComplete="new-password" required style={inputStyle} />
+                </div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
                   Rôle
                   <select value={signupRole} onChange={(e) => setSignupRole(e.target.value)} style={inputStyle}>
@@ -4317,10 +4318,10 @@ export default function App() {
                   Adresse e-mail
                   <input type="email" value={loginId} onChange={(e) => setLoginId(e.target.value)} required style={inputStyle} />
                 </label>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
-                  Mot de passe
-                  <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required style={inputStyle} />
-                </label>
+                <div style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  <label htmlFor="login-password">Mot de passe</label>
+                  <PasswordInput id="login-password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required style={inputStyle} />
+                </div>
                 <button
                   type="button"
                   onClick={() => { setModeAcces('oubli'); setLoginFeedback(''); }}

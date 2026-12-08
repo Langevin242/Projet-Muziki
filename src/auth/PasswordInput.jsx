@@ -2,13 +2,32 @@ import { useState } from "react";
 
 export function PasswordInput({ style, ...props }) {
   const [visible, setVisible] = useState(false);
+  const toggleLabel = visible ? "Masquer le mot de passe" : "Afficher le mot de passe";
+
   return (
-    <>
-      <input {...props} style={style} type={visible ? "text" : "password"} />
-      <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 400, lineHeight: 1.4, marginTop: 10 }}>
-        <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /> Afficher le mot de passe
-      </span>
-    </>
+    <div style={{ display: "flex", alignItems: "stretch", gap: 6, width: "100%" }}>
+      <input {...props} style={{ ...style, flex: 1, minWidth: 0, marginBottom: 0 }} type={visible ? "text" : "password"} />
+      <button
+        type="button"
+        aria-pressed={visible}
+        aria-label={toggleLabel}
+        onClick={() => setVisible((current) => !current)}
+        style={{
+          alignSelf: "stretch",
+          border: "1px solid #cbd5e1",
+          borderRadius: 8,
+          background: "transparent",
+          color: "inherit",
+          padding: "8px 10px",
+          fontSize: 12,
+          fontWeight: 700,
+          cursor: "pointer",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {visible ? "Masquer" : "Afficher"}
+      </button>
+    </div>
   );
 }
 
