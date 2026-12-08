@@ -60,6 +60,10 @@ app.use((req, res, next) => {
   return next();
 });
 
+app.get("/", (_req, res) => {
+  res.status(200).json({ ok: true, service: "muziki-api" });
+});
+
 function decodeBase64Url(value) {
   return Buffer.from(value.replace(/-/g, "+").replace(/_/g, "/"), "base64");
 }
