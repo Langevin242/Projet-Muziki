@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  getRoleRoute,
+  normalizeEntryRole,
+  parseAppEntryParams,
+} from "./entryRouting.js";
+
+test("parse les paramètres de connexion et d'inscription depuis query ou hash", () => {
+  assert.deepEqual(
+    parseAppEntryParams({ search: "?view=login&role=president", hash: "" }),
+    { mode: "login", role: "president" },
+  );
+  assert.deepEqual(
+    parseAppEntryParams({ search: "", hash: "#auth=signup&role=secretaire" }),
+    { mode: "signup", role: "secretaire" },
+  );
+  assert.deepEqual(
+    parseAppEntryParams({ search: "", hash: "#role=member" }),
+    { mode: "role", role: "membre" },
+  );
+});
+
+test("normalise les rôles compatibles avec les cartes actuelles", () => {
+  assert.equal(normalizeEntryRole("treasurer"), "tresorier");
+  assert.equal(normalizeEntryRole("secrétaire"), "secretaire");
+  assert.equal(normalizeEntryRole("Membre"), "membre");
+  assert.equal(normalizeEntryRole("inconnu"), null);
+});
+
+test("retourne uniquement les routes internes réelles", () => {
+  assert.deepEqual(getRoleRoute("president"), ["president", "dashboard"]);
+  assert.deepEqual(getRoleRoute("treasurer"), ["tresorier", "dashboard_tresorier"]);
+  assert.deepEqual(getRoleRoute("member"), ["membre", "dashboard_membre"]);
+  assert.equal(getRoleRoute("inconnu"), null);
+});

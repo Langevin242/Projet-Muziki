@@ -1,5 +1,7 @@
 # Created by venv; see https://docs.python.org/3/library/venv.html
 *
+!.github/
+!.github/copilot-instructions.md
 !db/
 !db/schema.sql
 !db/migrations/
@@ -21,6 +23,9 @@
 !.env.example
 !src/
 !src/auth/
+!src/auth/
+!src/auth/entryRouting.js
+!src/auth/entryRouting.test.js
 !src/auth/moduleAccess.js
 !src/auth/moduleAccess.test.js
 !src/auth/signupResponse.js

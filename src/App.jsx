@@ -6,6 +6,7 @@ import LangevincomButton from "./components/LangevincomButton";
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import { PasswordInput } from "./auth/PasswordInput";
+import { getRoleRoute, parseAppEntryParams } from "./auth/entryRouting";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
@@ -503,6 +504,9 @@ function masquerDeviseRole() {
 }
 
 export default function App() {
+  const initialEntryIntent = typeof window !== 'undefined'
+    ? parseAppEntryParams(window.location)
+    : { mode: null, role: null };
   const [membreSelectionne, setMembreSelectionne] = useState(null);
   const [themeSelectionne, setThemeSelectionne] = useState(() => {
     try {
@@ -511,14 +515,27 @@ export default function App() {
       return 'clair';
     }
   });
-  const [modalAcces, setModalAcces] = useState(null);
+  const [modalAcces, setModalAcces] = useState(() => {
+    if (initialEntryIntent.mode === 'login' || initialEntryIntent.mode === 'signup') return 'accueil';
+    if (initialEntryIntent.mode === 'role') {
+      const currentSession = lireSessionApi();
+      return currentSession?.accessToken && canOpenApiModule(currentSession, initialEntryIntent.role)
+        ? null
+        : 'accueil';
+    }
+    return null;
+  });
   const [superAdminOuvert, setSuperAdminOuvert] = useState(false);
   const [demoOuvert, setDemoOuvert] = useState(false);
   const [demoAgrandie, setDemoAgrandie] = useState(false);
   const [statutAbonnement, setStatutAbonnement] = useState(null);
-  const [modeAcces, setModeAcces] = useState('connexion');
+  const [modeAcces, setModeAcces] = useState(
+    initialEntryIntent.mode === 'signup' ? 'inscription' : 'connexion',
+  );
   const [apiSession, setApiSession] = useState(() => lireSessionApi());
-  const [destinationConnexion, setDestinationConnexion] = useState(null);
+  const [destinationConnexion, setDestinationConnexion] = useState(
+    initialEntryIntent.role ? [initialEntryIntent.role] : null,
+  );
   const [loginId, setLoginId] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginFeedback, setLoginFeedback] = useState('');
@@ -526,7 +543,7 @@ export default function App() {
   const [signupLastName, setSignupLastName] = useState('');
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
-  const [signupRole, setSignupRole] = useState('president');
+  const [signupRole, setSignupRole] = useState(initialEntryIntent.role || 'president');
   const [signupAssociation, setSignupAssociation] = useState('');
   const [memberCredentials, setMemberCredentials] = useState(() => {
     try {
@@ -676,7 +693,16 @@ export default function App() {
   const [noteReunion, setNoteReunion] = useState('');
   const [rapportApercu, setRapportApercu] = useState(false);
 
-  const [historique, setHistorique] = useState([{ vue: 'hub', sousPage: 'dashboard' }]);
+  const [historique, setHistorique] = useState(() => {
+    if (initialEntryIntent.mode === 'role') {
+      const currentSession = lireSessionApi();
+      if (currentSession?.accessToken && canOpenApiModule(currentSession, initialEntryIntent.role)) {
+        const route = getRoleRoute(initialEntryIntent.role);
+        if (route) return [{ vue: route[0], sousPage: route[1] }];
+      }
+    }
+    return [{ vue: 'hub', sousPage: 'dashboard' }];
+  });
   const [indexHist, setIndexHist] = useState(0);
 
   const courant = historique[indexHist] || { vue: 'hub', sousPage: 'dashboard' };
@@ -828,7 +854,7 @@ export default function App() {
     setOngletSupport('association');
   };
 
-  const ouvrirAccesCentral = (destination = null) => {
+  const ouvrirAccesCentral = (destination = null, mode = 'connexion') => {
     setDestinationConnexion(destination);
     if (Array.isArray(destination)) {
       const rolesInscription = {
@@ -846,10 +872,62 @@ export default function App() {
     setSignupEmail('');
     setSignupPassword('');
     setSignupAssociation('');
-    setModeAcces('connexion');
+    setModeAcces(mode);
     setLoginFeedback('');
     setModalAcces('accueil');
   };
+
+  useEffect(() => {
+    const appliquerEntreeUrl = () => {
+      const intent = typeof window !== 'undefined'
+        ? parseAppEntryParams(window.location)
+        : { mode: null, role: null };
+
+      if (intent.mode === 'signup') {
+        if (intent.role) setSignupRole(intent.role);
+        setDestinationConnexion(intent.role ? [intent.role] : null);
+        setModeAcces('inscription');
+        setLoginFeedback('');
+        setModalAcces('accueil');
+        return;
+      }
+
+      if (intent.mode === 'login') {
+        setDestinationConnexion(intent.role ? [intent.role] : null);
+        if (intent.role) setSignupRole(intent.role);
+        setModeAcces('connexion');
+        setLoginFeedback('');
+        setModalAcces('accueil');
+        return;
+      }
+
+      if (intent.mode === 'role') {
+        const currentSession = lireSessionApi();
+        const route = getRoleRoute(intent.role);
+        if (currentSession?.accessToken && route && canOpenApiModule(currentSession, intent.role)) {
+          setDestinationConnexion(null);
+          setModalAcces(null);
+          setHistorique([{ vue: route[0], sousPage: route[1] }]);
+          setIndexHist(0);
+          setMembreSelectionne(null);
+          return;
+        }
+        setDestinationConnexion([intent.role]);
+        setSignupRole(intent.role);
+        setModeAcces('connexion');
+        setLoginFeedback('');
+        setModalAcces('accueil');
+      }
+    };
+
+    appliquerEntreeUrl();
+    window.addEventListener('popstate', appliquerEntreeUrl);
+    window.addEventListener('hashchange', appliquerEntreeUrl);
+    return () => {
+      window.removeEventListener('popstate', appliquerEntreeUrl);
+      window.removeEventListener('hashchange', appliquerEntreeUrl);
+    };
+  }, []);
 
   const ajouterNotificationBanque = (texte) => {
     const maintenant = new Date().toLocaleTimeString('fr-FR', {
@@ -2634,7 +2712,10 @@ export default function App() {
                   aria-label={autorise ? `Ouvrir le module ${role.label}` : `Module ${role.label}`}
                   title={autorise ? `Ouvrir le module ${role.label}` : `Connexion requise pour ${role.label}`}
                   onClick={() => {
-                    if (!apiSession || !autorise) return;
+                    if (!apiSession || !autorise) {
+                      ouvrirAccesCentral([role.key], 'connexion');
+                      return;
+                    }
                     naviguer(role.key, role.target[1]);
                   }}
                   style={{
