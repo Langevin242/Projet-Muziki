@@ -35,8 +35,8 @@ Pour la configuration actuelle :
    | `MUZIKI_SMTP_PASSWORD` | Mot de passe d'application Google, à conserver uniquement sur l'API |
    | `MUZIKI_MAIL_FROM` | `langevincom@gmail.com` |
    | `MUZIKI_MAIL_MODE` | `smtp` (valeur par défaut) |
-   | `MUZIKI_PUBLIC_APP_URL` | `https://muzikigo.onrender.com` ; liens de validation et retours Stripe |
-   | `CORS_ALLOWED_ORIGINS` | `https://muzikigo.onrender.com` ; plusieurs origines séparées par des virgules |
+   | `MUZIKI_PUBLIC_APP_URL` | `https://app.muziki.fr` ; liens de validation et retours Stripe |
+   | `CORS_ALLOWED_ORIGINS` | `https://app.muziki.fr,https://muziki.fr,https://www.muziki.fr` ; plusieurs origines séparées par des virgules |
    | `STRIPE_SECRET_KEY` | Clé secrète Stripe, nécessaire au paiement |
    | `STRIPE_WEBHOOK_SECRET` | Secret du webhook Stripe, nécessaire à la confirmation du paiement |
 

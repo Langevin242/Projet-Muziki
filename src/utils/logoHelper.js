@@ -23,7 +23,7 @@ export function getExternalEmailLogoUrl(appUrl, associationLogoUrl) {
   const baseUrl =
     typeof appUrl === "string" && appUrl.trim().length > 0
       ? appUrl.trim().replace(/\/+$/, "")
-      : "https://muzikigo.onrender.com";
+      : "https://app.muziki.fr";
 
   if (typeof associationLogoUrl === "string" && associationLogoUrl.trim().length > 0) {
     const trimmed = associationLogoUrl.trim();

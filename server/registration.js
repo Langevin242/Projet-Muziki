@@ -165,7 +165,8 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     const password = typeof req.body?.password === "string" ? req.body.password : "";
     const demo = req.body?.demo;
     if (!email || email.length > 120 || !emailPattern.test(email) ||
-        password.length > 1024 || !validSignupPassword(password) || demo !== false) {
+        password.length > 1024 || !validSignupPassword(password) ||
+        (demo !== true && demo !== false)) {
       return res.status(400).json({ error: "Adresse e-mail ou mot de passe invalide." });
     }
     if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
@@ -187,6 +188,8 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     let client;
     let committed = false;
     let transactionOpen = false;
+    let signupUserId = null;
+    let fallbackEligible = false;
     const token = crypto.randomBytes(32).toString("base64url");
     try {
       const passwordHash = await hashPassword(password);
@@ -194,7 +197,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
       await client.query("BEGIN");
       transactionOpen = true;
       const existing = await client.query(
-        "SELECT id, password_hash, email_verified_at, is_active, unverified_demo FROM users WHERE LOWER(login_id) = $1 FOR UPDATE", [email],
+        "SELECT id, association_id, password_hash, email_verified_at, is_active, unverified_demo FROM users WHERE LOWER(login_id) = $1 FOR UPDATE", [email],
       );
       let userId;
       const newUser = !existing.rowCount;
@@ -205,28 +208,85 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
           return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
         }
         if (user.unverified_demo) {
-          await client.query("ROLLBACK");
-          return res.status(409).json({ error: "Cet identifiant n'est pas une inscription valide et ne peut pas être utilisé." });
+          if (!(await verifyPassword(password, user.password_hash))) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ error: "Cet identifiant n'est pas une inscription valide et ne peut pas être utilisé." });
+          }
+          if (!mail) {
+            await client.query("ROLLBACK");
+            return res.status(503).json({ error: "L'envoi des e-mails est indisponible. Réessayez plus tard." });
+          }
+          await client.query(
+            "UPDATE users SET password_hash = $1, is_active = FALSE, email_verified_at = NULL, unverified_demo = FALSE WHERE id = $2",
+            [passwordHash, user.id],
+          );
+          userId = user.id;
+        } else {
+          userId = user.id;
+          if (!mail && demo) {
+            await client.query(
+              "UPDATE users SET password_hash = $1, is_active = TRUE, email_verified_at = NULL, unverified_demo = TRUE WHERE id = $2",
+              [passwordHash, userId],
+            );
+            const subscription = await client.query(
+              "SELECT id FROM subscriptions WHERE association_id = $1 LIMIT 1",
+              [user.association_id],
+            );
+            if (!subscription.rowCount) {
+              await client.query(
+                "INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')",
+                [user.association_id],
+              );
+            }
+            const fallbackUser = await client.query(
+              "SELECT id, association_id, role, session_version FROM users WHERE id = $1",
+              [userId],
+            );
+            await client.query("COMMIT");
+            transactionOpen = false;
+            committed = true;
+            return res.status(201).json({
+              message: "Compte de démonstration activé hors ligne.",
+              unverifiedDemo: true,
+              ...createAccessToken(fallbackUser.rows[0]),
+            });
+          }
+          await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
         }
-        if (!mail) {
-          await client.query("ROLLBACK");
-          return res.status(409).json({ error: "Une inscription est déjà en attente pour cet identifiant. Réessayez lorsque l'e-mail sera disponible." });
-        }
-        userId = user.id;
-        if (!user.is_active) await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
       } else {
         const association = await client.query("INSERT INTO associations (name) VALUES ('') RETURNING id");
+        if (!mail && demo) {
+          const user = await client.query(
+            `INSERT INTO users (association_id, email, login_id, password_hash, role, is_active, email_verified_at, unverified_demo)
+             VALUES ($1, $2, $2, $3, 'president', TRUE, NULL, TRUE) RETURNING id, association_id, role, session_version`,
+            [association.rows[0].id, email, passwordHash],
+          );
+          await client.query(
+            "INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')",
+            [association.rows[0].id],
+          );
+          await client.query("COMMIT");
+          transactionOpen = false;
+          committed = true;
+          return res.status(201).json({
+            message: "Compte de démonstration activé hors ligne.",
+            unverifiedDemo: true,
+            ...createAccessToken(user.rows[0]),
+          });
+        }
         const user = await client.query(
           `INSERT INTO users (association_id, email, login_id, password_hash, role, is_active, email_verified_at)
            VALUES ($1, $2, $2, $3, 'president', FALSE, NULL) RETURNING id`,
           [association.rows[0].id, email, passwordHash],
         );
         userId = user.rows[0].id;
+        fallbackEligible = true;
       }
       if (!mail) {
         await client.query("ROLLBACK");
         return res.status(503).json({ error: "L'envoi des e-mails est indisponible. L'inscription n'a pas été créée." });
       }
+      signupUserId = userId;
       await client.query(
         `INSERT INTO signup_verifications (user_id, token_hash, expires_at, demo)
          VALUES ($1, $2, NOW() + INTERVAL '24 hours', $3)
@@ -254,6 +314,38 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
     } catch (error) {
       if (client && transactionOpen) {
         try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Signup rollback failed:", rollbackError.message); }
+      }
+      if (committed && demo && signupUserId && fallbackEligible) {
+        try {
+          await client.query("BEGIN");
+          await client.query(
+            "UPDATE users SET is_active = TRUE, email_verified_at = NULL, unverified_demo = TRUE WHERE id = $1",
+            [signupUserId],
+          );
+          await client.query("DELETE FROM signup_verifications WHERE user_id = $1", [signupUserId]);
+          const fallbackUser = await client.query(
+            "SELECT id, association_id, role, session_version FROM users WHERE id = $1",
+            [signupUserId],
+          );
+          const subscription = await client.query(
+            "SELECT id FROM subscriptions WHERE association_id = $1 LIMIT 1",
+            [fallbackUser.rows[0].association_id],
+          );
+          if (!subscription.rowCount) {
+            await client.query(
+              "INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')",
+              [fallbackUser.rows[0].association_id],
+            );
+          }
+          await client.query("COMMIT");
+          return res.status(201).json({
+            message: "Compte de démonstration activé hors ligne.",
+            unverifiedDemo: true,
+            ...createAccessToken(fallbackUser.rows[0]),
+          });
+        } catch (fallbackError) {
+          console.error("Signup fallback failed:", fallbackError.message);
+        }
       }
       if (error.code === "23505") return res.status(409).json({ error: "Cet identifiant est déjà utilisé. Réessayez pour recevoir un nouveau lien." });
       console.error("Signup failed:", error.message);
@@ -298,7 +390,16 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
          WHERE id = $1 RETURNING id, association_id, role, session_version`, [record.user_id],
       );
       await client.query("DELETE FROM signup_verifications WHERE user_id = $1", [record.user_id]);
-      if (!record.unverified_demo) await client.query("INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')", [record.association_id]);
+      const subscription = await client.query(
+        "SELECT id FROM subscriptions WHERE association_id = $1 LIMIT 1",
+        [record.association_id],
+      );
+      if (!subscription.rowCount) {
+        await client.query(
+          "INSERT INTO subscriptions (association_id, status) VALUES ($1, 'trialing')",
+          [record.association_id],
+        );
+      }
       await client.query("INSERT INTO welcome_mail_queue (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [record.user_id]);
       await client.query("COMMIT");
       const session = createAccessToken(user.rows[0]);

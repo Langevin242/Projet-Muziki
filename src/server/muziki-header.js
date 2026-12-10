@@ -14,7 +14,7 @@ export function resolveLogoMUrl(logoUrl) {
   const baseUrl = (
     process.env.MUZIKI_PUBLIC_APP_URL ||
     process.env.APP_URL ||
-    "https://muziki-api-k69m.onrender.com"
+    "https://app.muziki.fr"
   ).replace(/\/+$/, "");
   return `${baseUrl}/logo-m.png`;
 }

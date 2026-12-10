@@ -22,12 +22,10 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     "INSERT INTO users (association_id, login_id, email, password_hash) VALUES ($1, $2, $2, $3)",
     [oldAssociation.rows[0].id, "ancien@example.org", "hash"],
   );
-  const migration = await fs.readFile(new URL("migrations/007_email_verification.sql", root), "utf8");
-  await db.exec(migration);
-  await db.exec(migration);
-  await db.exec(await fs.readFile(new URL("migrations/008_unverified_demo.sql", root), "utf8"));
-  await db.exec(await fs.readFile(new URL("migrations/012_association_messages.sql", root), "utf8"));
-  await db.exec(await fs.readFile(new URL("migrations/013_treasury_corrections.sql", root), "utf8"));
+  for (const name of migrations.filter((name) => name >= "007")) {
+    const migration = await fs.readFile(new URL(`migrations/${name}`, root), "utf8");
+    await db.exec(migration);
+  }
   const oldUser = await db.query("SELECT email_verified_at, is_active FROM users WHERE login_id = $1", ["ancien@example.org"]);
   assert.ok(oldUser.rows[0].email_verified_at);
   assert.equal(oldUser.rows[0].is_active, true);
@@ -141,8 +139,9 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
       [session.associationId],
     );
     await db.query(
-      `INSERT INTO contributions (association_id, member_id, amount, currency, payment_method)
-       VALUES ($1, $2, 100, 'EUR', 'type:mensuelle;mode:especes')`,
+      `INSERT INTO contributions
+         (association_id, member_id, amount, currency, payment_method, contribution_year)
+       VALUES ($1, $2, 100, 'EUR', 'type:mensuelle;mode:especes', EXTRACT(YEAR FROM NOW())::INTEGER)`,
       [session.associationId, member.rows[0].id],
     );
     await db.query(

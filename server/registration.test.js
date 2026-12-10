@@ -94,7 +94,7 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
       return {
         async query(sql, params = []) {
           if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return {};
-          if (sql.includes("SELECT id, password_hash, email_verified_at")) {
+          if (sql.includes("FROM users WHERE LOWER(login_id)")) {
             return { rowCount: state.user ? 1 : 0, rows: state.user ? [state.user] : [] };
           }
           if (sql.startsWith("INSERT INTO associations")) return { rows: [{ id: "association" }] };
@@ -118,6 +118,9 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
           }
           if (sql.startsWith("DELETE FROM signup_verifications")) { state.verification = null; return {}; }
           if (sql.startsWith("INSERT INTO subscriptions")) { state.subscription++; return {}; }
+          if (sql.includes("SELECT id FROM subscriptions WHERE association_id")) {
+            return { rowCount: state.subscription ? 1 : 0, rows: state.subscription ? [{ id: "subscription" }] : [] };
+          }
           if (sql.startsWith("INSERT INTO welcome_mail_queue")) { state.welcome = { sent: false, attempts: 0 }; return {}; }
           if (sql.includes("SELECT q.user_id, u.email")) {
             const found = state.welcome && !state.welcome.sent;

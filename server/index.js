@@ -49,17 +49,32 @@ const validMoneyAdjustment = (value) => Number.isFinite(value)
   && value !== 0
   && Math.abs(value) <= 999999999999.99
   && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+function normalizeOrigin(value) {
+  try {
+    const url = new URL(String(value || "").trim());
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+        url.pathname !== "/" || url.search || url.hash) {
+      return "";
+    }
+    return url.origin;
+  } catch {
+    return "";
+  }
+}
+
 const allowedOrigins = [...new Set([
   ...String(process.env.CORS_ALLOWED_ORIGINS || "")
     .split(",")
-    .map((origin) => origin.trim())
+    .map(normalizeOrigin)
     .filter(Boolean),
   "https://app.muziki.fr",
+  "https://muziki.fr",
+  "https://www.muziki.fr",
   "https://muzikigo.onrender.com",
 ])];
 
 app.use((req, res, next) => {
-  const origin = req.get("origin");
+  const origin = normalizeOrigin(req.get("origin"));
   if (origin && allowedOrigins.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
@@ -203,7 +218,7 @@ async function requireAssociation(req, res, next) {
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE
-         AND (u.email_verified_at IS NOT NULL OR u.role = 'super_admin')`,
+         AND (u.email_verified_at IS NOT NULL OR u.role = 'super_admin' OR u.unverified_demo = TRUE)`,
       [claims.sub, associationId],
     );
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
@@ -513,11 +528,11 @@ app.post("/api/auth/login", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT u.id, u.association_id, u.role, u.password_hash, u.session_version,
-              a.name AS association_name
+              u.unverified_demo, a.name AS association_name
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE LOWER(u.login_id) = LOWER($1) AND u.is_active = TRUE
-         AND (u.email_verified_at IS NOT NULL OR u.role = 'super_admin')
+         AND (u.email_verified_at IS NOT NULL OR u.role = 'super_admin' OR u.unverified_demo = TRUE)
        LIMIT 1`,
       [loginId],
     );

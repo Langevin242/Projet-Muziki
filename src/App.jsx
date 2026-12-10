@@ -8,6 +8,7 @@ import { canOpenApiModule } from "./auth/moduleAccess";
 import { PasswordInput } from "./auth/PasswordInput";
 import { getRoleRoute, parseAppEntryParams } from "./auth/entryRouting";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig";
+import { readSignupResponse } from "./auth/signupResponse";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
@@ -363,8 +364,9 @@ async function apiSignup({ email, password, firstName, lastName, role, associati
     error.status = response.status;
     throw error;
   }
-  if (data.accessToken) appliquerSessionApi(data);
-  return data;
+  const signupData = readSignupResponse({ status: response.status, data });
+  if (signupData.accessToken) appliquerSessionApi(signupData);
+  return signupData;
 }
 
 function calculerAbsencesRepetees(listeAbsences) {
@@ -928,7 +930,14 @@ export default function App() {
         setModeAcces('connexion');
         setLoginFeedback('');
         setModalAcces('accueil');
+        return;
       }
+
+      setDestinationConnexion(null);
+      setModalAcces(null);
+      setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
+      setIndexHist(0);
+      setMembreSelectionne(null);
     };
 
     appliquerEntreeUrl();
