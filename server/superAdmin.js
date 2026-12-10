@@ -115,6 +115,29 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
   const router = express.Router();
   router.use((req, res, next) => req.auth.role === "super_admin" ? next() : res.status(403).json({ error: "Accès réservé au Super-Admin." }));
 
+  const safeQuery = async (sql, params = []) => {
+    try {
+      return await pool.query(sql, params);
+    } catch (error) {
+      console.error("[Super-Admin] Requête d'inspection indisponible:", error.message);
+      return { rows: [], rowCount: 0 };
+    }
+  };
+
+  const isTestAssociation = (association, accounts = []) => {
+    const values = [
+      association?.name,
+      ...accounts.flatMap((account) => [account.email, account.login_id]),
+    ].map((value) => String(value || "").toLowerCase());
+    return values.some((value) =>
+      value.includes("muziki-test.fr")
+      || value.includes("argn")
+      || value.includes("isolation e2e")
+      || value.includes("e2e-probe")
+      || value.includes("test e2e")
+    );
+  };
+
   router.get("/tickets", async (req, res, next) => {
     const { alias, agent, status } = req.query;
     if ((alias && !["support", "relation"].includes(alias)) || (agent && !agentNames.has(agent)) || (status && !statuses.has(status))) {
@@ -164,25 +187,94 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
 
   router.get("/overview", async (_req, res, next) => {
     try {
-      const [counts, associations, events, users] = await Promise.all([
+      const [counts, associations, events, users, crisisTickets, correctionStats, handoverStats, contributionStats] = await Promise.all([
         pool.query("SELECT alias, status, COUNT(*)::int AS count FROM inbound_mail_tickets GROUP BY alias, status"),
-        pool.query(`SELECT a.id, a.name, a.created_at, s.status, s.stripe_status, s.current_period_end
+        pool.query(`SELECT a.id, a.name, a.created_at,
+          s.status, s.stripe_status, s.current_period_end, s.trial_ends_at, s.grace_ends_at,
+          s.amount_cents, s.currency,
+          (SELECT COUNT(*)::int FROM members m WHERE m.association_id = a.id AND m.archived_at IS NULL) AS active_member_count,
+          (SELECT COUNT(*)::int FROM treasury_corrections tc WHERE tc.association_id = a.id) AS correction_count,
+          (SELECT COALESCE(SUM(ABS(adjustment_amount)), 0) FROM treasury_corrections tc WHERE tc.association_id = a.id) AS correction_total
           FROM associations a LEFT JOIN LATERAL
-          (SELECT status, stripe_status, current_period_end FROM subscriptions WHERE association_id = a.id ORDER BY updated_at DESC LIMIT 1) s ON TRUE
+          (SELECT status, stripe_status, current_period_end, trial_ends_at, grace_ends_at, amount_cents, currency
+           FROM subscriptions WHERE association_id = a.id ORDER BY updated_at DESC LIMIT 1) s ON TRUE
           ORDER BY a.name LIMIT 200`),
         pool.query(`SELECT e.event, e.created_at, t.subject, t.alias FROM inbound_mail_events e
           JOIN inbound_mail_tickets t ON t.id = e.ticket_id ORDER BY e.created_at DESC LIMIT 100`),
         pool.query(`SELECT id, association_id, email, login_id, role, is_active, email_verified_at, created_at
           FROM users ORDER BY (role = 'president') DESC, created_at LIMIT 2000`),
+        safeQuery(`SELECT association_id, sender, subject, body_text, received_at, status, agents
+          FROM inbound_mail_tickets
+          WHERE association_id IS NOT NULL
+          ORDER BY received_at DESC LIMIT 500`),
+        safeQuery(`SELECT association_id, COUNT(*)::int AS correction_count,
+          COALESCE(SUM(ABS(adjustment_amount)), 0) AS correction_total
+          FROM treasury_corrections
+          GROUP BY association_id`),
+        safeQuery(`SELECT association_id, COUNT(*)::int AS handover_count
+          FROM office_handovers
+          GROUP BY association_id`),
+        safeQuery(`SELECT association_id,
+          COUNT(DISTINCT member_id) FILTER (
+            WHERE settlement_status <> 'rejected'
+              AND EXTRACT(YEAR FROM encaissement_at) = EXTRACT(YEAR FROM NOW())
+          )::int AS paid_member_count
+          FROM contributions
+          GROUP BY association_id`),
       ]);
       const accountsByAssociation = new Map();
       for (const user of users.rows) {
         if (!accountsByAssociation.has(user.association_id)) accountsByAssociation.set(user.association_id, []);
         accountsByAssociation.get(user.association_id).push(user);
       }
+      const ticketsByAssociation = new Map();
+      for (const ticket of crisisTickets.rows) {
+        if (!ticketsByAssociation.has(ticket.association_id)) ticketsByAssociation.set(ticket.association_id, []);
+        ticketsByAssociation.get(ticket.association_id).push(ticket);
+      }
+      const correctionsByAssociation = new Map(correctionStats.rows.map((row) => [row.association_id, row]));
+      const handoversByAssociation = new Map(handoverStats.rows.map((row) => [row.association_id, row]));
+      const contributionsByAssociation = new Map(contributionStats.rows.map((row) => [row.association_id, row]));
       const enriched = associations.rows.map((association) => {
         const accounts = accountsByAssociation.get(association.id) || [];
-        return { ...association, accounts, contact: accounts.find((account) => account.role === "president") || accounts[0] || null };
+        const correction = correctionsByAssociation.get(association.id)
+          || { correction_count: association.correction_count || 0, correction_total: association.correction_total || 0 };
+        const handover = handoversByAssociation.get(association.id)
+          || { handover_count: 0 };
+        const contribution = contributionsByAssociation.get(association.id)
+          || { paid_member_count: 0 };
+        const ticketList = ticketsByAssociation.get(association.id) || [];
+        const crisisFlags = [];
+        const strikeText = ticketList.map((ticket) => `${ticket.subject || ""} ${ticket.body_text || ""}`).join(" ").toLowerCase();
+        if (/\b(discorde|discord|tension|houleux|contest|menace)\w*/i.test(strikeText)) {
+          crisisFlags.push("CONTESTATION_ASSOCIATIVE");
+        }
+        const demissionCount = ticketList.filter((ticket) =>
+          /\b(demission|démission|demissions|démissions)\b/i.test(`${ticket.subject || ""} ${ticket.body_text || ""}`)
+        ).length;
+        if (demissionCount >= 2) {
+          crisisFlags.push("DEMISSIONS_MULTIPLES");
+        }
+        if ((handover.handover_count || 0) >= 2) {
+          crisisFlags.push("PASSATIONS_MULTIPLES");
+        }
+        if ((correction.correction_count || 0) > 0) {
+          crisisFlags.push("RECTIFICATION_FINANCIERE");
+        }
+        if (Number(contribution.paid_member_count || 0) >= 0
+            && Number(association.active_member_count || 0) - Number(contribution.paid_member_count || 0) >= 2) {
+          crisisFlags.push("COTISATIONS_POTENTIELLEMENT_NON_DECLAREES");
+        }
+        if (ticketList.some((ticket) => (ticket.agents || []).includes("security"))) {
+          crisisFlags.push("MAIL_HOULEUX_OU_SECURITE");
+        }
+        return {
+          ...association,
+          accounts,
+          contact: accounts.find((account) => account.role === "president") || accounts[0] || null,
+          is_test: isTestAssociation(association, accounts),
+          crisis_flags: crisisFlags,
+        };
       });
       return res.json({ counts: counts.rows, associations: enriched, events: events.rows });
     } catch (error) { return next(error); }
@@ -244,6 +336,220 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
       }
       return res.json({ checked: rows.rows.length, updated, failed });
     } catch (error) { return next(error); }
+  });
+
+  router.get("/associations/:associationId/history", async (req, res, next) => {
+    const associationId = String(req.params.associationId || "");
+    if (!uuidPattern.test(associationId)) {
+      return res.status(400).json({ error: "Identifiant d'association invalide." });
+    }
+    try {
+      const [associationResult, usersResult, subscriptionsResult, stripeResult, loginResult,
+        handoverResult, assignmentResult, correctionResult, memberResult, ticketResult] =
+        await Promise.all([
+          safeQuery(`SELECT id, name, created_at, updated_at, settings
+            FROM associations WHERE id = $1 LIMIT 1`, [associationId]),
+          safeQuery(`SELECT id, email, login_id, role, is_active, email_verified_at, created_at
+            FROM users WHERE association_id = $1 ORDER BY created_at DESC`, [associationId]),
+          safeQuery(`SELECT id, status, stripe_status, stripe_subscription_id, checkout_session_id,
+            amount_cents, currency, trial_ends_at, grace_ends_at, current_period_end,
+            created_at, updated_at, canceled_at
+            FROM subscriptions WHERE association_id = $1 ORDER BY updated_at DESC`, [associationId]),
+          safeQuery(`SELECT event_id, event_type, processed_at AS created_at
+            FROM stripe_events WHERE association_id = $1 ORDER BY processed_at DESC`, [associationId]),
+          safeQuery(`SELECT id, user_id, login_identifier, role, success, failure_reason,
+            ip_masked, location_label, device_summary, created_at
+            FROM login_events WHERE association_id = $1 ORDER BY created_at DESC LIMIT 300`, [associationId]),
+          safeQuery(`SELECT h.id, h.role_code, h.previous_member_id, h.new_member_id,
+            h.reason, h.handed_over_at AS created_at,
+            mp.first_name AS previous_first_name, mp.last_name AS previous_last_name,
+            mn.first_name AS new_first_name, mn.last_name AS new_last_name
+            FROM office_handovers h
+            LEFT JOIN members mp ON mp.id = h.previous_member_id AND mp.association_id = h.association_id
+            LEFT JOIN members mn ON mn.id = h.new_member_id AND mn.association_id = h.association_id
+            WHERE h.association_id = $1 ORDER BY h.handed_over_at DESC`, [associationId]),
+          safeQuery(`SELECT a.id, a.role_code, a.member_id, a.is_active, a.assigned_at, a.ended_at,
+            m.first_name, m.last_name
+            FROM office_role_assignments a
+            LEFT JOIN members m ON m.id = a.member_id AND m.association_id = a.association_id
+            WHERE a.association_id = $1 ORDER BY a.assigned_at DESC`, [associationId]),
+          safeQuery(`SELECT id, member_id, contribution_id, target_type, member_name, category,
+            currency, before_amount, adjustment_amount, after_amount, reason,
+            corrected_by_name, corrected_by_role, created_at
+            FROM treasury_corrections WHERE association_id = $1 ORDER BY created_at DESC LIMIT 500`, [associationId]),
+          safeQuery(`SELECT id, first_name, last_name, email, phone, status, member_login,
+            created_at, updated_at, last_login_at, archived_at
+            FROM members WHERE association_id = $1 ORDER BY created_at DESC`, [associationId]),
+          safeQuery(`SELECT t.id, t.subject, t.body_text, t.sender, t.status, t.agents,
+            t.received_at AS created_at,
+            (SELECT json_agg(json_build_object(
+              'event', e.event, 'created_at', e.created_at
+            ) ORDER BY e.created_at DESC)
+             FROM inbound_mail_events e WHERE e.ticket_id = t.id) AS events
+            FROM inbound_mail_tickets t
+            WHERE t.association_id = $1 ORDER BY t.received_at DESC`, [associationId]),
+        ]);
+
+      if (!associationResult.rows.length) {
+        return res.status(404).json({ error: "Association introuvable." });
+      }
+      const association = associationResult.rows[0];
+      const users = usersResult.rows;
+      const subscriptions = subscriptionsResult.rows;
+      const timeline = [];
+      const add = (at, type, title, detail, severity = "INFO") => {
+        if (!at) return;
+        const date = new Date(at);
+        if (Number.isNaN(date.getTime())) return;
+        timeline.push({ at: date.toISOString(), type, title, detail: String(detail || ""), severity });
+      };
+
+      add(association.created_at, "Compte & Rôles", "Association créée", association.name || "Association");
+      if (association.updated_at) add(association.updated_at, "Compte & Rôles", "Paramètres de l'association mis à jour", "Identité ou configuration modifiée");
+      for (const user of users) {
+        add(user.created_at, "Compte & Rôles", "Compte créé", `${user.email || user.login_id || "Compte"} · ${user.role || "rôle inconnu"} · ${user.is_active ? "actif" : "inactif"}`, user.is_active ? "OK" : "ALERTE");
+        if (!user.email_verified_at) add(user.created_at, "Sécurité / API", "E-mail non validé", user.email || user.login_id || "Compte", "ALERTE");
+      }
+      for (const subscription of subscriptions) {
+        add(subscription.created_at, "Abonnement & Stripe", "Abonnement enregistré", `${subscription.status || "statut inconnu"} · ${subscription.stripe_status || "Stripe non confirmé"}`, subscription.status === "active" ? "OK" : "ALERTE");
+        add(subscription.updated_at, "Abonnement & Stripe", "Abonnement mis à jour", `${subscription.status || "statut inconnu"} · ${subscription.stripe_status || "Stripe non confirmé"}`, subscription.status === "active" ? "OK" : "ALERTE");
+        if (subscription.canceled_at) add(subscription.canceled_at, "Abonnement & Stripe", "Abonnement annulé", "Lecture seule / annulation", "CRITIQUE");
+      }
+      for (const stripeEvent of stripeResult.rows) {
+        add(stripeEvent.created_at, "Abonnement & Stripe", "Événement Stripe", `${stripeEvent.event_type} · ${stripeEvent.event_id}`, stripeEvent.event_type === "invoice.payment_failed" ? "CRITIQUE" : "INFO");
+      }
+      for (const login of loginResult.rows) {
+        add(login.created_at, "Sécurité / API", login.success ? "Connexion réussie" : "Tentative de connexion échouée",
+          `${login.login_identifier || "Identifiant inconnu"} · ${login.role || "rôle inconnu"} · ${login.ip_masked || "IP masquée"} · ${login.device_summary || "appareil inconnu"} · ${login.failure_reason || ""}`,
+          login.success ? "OK" : "ALERTE");
+      }
+      for (const handover of handoverResult.rows) {
+        add(handover.created_at, "Compte & Rôles", "Passation de rôle",
+          `${handover.role_code} · ${[handover.previous_first_name, handover.previous_last_name].filter(Boolean).join(" ") || "ancien titulaire"} → ${[handover.new_first_name, handover.new_last_name].filter(Boolean).join(" ") || "nouveau titulaire"} · ${handover.reason || ""}`,
+          "ALERTE");
+      }
+      for (const assignment of assignmentResult.rows) {
+        add(assignment.assigned_at, "Compte & Rôles", "Rôle actif attribué",
+          `${assignment.role_code} · ${[assignment.first_name, assignment.last_name].filter(Boolean).join(" ") || "Membre"} · ${assignment.is_active ? "actif" : "terminé"}`,
+          assignment.is_active ? "OK" : "INFO");
+      }
+      for (const correction of correctionResult.rows) {
+        add(correction.created_at, "Audit & Finances", "Rectification financière sensible",
+          `${correction.member_name} · ${correction.before_amount} → ${correction.after_amount} ${correction.currency} · ${correction.reason} · ${correction.corrected_by_name || ""}`,
+          "CRITIQUE");
+      }
+      for (const member of memberResult.rows) {
+        add(member.created_at, "Compte & Rôles", "Membre ajouté",
+          `${[member.first_name, member.last_name].filter(Boolean).join(" ") || "Membre"} · ${member.email || member.member_login || "sans identifiant"} · ${member.status || "actif"}`,
+          "INFO");
+        if (member.last_login_at) add(member.last_login_at, "Compte & Rôles", "Connexion membre", `${[member.first_name, member.last_name].filter(Boolean).join(" ") || "Membre"}`, "OK");
+        if (member.archived_at) add(member.archived_at, "Compte & Rôles", "Membre archivé", `${[member.first_name, member.last_name].filter(Boolean).join(" ") || "Membre"}`, "ALERTE");
+      }
+      for (const ticket of ticketResult.rows) {
+        add(ticket.created_at, "Sécurité / API", "Échange e-mail",
+          `${ticket.subject} · ${ticket.sender} · ${ticket.status}`,
+          (ticket.agents || []).includes("security") ? "CRITIQUE" : "ALERTE");
+      }
+
+      const anomalies = [];
+      if (users.some((user) => !user.email_verified_at)) anomalies.push({ severity: "ALERTE", label: "E-mail non validé" });
+      if (subscriptions.some((subscription) => !subscription.stripe_status)) anomalies.push({ severity: "ALERTE", label: "Stripe non confirmé" });
+      if (correctionResult.rows.length) anomalies.push({ severity: "CRITIQUE", label: "Rectification financière sensible" });
+      if (ticketResult.rows.some((ticket) => (ticket.agents || []).includes("security"))) anomalies.push({ severity: "CRITIQUE", label: "Échange e-mail sensible" });
+
+      timeline.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+      return res.json({
+        association: {
+          id: association.id,
+          name: association.name,
+          created_at: association.created_at,
+          updated_at: association.updated_at,
+          is_test: isTestAssociation(association, users),
+        },
+        roles: users,
+        subscriptions,
+        members: memberResult.rows,
+        anomalies,
+        timeline,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.post("/associations/:associationId/test-observer", async (req, res, next) => {
+    const associationId = String(req.params.associationId || "");
+    if (!uuidPattern.test(associationId)) return res.status(400).json({ error: "Identifiant d'association invalide." });
+    try {
+      const [associationResult, usersResult, adminResult] = await Promise.all([
+        safeQuery("SELECT id, name FROM associations WHERE id = $1 LIMIT 1", [associationId]),
+        safeQuery("SELECT email, login_id, role FROM users WHERE association_id = $1", [associationId]),
+        safeQuery("SELECT email, login_id FROM users WHERE id = $1 LIMIT 1", [req.auth.sub]),
+      ]);
+      if (!associationResult.rows.length) return res.status(404).json({ error: "Association introuvable." });
+      if (!isTestAssociation(associationResult.rows[0], usersResult.rows)) {
+        return res.status(403).json({ error: "Rattachement observateur réservé aux associations de test." });
+      }
+      const adminEmail = String(adminResult.rows[0]?.email || adminResult.rows[0]?.login_id || "").trim().toLowerCase();
+      if (!adminEmail) return res.status(400).json({ error: "E-mail administrateur introuvable." });
+
+      const existing = await pool.query(
+        "SELECT id FROM members WHERE association_id = $1 AND LOWER(COALESCE(email, '')) = $2 LIMIT 1",
+        [associationId, adminEmail],
+      );
+      let member;
+      if (existing.rowCount) {
+        member = await pool.query(
+          `UPDATE members
+           SET status = 'test_observer',
+               details = COALESCE(details, '{}'::jsonb) || '{"observateur_super_admin":true}'::jsonb,
+               archived_at = NULL,
+               updated_at = NOW()
+           WHERE id = $1 AND association_id = $2
+           RETURNING id, first_name, last_name, email, member_login, status, details`,
+          [existing.rows[0].id, associationId],
+        );
+      } else {
+        member = await pool.query(
+          `INSERT INTO members
+            (association_id, first_name, last_name, email, member_login, status, details)
+           VALUES ($1, 'Admin', 'Observateur', $2, $3, 'test_observer',
+             '{"observateur_super_admin":true,"test_e2e":true}'::jsonb)
+           RETURNING id, first_name, last_name, email, member_login, status, details`,
+          [associationId, adminEmail, `admin-observateur-${associationId.slice(0, 8)}`],
+        );
+      }
+      return res.status(201).json({
+        member: member.rows[0],
+        login: { identifier: adminEmail, defaultPassword: "Muziki@2026" },
+        note: "Observateur ajouté sans privilèges de bureau.",
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.delete("/associations/:associationId/test-data", async (req, res, next) => {
+    const associationId = String(req.params.associationId || "");
+    if (!uuidPattern.test(associationId)) return res.status(400).json({ error: "Identifiant d'association invalide." });
+    try {
+      const [associationResult, usersResult] = await Promise.all([
+        safeQuery("SELECT id, name FROM associations WHERE id = $1 LIMIT 1", [associationId]),
+        safeQuery("SELECT email, login_id, role FROM users WHERE association_id = $1", [associationId]),
+      ]);
+      if (!associationResult.rows.length) return res.status(404).json({ error: "Association introuvable." });
+      if (!isTestAssociation(associationResult.rows[0], usersResult.rows)) {
+        return res.status(403).json({ error: "Suppression automatique réservée aux associations de test." });
+      }
+      const deleted = await pool.query(
+        "DELETE FROM associations WHERE id = $1 RETURNING id, name",
+        [associationId],
+      );
+      if (!deleted.rowCount) return res.status(404).json({ error: "Association introuvable." });
+      return res.json({ deleted: true, association: deleted.rows[0] });
+    } catch (error) {
+      return next(error);
+    }
   });
 
   router.get("/banner", async (_req, res, next) => {

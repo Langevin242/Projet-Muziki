@@ -43,6 +43,13 @@
 dist/
 .muziki_backups/
 
+!scripts/
+!scripts/e2e-argn-simulation.mjs
+!scripts/cleanup-e2e-argn.sql
+!artifacts/
+!artifacts/e2e-argn/
+!artifacts/e2e-argn/**
+
 node_modules/
 server/node_modules/
 dist/

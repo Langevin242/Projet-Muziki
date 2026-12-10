@@ -17,10 +17,14 @@ test("console super-admin : comptes sans secret, santé, test e-mail, annonce", 
   let banner = { message: "", active: false };
   pool.query = async (sql, args) => {
     if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role: "super_admin", session_version: 0 }] };
+    if (sql.includes("FROM associations a LEFT JOIN LATERAL")) return { rows: [{ id: associationId, name: "Asso", created_at: new Date().toISOString(), status: "trialing", stripe_status: null }] };
     if (sql.includes("trial_ends_at, grace_ends_at") && sql.includes("FROM subscriptions") && sql.includes("ORDER BY updated_at")) return { rowCount: 1, rows: [{ id: "s", status: "active", stripe_status: "active", trial_ends_at: null, grace_ends_at: null, current_period_end: null }] };
     if (sql.includes("GROUP BY alias")) return { rows: [] };
-    if (sql.includes("FROM associations a")) return { rows: [{ id: associationId, name: "Asso", created_at: new Date().toISOString(), status: "trialing", stripe_status: null }] };
     if (sql.includes("inbound_mail_events e")) return { rows: [] };
+    if (sql.includes("SELECT id, association_id, email, login_id, role, is_active, email_verified_at, created_at")) return { rows: [
+      { id: "a", association_id: associationId, email: "s@x.fr", login_id: "staff", role: "secretary", is_active: true, email_verified_at: new Date().toISOString() },
+      { id: "b", association_id: associationId, email: "p@x.fr", login_id: "pres", role: "president", is_active: true, email_verified_at: new Date().toISOString() },
+    ] };
     if (sql.includes("FROM users")) return { rows: [
       { id: "a", association_id: associationId, email: "s@x.fr", login_id: "staff", role: "secretary", is_active: true },
       { id: "b", association_id: associationId, email: "p@x.fr", login_id: "pres", role: "president", is_active: true },
@@ -63,6 +67,55 @@ test("console super-admin : comptes sans secret, santé, test e-mail, annonce", 
     assert.deepEqual(publicBanner, { active: true, message: "Maintenance" });
   } finally {
     if (savedUrl !== undefined) process.env.MUZIKI_PUBLIC_APP_URL = savedUrl;
+    pool.query = original;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("console super-admin : historique d'association chronologique et sans secret", async () => {
+  const original = pool.query;
+  const now = new Date().toISOString();
+  pool.query = async (sql, args) => {
+    if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role: "super_admin", session_version: 0 }] };
+    if (sql.includes("FROM subscriptions")) return { rowCount: 1, rows: [{ status: "active", stripe_status: "active", trial_ends_at: null, grace_ends_at: null, current_period_end: null }] };
+    if (sql.includes("FROM associations WHERE id = $1")) return { rowCount: 1, rows: [{ id: associationId, name: "Association Test E2E", created_at: now, updated_at: now }] };
+    if (sql.includes("FROM users WHERE association_id = $1")) return { rows: [
+      { id: userId, association_id: associationId, email: "president@muziki-test.fr", login_id: "president@muziki-test.fr", role: "president", is_active: true, email_verified_at: null, created_at: now },
+    ] };
+    if (sql.includes("FROM subscriptions WHERE association_id = $1")) return { rows: [
+      { id: "sub-1", status: "trialing", stripe_status: null, trial_ends_at: now, grace_ends_at: null, current_period_end: now, created_at: now, updated_at: now },
+    ] };
+    if (sql.includes("FROM stripe_events")) return { rows: [{ event_id: "evt-1", event_type: "invoice.payment_failed", created_at: now }] };
+    if (sql.includes("FROM login_events")) return { rows: [{ id: 1, login_identifier: "president@muziki-test.fr", role: "president", success: true, ip_masked: "127.0.0.xxx", device_summary: "Chrome · Linux", created_at: now }] };
+    if (sql.includes("FROM office_handovers")) return { rows: [] };
+    if (sql.includes("FROM office_role_assignments")) return { rows: [] };
+    if (sql.includes("FROM treasury_corrections")) return { rows: [
+      { id: "corr-1", member_name: "Membre Test", currency: "EUR", before_amount: 100, adjustment_amount: 10, after_amount: 110, reason: "Contestée", corrected_by_name: "Trésorier", corrected_by_role: "tresorier", created_at: now },
+    ] };
+    if (sql.includes("FROM members WHERE association_id = $1")) return { rows: [
+      { id: "member-1", first_name: "Membre", last_name: "Test", email: "membre@muziki-test.fr", status: "active", created_at: now },
+    ] };
+    if (sql.includes("FROM inbound_mail_tickets t")) return { rows: [
+      { id: "mail-1", subject: "Contestée", sender: "membre@muziki-test.fr", status: "draft", agents: ["security"], created_at: now },
+    ] };
+    throw new Error(`Unexpected query: ${sql}`);
+  };
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/super-admin/associations/${associationId}/history`, {
+      headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
+    });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.association.id, associationId);
+    assert.equal(data.association.is_test, true);
+    assert.ok(Array.isArray(data.roles));
+    assert.ok(Array.isArray(data.timeline));
+    assert.ok(data.timeline.length >= 4);
+    assert.ok(data.anomalies.some((anomaly) => anomaly.label.includes("E-mail")));
+    assert.ok(!JSON.stringify(data).includes("password_hash"));
+  } finally {
     pool.query = original;
     await new Promise((resolve) => server.close(resolve));
   }

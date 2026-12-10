@@ -1,0 +1,25 @@
+{
+  "timestamp": "2026-12-10T17:55:54.925Z",
+  "appUrl": "https://app.muziki.fr",
+  "apiUrl": "https://muziki-api-k69m.onrender.com",
+  "associationName": "Association des Ressortissants de Guinée à Nantes - ARGN (Test E2E)",
+  "associationId": "627739f8-99ad-4416-9e20-f18ccbef4467",
+  "balance": 875000,
+  "contributionCount": 35,
+  "totalCollected": 875000,
+  "recoveryRate": 70,
+  "pvCount": 1,
+  "messagesCount": 3,
+  "pricing": {
+    "amountCents": 599,
+    "currency": "eur",
+    "interval": "month"
+  },
+  "subscriptionStatus": {
+    "associationId": "627739f8-99ad-4416-9e20-f18ccbef4467",
+    "status": "trialing",
+    "trialEndsAt": "2027-01-09T17:52:38.941Z",
+    "graceEndsAt": null,
+    "currentPeriodEnd": null
+  }
+}

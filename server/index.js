@@ -959,7 +959,7 @@ app.post(["/api/members", "/api/membres"], async (req, res) => {
   }
 });
 // Source de vÃƒÂ©ritÃƒÂ© du tarif : jamais lu depuis le client.
-const SUBSCRIPTION_AMOUNT_CENTS = 599;
+const SUBSCRIPTION_AMOUNT_CENTS = 999;
 const SUBSCRIPTION_CURRENCY = "eur";
 
 app.get("/api/stripe/pricing", (_req, res) => {
