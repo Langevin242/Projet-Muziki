@@ -12,3 +12,30 @@ export function resolveApiConfig(value) {
     return { configured: true, baseUrl: "", error };
   }
 }
+
+export function resolveRuntimeApiConfig(value, locationLike) {
+  const buildConfig = resolveApiConfig(value);
+  if (buildConfig.configured) return buildConfig;
+
+  const hostname = String(locationLike?.hostname || "")
+    .trim()
+    .toLowerCase();
+
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]") {
+    return {
+      configured: true,
+      baseUrl: "http://localhost:8000",
+      error: "",
+    };
+  }
+
+  if (hostname === "app.muziki.fr" || hostname === "muzikigo.onrender.com") {
+    return {
+      configured: true,
+      baseUrl: "https://muziki-api-k69m.onrender.com",
+      error: "",
+    };
+  }
+
+  return buildConfig;
+}

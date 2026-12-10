@@ -34,3 +34,14 @@ test("retourne uniquement les routes internes réelles", () => {
   assert.deepEqual(getRoleRoute("member"), ["membre", "dashboard_membre"]);
   assert.equal(getRoleRoute("inconnu"), null);
 });
+
+test("inscription reste prioritaire lorsque view contient signup", () => {
+  assert.deepEqual(
+    parseAppEntryParams({ search: "?view=signup&auth=login&role=tresorier", hash: "" }),
+    { mode: "signup", role: "tresorier" },
+  );
+  assert.deepEqual(
+    parseAppEntryParams({ search: "?auth=signup&role=secretaire", hash: "" }),
+    { mode: "signup", role: "secretaire" },
+  );
+});

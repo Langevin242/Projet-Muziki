@@ -7,6 +7,7 @@ import { CoucheInstallationMuziki } from "./muzikiFeatures";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import { PasswordInput } from "./auth/PasswordInput";
 import { getRoleRoute, parseAppEntryParams } from "./auth/entryRouting";
+import { resolveRuntimeApiConfig } from "./auth/apiConfig";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
@@ -16,11 +17,21 @@ const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const API =
-  (typeof import.meta !== 'undefined' &&
-    import.meta.env &&
-    import.meta.env.VITE_API_URL) ||
-  '';
+const API_CONFIG =
+  typeof window !== 'undefined'
+    ? resolveRuntimeApiConfig(
+        typeof import.meta !== 'undefined' && import.meta.env
+          ? import.meta.env.VITE_API_URL
+          : '',
+        window.location,
+      )
+    : resolveRuntimeApiConfig(
+        typeof import.meta !== 'undefined' && import.meta.env
+          ? import.meta.env.VITE_API_URL
+          : '',
+        { hostname: '' },
+      );
+const API = API_CONFIG.baseUrl;
 const ENVIRONNEMENT_MUZIKI = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_MUZIKI_ENVIRONMENT) || ''
 ).trim().toUpperCase();
@@ -4536,7 +4547,11 @@ export default function App() {
                       setLoginFeedback(error.message);
                       return;
                     }
-                    setLoginFeedback('API indisponible. Connexion impossible ; aucune session locale n’est disponible.');
+                    setLoginFeedback(
+                      API
+                        ? `API indisponible sur ${API}. Connexion impossible ; aucune session locale n’est disponible.`
+                        : 'VITE_API_URL est absent du build. Connexion impossible ; aucune session locale n’est disponible.',
+                    );
                   }
                 }}
               >

@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { resolveApiConfig } from "./auth/apiConfig.js";
+import { resolveRuntimeApiConfig } from "./auth/apiConfig.js";
 
-const API_CONFIG = resolveApiConfig(import.meta.env?.VITE_API_URL);
+const API_CONFIG = resolveRuntimeApiConfig(
+  import.meta.env?.VITE_API_URL,
+  typeof window !== "undefined" ? window.location : { hostname: "" },
+);
 const API_BASE = API_CONFIG.baseUrl;
 const getApiAuthHeaders = () => {
   const context = typeof window !== "undefined" ? window.MUZIKI_AUTH_CONTEXT : null;

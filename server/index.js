@@ -49,12 +49,14 @@ const validMoneyAdjustment = (value) => Number.isFinite(value)
   && value !== 0
   && Math.abs(value) <= 999999999999.99
   && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
-const allowedOrigins = String(
-  process.env.CORS_ALLOWED_ORIGINS || "",
-)
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = [...new Set([
+  ...String(process.env.CORS_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+  "https://app.muziki.fr",
+  "https://muzikigo.onrender.com",
+])];
 
 app.use((req, res, next) => {
   const origin = req.get("origin");
