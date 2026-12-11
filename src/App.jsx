@@ -79,6 +79,14 @@ const formaterMonnaie = (value, currency = "EUR") =>
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
 
+const formaterMonnaieCompacte = (value, currency = "EUR") =>
+  new Intl.NumberFormat("fr-FR", {
+    style: "currency",
+    currency: ["EUR", "USD", "GBP", "XAF", "CDF"].includes(currency) ? currency : "EUR",
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(Number(value) || 0);
+
 const MOTIFS_PRET = [
   "Urgence familiale",
   "Frais médicaux",
@@ -2976,7 +2984,9 @@ export default function App() {
                         { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
                         { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', background: '#eff6ff' },
                         { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', background: '#ecfdf5' },
+                        { label: 'Total versé', value: formaterMonnaieCompacte(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), exact: formaterMonnaie(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), color: '#0f766e', background: '#f0fdfa' },
                         { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', background: '#f5f3ff' },
+                        { label: 'Alertes', value: Number(isLate) + Number(hasTwoAbsences) + unreadMessages.length, exact: `${Number(isLate) ? 'Cotisation en retard · ' : ''}${hasTwoAbsences ? 'Absences répétées · ' : ''}${unreadMessages.length} message(s) non lu(s)`, color: Number(isLate) + Number(hasTwoAbsences) + unreadMessages.length > 0 ? '#dc2626' : '#059669', background: Number(isLate) + Number(hasTwoAbsences) + unreadMessages.length > 0 ? '#fef2f2' : '#ecfdf5' },
                       ]}
                       menus={[
                         { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
@@ -3032,10 +3042,12 @@ export default function App() {
                 { key: 'documents', label: `Documents : ${docs.length}`, onClick: () => naviguer('president', 'odj_pv') },
               ]}
               metrics={[
-                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
+                { label: 'Solde du compte', value: formaterMonnaieCompacte(soldeCompte, deviseDefaut), exact: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
                 { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
                 { label: 'Membres à jour', value: membres.length > 0 ? membresAJour.length : 'Aucun membre', color: '#059669', background: '#ecfdf5' },
-                { label: 'Projection 30 jours', value: indicateurProjection, color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Projection 30 jours', value: activiteFinanciereDisponible ? formaterMonnaieCompacte(projection30j, deviseDefaut) : 'Aucune donnée', exact: indicateurProjection, color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Taux de recouvrement', value: indicateurRecouvrement, color: '#0f766e', background: '#f0fdfa' },
+                { label: 'Prêts / Alertes', value: `${prets.length} / ${unreadMessages.length}`, exact: `${prets.length} prêt(s) · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)} · ${unreadMessages.length} alerte(s)`, color: '#dc2626', background: '#fef2f2' },
               ]}
               menus={[
                 { key: 'dashboard', title: 'Tableau de bord présidentiel', description: 'Synthèse des membres, de la trésorerie et des indicateurs de santé.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('president', 'dashboard') },
@@ -3576,10 +3588,12 @@ export default function App() {
                 { key: 'messages', label: `${unreadMessages.length} notification(s)`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('tresorier', 'cotisations') },
               ]}
               metrics={[
-                { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
+                { label: 'Solde du compte', value: formaterMonnaieCompacte(soldeCompte, deviseDefaut), exact: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
                 { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
-                { label: 'Reste net', value: formaterMonnaie(resteNetEstime, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
-                { label: 'Dépenses', value: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+                { label: 'Reste net', value: formaterMonnaieCompacte(resteNetEstime, deviseDefaut), exact: formaterMonnaie(resteNetEstime, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Dépenses', value: formaterMonnaieCompacte(totalDepensesEnCours, deviseDefaut), exact: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+                { label: 'Membres à jour', value: `${membresAJour.length} / ${membres.length}`, exact: `${membresAJour.length} membre(s) à jour sur ${membres.length}`, color: '#059669', background: '#ecfdf5' },
+                { label: 'Prêts actifs', value: prets.length, exact: `${prets.length} prêt(s) · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, color: '#d97706', background: '#fffbeb' },
               ]}
               menus={[
                 {
@@ -3960,6 +3974,8 @@ export default function App() {
                 { label: 'Ordres du jour', value: ordresDuJour.length, color: '#2563eb', background: '#eff6ff' },
                 { label: 'Procès-verbaux', value: comptesRendus.length, color: '#0f766e', background: '#f0fdfa' },
                 { label: 'Absences suivies', value: absences.length, color: '#dc2626', background: '#fef2f2' },
+                { label: 'Documents', value: docs.length, color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Messages non lus', value: unreadMessages.length, color: unreadMessages.length > 0 ? '#d97706' : '#059669', background: unreadMessages.length > 0 ? '#fffbeb' : '#ecfdf5' },
               ]}
               menus={[
                 { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Historique des réunions, convocations, décisions et documents publiés.', actionLabel: 'Consulter les réunions', onClick: () => naviguer('secretaire', 'odj_pv') },

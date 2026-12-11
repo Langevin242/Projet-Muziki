@@ -18,6 +18,46 @@ export default function RoleModuleOverview({
 
   return (
     <section className="muziki-module-overview" aria-label={`Vue d'ensemble ${title}`}>
+      <style>{`
+        .muziki-module-metrics {
+          grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+          gap: 6px !important;
+          margin-bottom: 12px !important;
+        }
+        .muziki-kpi-card {
+          min-width: 0;
+          border-radius: 8px !important;
+          padding: 7px 6px !important;
+          text-align: center;
+          overflow: hidden;
+        }
+        .muziki-kpi-label {
+          font-size: 11px !important;
+          line-height: 1.15;
+          font-weight: 800;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .muziki-kpi-value {
+          min-width: 0;
+          margin-top: 3px;
+          color: #0f172a;
+          font-size: 15px !important;
+          line-height: 1.2;
+          font-weight: 900;
+          font-variant-numeric: tabular-nums;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        @media (max-width: 900px) {
+          .muziki-module-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+        }
+        @media (max-width: 520px) {
+          .muziki-module-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+      `}</style>
       <div
         className="muziki-ticker-wrap"
         style={{
@@ -136,18 +176,17 @@ export default function RoleModuleOverview({
         {metrics.map((metric) => (
           <div
             key={metric.label}
+            className="muziki-kpi-card"
+            title={metric.title || metric.exact || String(metric.value)}
             style={{
               background: metric.background || "#fff",
               border: `1px solid ${metric.color || accent}44`,
-              borderRadius: 12,
-              padding: "11px 10px",
-              textAlign: "center",
             }}
           >
-            <div style={{ color: metric.color || accent, fontSize: 10, fontWeight: 800 }}>
+            <div className="muziki-kpi-label" title={metric.label} style={{ color: metric.color || accent }}>
               {metric.label}
             </div>
-            <div style={{ color: "#0f172a", fontSize: 16, fontWeight: 900, marginTop: 4 }}>
+            <div className="muziki-kpi-value" title={metric.exact || String(metric.value)}>
               {metric.value}
             </div>
           </div>

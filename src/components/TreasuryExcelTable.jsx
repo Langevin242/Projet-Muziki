@@ -490,6 +490,33 @@ export default function TreasuryExcelTable({
           gap: 6px;
           margin-bottom: 8px;
         }
+        .muziki-finance-primary .muziki-kpi-card {
+          min-width: 0;
+          border-radius: 8px;
+          padding: 7px 6px;
+          text-align: center;
+          overflow: hidden;
+        }
+        .muziki-finance-primary .muziki-kpi-label {
+          font-size: 11px;
+          line-height: 1.15;
+          font-weight: 800;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .muziki-finance-primary .muziki-kpi-value {
+          min-width: 0;
+          margin-top: 3px;
+          color: #0f172a;
+          font-size: 15px;
+          line-height: 1.2;
+          font-weight: 900;
+          font-variant-numeric: tabular-nums;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
         .muziki-finance-details {
           display: flex;
           gap: 6px;
@@ -577,9 +604,9 @@ export default function TreasuryExcelTable({
 
       <div className="muziki-finance-primary" aria-label="Indicateurs financiers principaux">
         {primaryIndicators.map((indicator) => (
-          <div key={indicator.label} title={indicator.exact} style={{ background: indicator.background, borderRadius: 8, padding: "6px 7px", border: "1px solid #e2e8f0", minWidth: 0 }}>
-            <div style={{ color: indicator.color, fontSize: 11, lineHeight: 1.15, fontWeight: 800 }}>{indicator.label}</div>
-            <div style={{ color: "#0f172a", fontSize: 14, lineHeight: 1.2, fontWeight: 900, marginTop: 3, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{indicator.value}</div>
+          <div className="muziki-kpi-card" key={indicator.label} title={indicator.exact} style={{ background: indicator.background, border: "1px solid #e2e8f0" }}>
+            <div className="muziki-kpi-label" title={indicator.label} style={{ color: indicator.color }}>{indicator.label}</div>
+            <div className="muziki-kpi-value" title={indicator.exact}>{indicator.value}</div>
           </div>
         ))}
       </div>
