@@ -2414,16 +2414,16 @@ export default function App() {
         .muziki-ticker-wrap {
           position: relative;
           box-sizing: border-box;
+          width: 100%;
+          max-width: 100%;
           min-height: 42px;
           display: flex;
           align-items: center;
           overflow: hidden;
           contain: layout paint;
-          padding-inline: 16px;
+          padding-inline: 0;
           color: #f8fafc !important;
           background: #0f172a !important;
-          -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
-          mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
         }
         .muziki-ticker-wrap:hover .muziki-ticker-track,
         .muziki-ticker-wrap:focus-within .muziki-ticker-track {
@@ -3603,9 +3603,9 @@ export default function App() {
                   ],
                 },
               ]}
-            />
-            {sousPage === 'cotisations' && (
-              <TreasuryExcelTable
+            >
+              {sousPage === 'cotisations' && (
+                <TreasuryExcelTable
                 role="tresorier"
                 membres={membres}
                 historiqueCotisations={historiqueCotisations}
@@ -3658,11 +3658,12 @@ export default function App() {
                   chequeHolder: membre.nom,
                   chequeDate: new Date().toISOString().slice(0, 10),
                 })}
-                onRemettreEnBanque={remettreReglementEnBanque}
-                onSignalerChequeImpaye={signalerChequeImpaye}
-                onOuvrirRecu={ouvrirRecuEncaissement}
-              />
-            )}
+                  onRemettreEnBanque={remettreReglementEnBanque}
+                  onSignalerChequeImpaye={signalerChequeImpaye}
+                  onOuvrirRecu={ouvrirRecuEncaissement}
+                />
+              )}
+            </RoleModuleOverview>
 
             {sousPage === 'prets' && (
               <>

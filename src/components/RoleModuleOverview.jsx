@@ -21,6 +21,9 @@ export default function RoleModuleOverview({
       <div
         className="muziki-ticker-wrap"
         style={{
+          width: "100%",
+          maxWidth: "100%",
+          boxSizing: "border-box",
           overflow: "hidden",
           background: "#0f172a",
           color: "#f8fafc",

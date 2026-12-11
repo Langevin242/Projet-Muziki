@@ -88,6 +88,10 @@ export default function TreasuryExcelTable({
   const [drawerFiltre, setDrawerFiltre] = useState("tous");
   const [includeTestE2E, setIncludeTestE2E] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const deviseDemandee = String(devise || "").toUpperCase();
+  const deviseActive = ["EUR", "USD", "GBP", "XAF", "CDF"].includes(deviseDemandee)
+    ? deviseDemandee
+    : "EUR";
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -106,7 +110,7 @@ export default function TreasuryExcelTable({
     };
   }, [drawerOpen]);
 
-  const formatExact = (value) => formaterMonnaie(Number(value) || 0, devise);
+  const formatExact = (value) => formaterMonnaie(Number(value) || 0, deviseActive);
   const formatCompact = (value) => {
     const amount = Number(value) || 0;
     const sign = amount < 0 ? "-" : "";
@@ -119,7 +123,7 @@ export default function TreasuryExcelTable({
           : absolute >= 1000
             ? `${(absolute / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} k`
             : absolute.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-    return `${sign}${compact} ${devise}`;
+    return `${sign}${compact} ${deviseActive}`;
   };
 
   const lignes = useMemo(() => {
@@ -384,9 +388,9 @@ export default function TreasuryExcelTable({
     try {
       const XLSX = await import("xlsx");
       const workbook = XLSX.utils.book_new();
-      const moneyFormat = devise === "EUR"
+      const moneyFormat = deviseActive === "EUR"
         ? '#,##0.00 [$€-40C]'
-        : `#,##0.00 "${devise}"`;
+        : `#,##0.00 "${deviseActive}"`;
       const summaryHeader = ["Membre", "Dette à date", "Statut", "Cotisations mensuelles", "Total cotisé", "Action / Observation"];
       const summaryRows = lignesSansE2E.map((ligne) => [
         ligne.nom,
@@ -660,13 +664,24 @@ export default function TreasuryExcelTable({
                 </td>
                 <td data-label="Total cotisé" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.total)}</td>
                 <td data-label="Action" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "center" }}>
-                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "center" }}>
+                  <div style={{ display: "flex", gap: 4, flexWrap: "nowrap", justifyContent: "center", alignItems: "center" }}>
                     <button type="button" onClick={() => setDrawerOpen(true)} style={{ border: "1px solid #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Inspecter</button>
-                    {role === "tresorier" && onEncaisser && (
-                      <button type="button" onClick={() => onEncaisser(ligne.raw)} style={{ border: "1px solid #047857", borderRadius: 7, background: "#ecfdf5", color: "#047857", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Encaisser</button>
-                    )}
-                    {role === "tresorier" && onRectifierSolde && (
-                      <button type="button" onClick={() => onRectifierSolde(ligne)} style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fffbeb", color: "#92400e", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Rectifier</button>
+                    {role === "tresorier" && (onEncaisser || onRectifierSolde) && (
+                      <select
+                        aria-label={`Plus d'actions pour ${ligne.nom}`}
+                        value=""
+                        onChange={(event) => {
+                          const action = event.target.value;
+                          event.target.value = "";
+                          if (action === "encaisser") onEncaisser?.(ligne.raw);
+                          if (action === "rectifier") onRectifierSolde?.(ligne);
+                        }}
+                        style={{ width: 28, minWidth: 28, height: 28, border: "1px solid #94a3b8", borderRadius: 7, background: "#f8fafc", color: "#334155", cursor: "pointer", fontWeight: 900, textOverflow: "clip", padding: "0 4px" }}
+                      >
+                        <option value="" disabled>•••</option>
+                        {onEncaisser && <option value="encaisser">Encaisser</option>}
+                        {onRectifierSolde && <option value="rectifier">Rectifier</option>}
+                      </select>
                     )}
                   </div>
                 </td>
