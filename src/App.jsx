@@ -2978,7 +2978,15 @@ export default function App() {
                       role="Membre"
                       accent={colors.membre.primary}
                       title={`Espace de ${sessionMembreActive.nom}`}
-                      ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
+                      ticker={`${isLate ? 'Cotisations non à jour' : 'Cotisations à jour'} /// ${reunionText}`}
+                      tickerItems={[
+                        { key: 'member-status', label: isLate ? 'Statut : cotisations non à jour' : 'Statut : cotisations à jour', alert: isLate, onClick: () => naviguer('membre', 'dashboard_membre') },
+                        { key: 'member-contributions', label: `Total cotisé : ${formaterMonnaie(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut)}`, onClick: () => naviguer('membre', 'dashboard_membre') },
+                        { key: 'member-debt', label: `Dette à date : ${formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut)}` },
+                        { key: 'member-loans', label: `Prêts en cours : ${formaterMonnaie(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut)}` },
+                        { key: 'member-activity', label: reunionText },
+                        { key: 'member-alerts', label: `${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? () => document.getElementById('messagerie-intermembres')?.scrollIntoView({ behavior: 'smooth' }) : undefined },
+                      ]}
                       onTickerClick={unreadMessages.length ? () => document.getElementById('messagerie-intermembres')?.scrollIntoView({ behavior: 'smooth' }) : undefined}
                       metrics={[
                         { label: 'Ma dette à date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
@@ -3035,11 +3043,14 @@ export default function App() {
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               tickerItems={[
-                { key: 'messages', label: `${unreadMessages.length} notification(s) du bureau`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('president', 'dashboard') },
-                { key: 'solde', label: `Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'recouvrement', label: `Recouvrement : ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'prets', label: `Prêts en cours : ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'documents', label: `Documents : ${docs.length}`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'treasury-balance', label: `Trésorerie · Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'treasury-recovery', label: `Trésorerie · Recouvrement : ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'treasury-expenses', label: `Trésorerie · Dépenses : ${formaterMonnaie(totalDepensesEnCours, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'governance-odj', label: `Gouvernance · ODJ : ${ordresDuJour.length}`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'governance-pv', label: `Gouvernance · PV : ${comptesRendus.length}`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'governance-documents', label: `Gouvernance · Documents : ${docs.length}`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'members-summary', label: `Membres · ${membres.length} inscrits · ${membresAJour.length} à jour · ${membresNonAJour.length} en retard`, onClick: () => naviguer('president', 'dashboard') },
+                { key: 'president-alerts', label: `${unreadMessages.length} alerte(s) / validation(s) en attente`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('president', 'dashboard') },
               ]}
               metrics={[
                 { label: 'Solde du compte', value: formaterMonnaieCompacte(soldeCompte, deviseDefaut), exact: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
@@ -3967,7 +3978,15 @@ export default function App() {
               role="Secrétaire"
               accent={colors.secretaire.primary}
               title="Administration et vie associative"
-              ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${membres.length} membre(s) actifs /// ${ordresDuJour.length} ordre(s) du jour /// ${comptesRendus.length} procès-verbal(aux) /// Prochaine réunion : ${dateReunion}`}
+              ticker={`${ordresDuJour.length} ordre(s) du jour /// ${comptesRendus.length} procès-verbal(aux) /// ${docs.length} document(s)`}
+              tickerItems={[
+                { key: 'secretariat-odj', label: `Secrétariat · ODJ : ${ordresDuJour.length}`, onClick: () => naviguer('secretaire', 'odj_pv') },
+                { key: 'secretariat-pv', label: `Secrétariat · PV : ${comptesRendus.length}`, onClick: () => naviguer('secretaire', 'odj_pv') },
+                { key: 'secretariat-documents', label: `Secrétariat · Documents : ${docs.length}`, onClick: () => naviguer('secretaire', 'docs') },
+                { key: 'secretariat-meeting', label: `Prochaine réunion : ${dateReunion}`, onClick: () => naviguer('secretaire', 'odj_pv') },
+                { key: 'secretariat-presence', label: `Présences / absences suivies : ${absences.length}`, onClick: () => naviguer('secretaire', 'membres') },
+                { key: 'secretariat-messages', label: `${unreadMessages.length} message(s) à traiter`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : undefined },
+              ]}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
                 { label: 'Membres actifs', value: membres.length, color: colors.secretaire.text, background: colors.secretaire.bg },

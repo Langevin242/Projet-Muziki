@@ -19,6 +19,12 @@ export default function RoleModuleOverview({
   return (
     <section className="muziki-module-overview" aria-label={`Vue d'ensemble ${title}`}>
       <style>{`
+        .muziki-ticker-group {
+          display: flex;
+          flex: 0 0 auto;
+          width: max-content;
+          align-items: center;
+        }
         .muziki-module-metrics {
           grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
           gap: 6px !important;
@@ -74,29 +80,34 @@ export default function RoleModuleOverview({
       >
         <div className="muziki-ticker-track" style={{ paddingLeft: 0 }}>
           {Array.isArray(tickerItems) && tickerItems.length > 0
-            ? tickerItems.map((item) => (
-                <button
-                  key={item.key || item.label}
-                  type="button"
-                  onClick={item.onClick || onTickerClick}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    boxSizing: "border-box",
-                    padding: "10px 14px",
-                    whiteSpace: "nowrap",
-                    border: 0,
-                    borderRight: "1px solid #334155",
-                    background: "transparent",
-                    color: "inherit",
-                    font: "inherit",
-                    cursor: "pointer",
-                    fontWeight: item.alert ? 900 : 700,
-                    textAlign: "left",
-                  }}
-                >
-                  {item.alert ? "⚠ " : "• "}{item.label}
-                </button>
+            ? [0, 1].map((copyIndex) => (
+                <div key={copyIndex} className="muziki-ticker-group" aria-hidden={copyIndex === 1 ? "true" : undefined}>
+                  {tickerItems.map((item) => (
+                    <button
+                      key={`${copyIndex}-${item.key || item.label}`}
+                      type="button"
+                      tabIndex={copyIndex === 1 ? -1 : undefined}
+                      onClick={copyIndex === 0 ? item.onClick || onTickerClick : undefined}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        boxSizing: "border-box",
+                        padding: "10px 14px",
+                        whiteSpace: "nowrap",
+                        border: 0,
+                        borderRight: "1px solid #334155",
+                        background: "transparent",
+                        color: "inherit",
+                        font: "inherit",
+                        cursor: copyIndex === 0 ? "pointer" : "default",
+                        fontWeight: item.alert ? 900 : 700,
+                        textAlign: "left",
+                      }}
+                    >
+                      {item.alert ? "⚠ " : "• "}{item.label}
+                    </button>
+                  ))}
+                </div>
               ))
             : (
                 <button
