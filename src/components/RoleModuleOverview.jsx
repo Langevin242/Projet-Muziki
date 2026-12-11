@@ -5,12 +5,14 @@ export default function RoleModuleOverview({
   accent,
   title,
   ticker,
+  tickerItems,
   metrics,
   menus,
   onOpenSettings,
   onExport,
   onArchive,
   onTickerClick,
+  children,
 }) {
   const [openMenu, setOpenMenu] = useState("");
 
@@ -28,27 +30,54 @@ export default function RoleModuleOverview({
         }}
       >
         <div className="muziki-ticker-track" style={{ paddingLeft: 0 }}>
-          <button
-            type="button"
-            onClick={onTickerClick}
-            style={{
-              display: "block",
-              boxSizing: "border-box",
-              padding: "10px 14px",
-              width: "100%",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              border: 0,
-              background: "transparent",
-              color: "inherit",
-              font: "inherit",
-              cursor: onTickerClick ? "pointer" : "default",
-              textAlign: "left",
-            }}
-          >
-            {ticker}
-          </button>
+          {Array.isArray(tickerItems) && tickerItems.length > 0
+            ? tickerItems.map((item) => (
+                <button
+                  key={item.key || item.label}
+                  type="button"
+                  onClick={item.onClick || onTickerClick}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    boxSizing: "border-box",
+                    padding: "10px 14px",
+                    whiteSpace: "nowrap",
+                    border: 0,
+                    borderRight: "1px solid #334155",
+                    background: "transparent",
+                    color: "inherit",
+                    font: "inherit",
+                    cursor: "pointer",
+                    fontWeight: item.alert ? 900 : 700,
+                    textAlign: "left",
+                  }}
+                >
+                  {item.alert ? "⚠ " : "• "}{item.label}
+                </button>
+              ))
+            : (
+                <button
+                  type="button"
+                  onClick={onTickerClick}
+                  style={{
+                    display: "block",
+                    boxSizing: "border-box",
+                    padding: "10px 14px",
+                    width: "100%",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    border: 0,
+                    background: "transparent",
+                    color: "inherit",
+                    font: "inherit",
+                    cursor: onTickerClick ? "pointer" : "default",
+                    textAlign: "left",
+                  }}
+                >
+                  {ticker}
+                </button>
+              )}
         </div>
       </div>
 
@@ -121,6 +150,12 @@ export default function RoleModuleOverview({
           </div>
         ))}
       </div>
+
+      {children && (
+        <div style={{ marginBottom: 14 }}>
+          {children}
+        </div>
+      )}
 
       <div className="muziki-module-accordions" style={{ display: "grid", gap: 9 }}>
         {menus.slice(0, 4).map((menu) => {

@@ -33,6 +33,7 @@ test("les paramètres et l'export exigent le rôle courant et la bonne associati
     if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role, session_version: sessionVersion }] };
     if (sql.includes("FROM subscriptions")) return { rowCount: 1, rows: [{ status: "active" }] };
     if (sql.includes("SELECT name, settings")) return { rowCount: 1, rows: [associations[params[0]]] };
+    if (sql.includes("SELECT settings FROM associations")) return { rowCount: 1, rows: [{ settings: associations[params[0]]?.settings || {} }] };
     if (sql.includes("SELECT role, email FROM users")) return { rows: [{ role: "president", email: "a@example.org" }] };
     if (sql.includes("SELECT role, email, is_active, created_at FROM users")) return { rows: [{ role: "president", email: "a@example.org", is_active: true }] };
     if (/SELECT \* FROM (members|contributions|transactions|minutes)/.test(sql)) {
@@ -108,6 +109,11 @@ test("les paramètres et l'export exigent le rôle courant et la bonne associati
     });
     assert.equal(response.status, 200);
     assert.equal(sessionVersion, 0);
+    response = await request("/api/association/settings", legacyToken, { "Content-Type": "application/json" }, {
+      method: "PUT",
+      body: JSON.stringify({ name: "Association A", presidentName: "Président", country: "France", currency: "XAF", contribution: 5, accounts: { president: { email: "a@example.org", password: "" }, treasurer: {}, secretaire: {} } }),
+    });
+    assert.equal(response.status, 409);
     response = await request("/api/association/settings", legacyToken);
     assert.equal(response.status, 200);
     response = await request("/api/association/settings", token(), { "Content-Type": "application/json" }, {

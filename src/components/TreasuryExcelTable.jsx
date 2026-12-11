@@ -40,6 +40,22 @@ function appliquerRectifications(cotisations, corrections, member) {
   return cotisations;
 }
 
+function csvCell(value) {
+  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+}
+
+function downloadBlob(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export default function TreasuryExcelTable({
   membres,
   historiqueCotisations,
@@ -62,28 +78,49 @@ export default function TreasuryExcelTable({
   onRemettreEnBanque,
   onSignalerChequeImpaye,
   onOuvrirRecu,
+  role = "tresorier",
 }) {
   const [recherche, setRecherche] = useState("");
   const [filtre, setFiltre] = useState("tous");
   const [tri, setTri] = useState("nom");
-  const [agrandi, setAgrandit] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerRecherche, setDrawerRecherche] = useState("");
+  const [drawerFiltre, setDrawerFiltre] = useState("tous");
+  const [includeTestE2E, setIncludeTestE2E] = useState(false);
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setAgrandit(false);
+      if (event.key === "Escape") setDrawerOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {
-    if (!agrandi) return undefined;
+    if (!drawerOpen) return undefined;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [agrandi]);
+  }, [drawerOpen]);
+
+  const formatExact = (value) => formaterMonnaie(Number(value) || 0, devise);
+  const formatCompact = (value) => {
+    const amount = Number(value) || 0;
+    const sign = amount < 0 ? "-" : "";
+    const absolute = Math.abs(amount);
+    const compact =
+      absolute >= 1000000000
+        ? `${(absolute / 1000000000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Md`
+        : absolute >= 1000000
+          ? `${(absolute / 1000000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} M`
+          : absolute >= 1000
+            ? `${(absolute / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} k`
+            : absolute.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+    return `${sign}${compact} ${devise}`;
+  };
 
   const lignes = useMemo(() => {
     const maintenant = new Date();
@@ -93,63 +130,144 @@ export default function TreasuryExcelTable({
     const cibleAnnuelle = montantMensuel * moisEcoules;
     const baremeDefini = montantMensuel > 0;
     return (membres || []).map((membre, index) => {
-      const nom = getNomMembre(membre, index);
+      const nomFallback = getNomMembre(membre, index);
+      let prenom = String(membre?.prenom || membre?.first_name || "").trim();
+      let nomFamille = String(membre?.nom || membre?.last_name || "").trim();
+      if (!prenom && !nomFamille && nomFallback) {
+        const parts = String(nomFallback).trim().split(/\s+/);
+        prenom = parts.length > 1 ? parts.slice(0, -1).join(" ") : "";
+        nomFamille = parts.length > 1 ? parts.at(-1) : parts[0] || "";
+      }
+      const nom = `${prenom} ${nomFamille.toUpperCase()}`.trim() || String(nomFallback || `Membre ${index + 1}`);
+      const matricule = String(membre?.matricule || membre?.details?.matricule || "").trim()
+        || `M-${String(membre?.id || "").slice(0, 8).toUpperCase() || String(index + 1).padStart(4, "0")}`;
       const cotisations = appliquerRectifications(
-        sommesParType(historiqueCotisations, membre, nom, annee),
+        sommesParType(historiqueCotisations, membre, nomFallback, annee),
         corrections,
         membre,
       );
       const soldeTotal = appliquerRectifications(
-        sommesParType(historiqueCotisations, membre, nom, 0),
+        sommesParType(historiqueCotisations, membre, nomFallback, 0),
         corrections,
         membre,
       ).total;
       const emprunts = (prets || [])
-        .filter((pret) => normaliser(pret?.nom_membre ?? pret?.membreNom ?? pret?.member) === normaliser(nom))
+        .filter((pret) => normaliser(pret?.nom_membre ?? pret?.membreNom ?? pret?.member) === normaliser(nomFallback))
         .reduce((total, pret) => total + (Number(pret?.montant ?? pret?.amount) || 0), 0);
       const presenceMembre = (absences || []).filter((item) => {
         const itemId = item?.membreId ?? item?.memberId ?? item?.membre_id ?? item?.member_id;
         if (itemId != null && membre?.id != null) return String(itemId) === String(membre.id);
-        return normaliser(item?.nom_membre ?? item?.membreNom ?? item?.nom) === normaliser(nom);
+        return normaliser(item?.nom_membre ?? item?.membreNom ?? item?.nom) === normaliser(nomFallback);
       });
-      const dette = baremeDefini
-        ? Math.max(0, cibleAnnuelle - cotisations.mensuelles)
-        : null;
+      const dette = baremeDefini ? Math.max(0, cibleAnnuelle - cotisations.mensuelles) : null;
+      const avance = baremeDefini ? Math.max(0, cotisations.mensuelles - cibleAnnuelle) : 0;
       const pourcentageDette = baremeDefini
-        ? Math.min(100, Math.round((dette / cibleAnnuelle) * 100))
+        ? Math.min(100, Math.round(((dette || 0) / cibleAnnuelle) * 100))
         : null;
+      const isDemit = ["demissionnaire", "démissionnaire", "demission", "démission", "retired", "resigned"]
+        .includes(normaliser(membre?.statut ?? membre?.status));
       const aJour = baremeDefini ? dette === 0 : null;
       const presences = presenceMembre.filter((item) => normaliser(item?.statut ?? item?.type) === "present").length;
       const eligible = baremeDefini && aJour === true && emprunts === 0;
-      const eligibiliteMotif = !baremeDefini
-        ? "Montant mensuel non configuré"
-        : aJour !== true
-          ? "Cotisations mensuelles en retard"
-          : emprunts > 0
-            ? "Prêt ou dette en cours"
-            : "À jour, sans prêt en cours";
+      const echeanceImminente = !isDemit && baremeDefini && dette > 0 && dette <= montantMensuel;
+      const status = isDemit
+        ? "Démissionnaire"
+        : aJour === true
+          ? "À jour"
+          : echeanceImminente
+            ? "Échéance imminente"
+            : baremeDefini
+              ? "En retard"
+              : "Non calculé";
+      const rectifications = (corrections || [])
+        .filter((correction) => String(correction?.member_id ?? "") === String(membre?.id ?? ""));
+      const rectificationTotal = rectifications.reduce((sum, correction) => sum + (Number(correction?.adjustment_amount) || 0), 0);
+      const entries = (historiqueCotisations || []).filter((item) => {
+        const itemId = item?.membreId ?? item?.memberId ?? item?.member_id ?? item?.membre_id;
+        if (itemId != null && membre?.id != null) return String(itemId) === String(membre.id);
+        return normaliser(item?.membreNom ?? item?.member ?? item?.nom_membre) === normaliser(nomFallback);
+      });
+      const months = [...new Set(entries.map((item) => {
+        const month = item?.mois ?? item?.month;
+        if (month) return String(month);
+        const date = item?.encaissementAt ?? item?.date ?? item?.paid_at;
+        if (date) {
+          const parsed = new Date(date);
+          if (!Number.isNaN(parsed.getTime())) return parsed.toLocaleDateString("fr-FR", { month: "short", year: "numeric" });
+        }
+        return "";
+      }).filter(Boolean))];
+      const modes = [...new Set(entries.map((item) => {
+        const location = normaliser(item?.paymentLocation ?? item?.payment_location);
+        if (location === "cash") return "Espèces";
+        if (location === "cheque") return "Chèque";
+        if (location === "bank") return "Virement";
+        const mode = String(item?.mode ?? item?.paymentMethod ?? item?.payment_method ?? "").trim();
+        if (mode) return mode;
+        return "Non renseigné";
+      }))];
+      const firstRectification = [...rectifications].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))[0];
+      const soldeInitial = firstRectification
+        ? Number(firstRectification.before_amount) || 0
+        : 0;
+      const latestEntryDate = entries
+        .map((item) => item?.encaissementAt ?? item?.date ?? item?.paid_at)
+        .filter(Boolean)
+        .map((date) => new Date(date))
+        .filter((date) => !Number.isNaN(date.getTime()))
+        .sort((a, b) => b - a)[0];
+      const latestCorrectionDate = rectifications
+        .map((item) => item?.created_at)
+        .filter(Boolean)
+        .map((date) => new Date(date))
+        .filter((date) => !Number.isNaN(date.getTime()))
+        .sort((a, b) => b - a)[0];
       return {
         id: membre?.id ?? `${nom}-${index}`,
+        raw: membre,
         nom,
+        nomFallback,
+        matricule,
+        telephone: String(membre?.telephone || membre?.phone || "").trim(),
+        email: String(membre?.email || "").trim(),
+        statut: status,
         dette,
         aJour,
+        echeanceImminente,
         eligible,
-        eligibiliteMotif,
         pourcentageDette,
+        soldeInitial,
         soldeTotal,
         ...cotisations,
+        attendu,
+        avance,
         presences,
         reunions: presenceMembre.length,
         baremeDefini,
         emprunts,
+        rectificationTotal,
+        rectifications,
+        months,
+        modes,
+        latestEntryDate,
+        latestCorrectionDate,
       };
     });
   }, [absences, corrections, getNomMembre, historiqueCotisations, membres, montantAttendu, prets]);
 
-  const lignesVisibles = lignes.filter((ligne) => {
-    if (recherche && !normaliser(ligne.nom).includes(normaliser(recherche))) return false;
+  const isTestMember = (ligne) =>
+    [ligne.nom, ligne.nomFallback, ligne.matricule, ligne.raw?.name, ligne.email]
+      .map(normaliser)
+      .some((value) => value.includes("test") || value.includes("e2e") || value.includes("argn") || value.includes("demonstration"));
+
+  const lignesSansE2E = lignes.filter((ligne) => includeTestE2E || !isTestMember(ligne));
+  const lignesVisibles = lignesSansE2E.filter((ligne) => {
+    const haystack = normaliser(`${ligne.nom} ${ligne.matricule} ${ligne.telephone} ${ligne.email}`);
+    if (recherche && !haystack.includes(normaliser(recherche))) return false;
     if (filtre === "a_jour") return ligne.aJour === true;
-    if (filtre === "retard") return ligne.aJour === false;
+    if (filtre === "retard") return ligne.statut === "En retard" || ligne.echeanceImminente;
+    if (filtre === "imminent") return ligne.echeanceImminente;
+    if (filtre === "demissionnaire") return ligne.statut === "Démissionnaire";
     if (filtre === "eligible") return ligne.eligible === true;
     return true;
   }).sort((a, b) => {
@@ -158,7 +276,188 @@ export default function TreasuryExcelTable({
     return normaliser(a.nom).localeCompare(normaliser(b.nom));
   });
 
-  const format = (value) => formaterMonnaie(Number(value) || 0, devise);
+  const lignesDrawer = lignesSansE2E.filter((ligne) => {
+    const haystack = normaliser(`${ligne.nom} ${ligne.matricule} ${ligne.telephone} ${ligne.email}`);
+    if (drawerRecherche && !haystack.includes(normaliser(drawerRecherche))) return false;
+    if (drawerFiltre === "a_jour") return ligne.statut === "À jour";
+    if (drawerFiltre === "retard") return ligne.statut === "En retard";
+    if (drawerFiltre === "imminent") return ligne.statut === "Échéance imminente";
+    if (drawerFiltre === "demissionnaire") return ligne.statut === "Démissionnaire";
+    return true;
+  });
+
+  const baremeDefini = lignes.length > 0 && lignes.every((line) => line.baremeDefini);
+  const detteTotale = lignes.reduce((sum, line) => sum + (line.dette || 0), 0);
+  const detteMoyenne = lignes.length ? detteTotale / lignes.length : 0;
+  const recouvrement = lignes.reduce((sum, line) => sum + line.mensuelles, 0);
+  const aJour = lignes.filter((line) => line.aJour === true).length;
+  const enRetard = lignes.filter((line) => line.statut === "En retard").length;
+  const enImminent = lignes.filter((line) => line.echeanceImminente).length;
+  const enAvance = lignes.filter((line) => line.avance > 0).length;
+  const eligibles = lignes.filter((line) => line.eligible).length;
+  const recettes = lignes.reduce((sum, line) => sum + line.total, 0);
+  const depensesExercice = (depenses || [])
+    .filter((item) => !item.date || Number(new Date(item.date).getFullYear()) === new Date().getFullYear())
+    .reduce((sum, item) => sum + (Number(item.montant ?? item.amount) || 0), 0);
+  const resultat = recettes - depensesExercice;
+  const plus = [...lignes].sort((a, b) => b.total - a.total)[0];
+  const moins = [...lignes].sort((a, b) => a.total - b.total)[0];
+  const tresorerieTotale = Number(soldeCompte) + Number(caisseEspeces) + Number(chequesEnPortefeuille) + Number(soldeEpargne) + Number(caisseActivite);
+  const horsCaisseActivite = Number(soldeCompte) + Number(caisseEspeces) + Number(chequesEnPortefeuille) + Number(soldeEpargne);
+
+  const primaryIndicators = [
+    { label: "Trésorerie totale", value: formatCompact(tresorerieTotale), exact: formatExact(tresorerieTotale), background: "#ede9fe", color: "#6d28d9" },
+    { label: "Compte courant", value: formatCompact(soldeCompte), exact: formatExact(soldeCompte), background: "#dbeafe", color: "#1d4ed8" },
+    { label: "Dette à date", value: baremeDefini ? formatCompact(detteTotale) : "Non calculée", exact: baremeDefini ? formatExact(detteTotale) : "Configurez le montant mensuel attendu", background: "#fee2e2", color: "#b91c1c" },
+    { label: "Recettes", value: formatCompact(recettes), exact: formatExact(recettes), background: "#dcfce7", color: "#166534" },
+    { label: "Dépenses", value: formatCompact(depensesExercice), exact: formatExact(depensesExercice), background: "#ffedd5", color: "#9a3412" },
+    { label: "Membres à jour / retard", value: `${aJour} / ${enRetard + enImminent}`, exact: `${aJour} à jour · ${enRetard} en retard · ${enImminent} imminente(s)`, background: "#eff6ff", color: "#1d4ed8" },
+  ];
+
+  const detailIndicators = [
+    { label: "Caisse espèces", value: formatCompact(caisseEspeces), exact: formatExact(caisseEspeces) },
+    { label: "Chèques en portefeuille", value: formatCompact(chequesEnPortefeuille), exact: formatExact(chequesEnPortefeuille) },
+    { label: "Compte épargne", value: formatCompact(soldeEpargne), exact: formatExact(soldeEpargne) },
+    { label: "Caisse d'activité", value: formatCompact(caisseActivite), exact: formatExact(caisseActivite) },
+    { label: "Dette moyenne", value: baremeDefini ? formatCompact(detteMoyenne) : "Non calculée", exact: baremeDefini ? formatExact(detteMoyenne) : "Configurez le montant mensuel attendu" },
+    { label: "Cotisations de l'exercice", value: formatCompact(recouvrement), exact: formatExact(recouvrement) },
+    { label: "Membres en avance", value: String(enAvance), exact: `${enAvance} membre(s)` },
+    { label: "Résultat", value: formatCompact(resultat), exact: formatExact(resultat) },
+    { label: "Plus cotisé", value: plus ? `${plus.nom} · ${formatCompact(plus.total)}` : "Aucune donnée", exact: plus ? `${plus.nom} · ${formatExact(plus.total)}` : "Aucune donnée" },
+    { label: "Moins cotisé", value: moins ? `${moins.nom} · ${formatCompact(moins.total)}` : "Aucune donnée", exact: moins ? `${moins.nom} · ${formatExact(moins.total)}` : "Aucune donnée" },
+    { label: "Éligibles aides", value: String(eligibles), exact: `${eligibles} membre(s)` },
+    { label: "Hors caisse d'activité", value: formatCompact(horsCaisseActivite), exact: formatExact(horsCaisseActivite) },
+  ];
+
+  const exportSummaryCsv = (visibleOnly = true) => {
+    const source = visibleOnly ? lignesVisibles : lignesSansE2E;
+    const headers = ["Membre", "Dette à date", "Statut", "Cotisations mensuelles", "Total cotisé", "Action / Observation"];
+    const rows = source.map((ligne) => [
+      csvCell(ligne.nom),
+      csvCell((ligne.dette || 0).toFixed(2).replace(".", ",")),
+      csvCell(ligne.statut),
+      csvCell(`${(ligne.mensuelles || 0).toFixed(2).replace(".", ",")} / ${formatExact(ligne.attendu || 0)}`),
+      csvCell((ligne.total || 0).toFixed(2).replace(".", ",")),
+      csvCell("Inspecter"),
+    ]);
+    const totals = [
+      csvCell("TOTAUX"),
+      csvCell(detteTotale.toFixed(2).replace(".", ",")),
+      csvCell(""),
+      csvCell(recouvrement.toFixed(2).replace(".", ",")),
+      csvCell(source.reduce((sum, ligne) => sum + (ligne.total || 0), 0).toFixed(2).replace(".", ",")),
+      csvCell(""),
+    ];
+    const content = "\uFEFF" + [headers.map(csvCell).join(";"), ...rows.map((row) => row.join(";")), totals.join(";")].join("\r\n");
+    downloadBlob(`muziki-synthese-6-colonnes-${new Date().toISOString().slice(0, 10)}.csv`, content, "text/csv;charset=utf-8");
+  };
+
+  const exportCompleteCsv = () => {
+    const headers = [
+      "Membre", "Matricule", "Contacts", "Solde initial", "Détail mois par mois",
+      "Espèces", "Chèque", "Virement", "Avances", "Prêts / aides", "Rectifications",
+      "Dates", "Action / Observation",
+    ];
+    const rows = lignesDrawer.map((ligne) => [
+      csvCell(ligne.nom),
+      csvCell(ligne.matricule),
+      csvCell([ligne.telephone, ligne.email].filter(Boolean).join(" · ") || "Non renseigné"),
+      csvCell(ligne.soldeInitial.toFixed(2).replace(".", ",")),
+      csvCell(ligne.months.join(" · ") || "Aucun mois"),
+      csvCell(ligne.modes.includes("Espèces") ? formatExact(ligne.mensuelles) : "0"),
+      csvCell(ligne.modes.includes("Chèque") ? formatExact(ligne.mensuelles) : "0"),
+      csvCell(ligne.modes.includes("Virement") ? formatExact(ligne.mensuelles) : "0"),
+      csvCell(ligne.avance.toFixed(2).replace(".", ",")),
+      csvCell(ligne.emprunts.toFixed(2).replace(".", ",")),
+      csvCell(ligne.rectificationTotal.toFixed(2).replace(".", ",")),
+      csvCell([
+        ligne.latestEntryDate ? ligne.latestEntryDate.toLocaleString("fr-FR") : "",
+        ligne.latestCorrectionDate ? `Rectification ${ligne.latestCorrectionDate.toLocaleString("fr-FR")}` : "",
+      ].filter(Boolean).join(" · ") || "Aucune date"),
+      csvCell("Inspecter"),
+    ]);
+    const content = "\uFEFF" + [headers.map(csvCell).join(";"), ...rows.map((row) => row.join(";"))].join("\r\n");
+    downloadBlob(`muziki-detail-complet-${new Date().toISOString().slice(0, 10)}.csv`, content, "text/csv;charset=utf-8");
+  };
+
+  const exportExcel = async () => {
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.utils.book_new();
+      const moneyFormat = devise === "EUR"
+        ? '#,##0.00 [$€-40C]'
+        : `#,##0.00 "${devise}"`;
+      const summaryHeader = ["Membre", "Dette à date", "Statut", "Cotisations mensuelles", "Total cotisé", "Action / Observation"];
+      const summaryRows = lignesSansE2E.map((ligne) => [
+        ligne.nom,
+        ligne.dette || 0,
+        ligne.statut,
+        ligne.mensuelles || 0,
+        ligne.total || 0,
+        "Inspecter",
+      ]);
+      const totalsRow = [
+        "TOTAUX",
+        { t: "n", f: `SUM(B2:B${summaryRows.length + 1})`, z: moneyFormat },
+        "",
+        { t: "n", f: `SUM(D2:D${summaryRows.length + 1})`, z: moneyFormat },
+        { t: "n", f: `SUM(E2:E${summaryRows.length + 1})`, z: moneyFormat },
+        "",
+      ];
+      const summarySheet = XLSX.utils.aoa_to_sheet([summaryHeader, ...summaryRows, totalsRow]);
+      ["B", "D", "E"].forEach((column) => {
+        summaryRows.forEach((_, index) => {
+          const cell = summarySheet[`${column}${index + 2}`];
+          if (cell) cell.z = moneyFormat;
+        });
+      });
+      summarySheet["!cols"] = [{ wch: 28 }, { wch: 18 }, { wch: 20 }, { wch: 22 }, { wch: 18 }, { wch: 20 }];
+      summarySheet["!autofilter"] = { ref: `A1:F${summaryRows.length + 1}` };
+      summarySheet["!freeze"] = { xSplit: 0, ySplit: 1 };
+      summarySheet["!sheetViews"] = [{ state: "frozen", ySplit: 1 }];
+      XLSX.utils.book_append_sheet(workbook, summarySheet, "Synthèse_6_colonnes");
+
+      const detailHeader = [
+        "Membre", "Matricule", "Contacts", "Solde initial", "Détail mois par mois",
+        "Espèces", "Chèque", "Virement", "Avances", "Prêts / aides", "Rectifications",
+        "Dates", "Action / Observation",
+      ];
+      const detailRows = lignesDrawer.map((ligne) => [
+        ligne.nom,
+        ligne.matricule,
+        [ligne.telephone, ligne.email].filter(Boolean).join(" · ") || "Non renseigné",
+        ligne.soldeInitial,
+        ligne.months.join(" · ") || "Aucun mois",
+        ligne.modes.includes("Espèces") ? ligne.mensuelles : 0,
+        ligne.modes.includes("Chèque") ? ligne.mensuelles : 0,
+        ligne.modes.includes("Virement") ? ligne.mensuelles : 0,
+        ligne.avance,
+        ligne.emprunts,
+        ligne.rectificationTotal,
+        [
+          ligne.latestEntryDate ? ligne.latestEntryDate.toLocaleString("fr-FR") : "",
+          ligne.latestCorrectionDate ? `Rectification ${ligne.latestCorrectionDate.toLocaleString("fr-FR")}` : "",
+        ].filter(Boolean).join(" · ") || "Aucune date",
+        "Inspecter",
+      ]);
+      const detailSheet = XLSX.utils.aoa_to_sheet([detailHeader, ...detailRows]);
+      ["D", "F", "G", "H", "I", "J", "K"].forEach((column) => {
+        detailRows.forEach((_, index) => {
+          const cell = detailSheet[`${column}${index + 2}`];
+          if (cell) cell.z = moneyFormat;
+        });
+      });
+      detailSheet["!cols"] = detailHeader.map((_, index) => ({ wch: index === 4 ? 32 : 18 }));
+      detailSheet["!autofilter"] = { ref: `A1:M${detailRows.length + 1}` };
+      detailSheet["!freeze"] = { xSplit: 2, ySplit: 1 };
+      detailSheet["!sheetViews"] = [{ state: "frozen", xSplit: 2, ySplit: 1 }];
+      XLSX.utils.book_append_sheet(workbook, detailSheet, "Détail_Complet");
+      XLSX.writeFile(workbook, `muziki-financier-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (error) {
+      window.alert(`Export Excel indisponible : ${error?.message || "erreur inconnue"}`);
+    }
+  };
+
   const champ = {
     padding: "8px 10px",
     borderRadius: 8,
@@ -167,128 +466,148 @@ export default function TreasuryExcelTable({
     color: "#0f172a",
     fontSize: 12,
   };
-  const th = {
-    position: "sticky",
-    top: 0,
-    zIndex: 2,
-    padding: "9px 10px",
-    border: "1px solid #cbd5e1",
-    background: "#e2e8f0",
-    color: "#0f172a",
-    textAlign: "left",
-    whiteSpace: "nowrap",
-    fontWeight: 800,
-  };
-  const td = { padding: "8px 10px", border: "1px solid #e2e8f0", whiteSpace: "nowrap" };
 
   return (
     <section
       aria-label="Tableau financier des membres"
       style={{
-        ...(agrandi ? {
-          position: "fixed",
-          inset: 10,
-          zIndex: 9998,
-          padding: 14,
-          background: "#ffffff",
-          overflow: "auto",
-          boxShadow: "0 18px 60px rgba(15,23,42,.35)",
-        } : {
-          marginBottom: 14,
-          padding: 12,
-          border: "1px solid #cbd5e1",
-          borderRadius: 8,
-          background: "#ffffff",
-        }),
+        marginBottom: 14,
+        padding: 12,
+        border: "1px solid #cbd5e1",
+        borderRadius: 10,
+        background: "#ffffff",
         boxSizing: "border-box",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+      <style>{`
+        .muziki-finance-primary {
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 6px;
+          margin-bottom: 8px;
+        }
+        .muziki-finance-details {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          margin-bottom: 10px;
+          padding-bottom: 2px;
+        }
+        .muziki-finance-main-table {
+          table-layout: fixed;
+          width: 100%;
+          border-collapse: separate;
+          border-spacing: 0;
+        }
+        .muziki-finance-main-table th,
+        .muziki-finance-main-table td {
+          box-sizing: border-box;
+        }
+        @media (max-width: 700px) {
+          .muziki-finance-primary {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .muziki-finance-main-table,
+          .muziki-finance-main-table tbody {
+            display: block;
+            width: 100%;
+          }
+          .muziki-finance-main-table colgroup,
+          .muziki-finance-main-table thead {
+            display: none;
+          }
+          .muziki-finance-main-table tbody {
+            display: grid;
+            gap: 8px;
+          }
+          .muziki-finance-main-table tr {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            width: 100%;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            overflow: hidden;
+            background: #fff;
+          }
+          .muziki-finance-main-table td {
+            display: flex;
+            min-width: 0;
+            flex-direction: column;
+            gap: 3px;
+            border: 0;
+            border-bottom: 1px solid #e2e8f0;
+            border-right: 1px solid #e2e8f0;
+            padding: 8px !important;
+            white-space: normal !important;
+          }
+          .muziki-finance-main-table td::before {
+            content: attr(data-label);
+            color: #64748b;
+            font-size: 10px;
+            font-weight: 800;
+          }
+          .muziki-finance-main-table td:first-child,
+          .muziki-finance-main-table td:last-child {
+            grid-column: 1 / -1;
+            border-right: 0;
+          }
+        }
+      `}</style>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
         <div>
           <h3 style={{ margin: 0, color: "#0f172a", fontSize: 16 }}>Situation financière des membres</h3>
           <p style={{ margin: "3px 0 0", color: "#64748b", fontSize: 11 }}>
-            Montant attendu mensuel : {montantAttendu > 0 ? format(montantAttendu) : "Non configuré dans le module Président"}
-          </p>
-          <p style={{ margin: "3px 0 0", color: "#475569", fontSize: 11 }}>
-            Dette = cotisations mensuelles attendues de janvier à {new Date().toLocaleDateString("fr-FR", { month: "long" })} − cotisations mensuelles réelles de l’exercice.
-          </p>
-          <p title="La présence est informative pour le moment et n'est pas utilisée comme critère d'éligibilité." style={{ margin: "4px 0 0", color: "#7c2d12", fontSize: 11 }}>
-            Critères d’éligibilité actuels : cotisations mensuelles à jour et aucun prêt/dette en cours. La présence et l’ancienneté ne sont pas appliquées.
+            Montant attendu mensuel : {montantAttendu > 0 ? formatExact(montantAttendu) : "Non configuré"}
           </p>
         </div>
-        <button type="button" onClick={() => setAgrandit((value) => !value)} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #0f766e", background: "#0f766e", color: "#ffffff", fontWeight: 800, cursor: "pointer" }}>
-          {agrandi ? "Réduire" : "Agrandir"}
-        </button>
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+          <button type="button" onClick={() => setDrawerOpen(true)} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #0f766e", background: "#0f766e", color: "#ffffff", fontWeight: 800, cursor: "pointer" }}>
+            Tableau complet (toutes colonnes)
+          </button>
+          <button type="button" onClick={() => exportSummaryCsv(true)} style={{ padding: "8px 11px", borderRadius: 8, border: "1px solid #2563eb", background: "#eff6ff", color: "#1d4ed8", fontWeight: 800, cursor: "pointer" }}>
+            CSV Synthèse
+          </button>
+        </div>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8, marginBottom: 10 }}>
-        {[
-          ["Compte courant", soldeCompte, "#dbeafe", "#1d4ed8"],
-          ["Caisse espèces", caisseEspeces, "#fef3c7", "#92400e"],
-          ["Chèques en portefeuille", chequesEnPortefeuille, "#fce7f3", "#be185d"],
-          ["Compte épargne", soldeEpargne, "#dcfce7", "#166534"],
-          ["Caisse d'activité", caisseActivite, "#fef3c7", "#92400e"],
-          ["Trésorerie totale", Number(soldeCompte) + Number(caisseEspeces) + Number(chequesEnPortefeuille) + Number(soldeEpargne) + Number(caisseActivite), "#ede9fe", "#6d28d9"],
-          ["Hors caisse d'activité", Number(soldeCompte) + Number(caisseEspeces) + Number(chequesEnPortefeuille) + Number(soldeEpargne), "#e0f2fe", "#0369a1"],
-        ].map(([label, value, background, color]) => (
-          <div key={label} style={{ background, borderRadius: 10, padding: "10px 12px", border: "1px solid #e2e8f0" }}>
-            <div style={{ color, fontSize: 10, fontWeight: 800 }}>{label}</div>
-            <div style={{ color: "#0f172a", fontSize: 16, fontWeight: 900, marginTop: 3 }}>{format(value)}</div>
+
+      <div className="muziki-finance-primary" aria-label="Indicateurs financiers principaux">
+        {primaryIndicators.map((indicator) => (
+          <div key={indicator.label} title={indicator.exact} style={{ background: indicator.background, borderRadius: 8, padding: "6px 7px", border: "1px solid #e2e8f0", minWidth: 0 }}>
+            <div style={{ color: indicator.color, fontSize: 11, lineHeight: 1.15, fontWeight: 800 }}>{indicator.label}</div>
+            <div style={{ color: "#0f172a", fontSize: 14, lineHeight: 1.2, fontWeight: 900, marginTop: 3, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{indicator.value}</div>
           </div>
         ))}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 8, marginBottom: 10 }}>
-        {(() => {
-          const baremeDefini = lignes.length > 0 && lignes.every((line) => line.baremeDefini);
-          const dette = lignes.reduce((sum, line) => sum + (line.dette || 0), 0);
-          const detteMoyenne = lignes.length ? dette / lignes.length : 0;
-          const recouvrement = lignes.reduce((sum, line) => sum + line.mensuelles, 0);
-          const aJour = lignes.filter((line) => line.aJour === true).length;
-          const enAvance = lignes.filter((line) => line.total > 0 && line.dette === 0).length;
-          const enRetard = lignes.filter((line) => line.aJour === false).length;
-          return [
-            ["Dette à date", baremeDefini ? format(dette) : "Non calculée"],
-            ["Dette moyenne", baremeDefini ? format(detteMoyenne) : "Non calculée"],
-            ["Cotisations mensuelles de l'exercice", format(recouvrement)],
-            ["Membres à jour", String(aJour)],
-            ["Membres en avance", String(enAvance)],
-            ["Membres en retard", String(enRetard)],
-          ].map(([label, value]) => (
-            <div key={label} style={{ padding: 9, border: "1px solid #cbd5e1", borderRadius: 8, background: "#f8fafc" }}>
-              <div style={{ color: "#64748b", fontSize: 10, fontWeight: 800 }}>{label}</div>
-              <div style={{ color: "#0f172a", fontSize: 14, fontWeight: 900, marginTop: 3 }}>{value}</div>
-            </div>
-          ));
-        })()}
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+        <button type="button" onClick={() => setDetailsExpanded((value) => !value)} aria-expanded={detailsExpanded} style={{ border: "1px solid #cbd5e1", background: "#f8fafc", color: "#334155", borderRadius: 8, padding: "7px 9px", fontSize: 12, fontWeight: 800, cursor: "pointer" }}>
+          {detailsExpanded ? "Masquer les détails" : "Détails des comptes (12)"}
+        </button>
+        <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#64748b", fontSize: 11 }}>
+          <input type="checkbox" checked={includeTestE2E} onChange={(event) => setIncludeTestE2E(event.target.checked)} />
+          Inclure test E2E
+        </label>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 8, marginBottom: 10 }}>
-        {(() => {
-          const recettes = lignes.reduce((sum, line) => sum + line.total, 0);
-          const depensesExercice = (depenses || [])
-            .filter((item) => !item.date || Number(new Date(item.date).getFullYear()) === new Date().getFullYear())
-            .reduce((sum, item) => sum + (Number(item.montant ?? item.amount) || 0), 0);
-          const resultat = recettes - depensesExercice;
-          const plus = [...lignes].sort((a, b) => b.total - a.total)[0];
-          const moins = [...lignes].sort((a, b) => a.total - b.total)[0];
-          return [
-            ["Recettes de l'exercice", format(recettes), "#dcfce7", "#166534"],
-            ["Dépenses de l'exercice", format(depensesExercice), "#fee2e2", "#991b1b"],
-            ["Résultat de l'exercice", format(resultat), resultat >= 0 ? "#dbeafe" : "#ffedd5", resultat >= 0 ? "#1d4ed8" : "#9a3412"],
-            ["Plus cotisé", plus ? `${plus.nom} · ${format(plus.total)}` : "Aucune donnée", "#f5f3ff", "#6d28d9"],
-            ["Moins cotisé", moins ? `${moins.nom} · ${format(moins.total)}` : "Aucune donnée", "#f8fafc", "#475569"],
-          ].map(([label, value, background, color]) => (
-            <div key={label} style={{ background, borderRadius: 8, border: "1px solid #e2e8f0", padding: 10 }}>
-              <div style={{ color, fontSize: 10, fontWeight: 800 }}>{label}</div>
-              <div style={{ color: "#0f172a", fontSize: 13, fontWeight: 900, marginTop: 4 }}>{value}</div>
+      {detailsExpanded && (
+        <div className="muziki-finance-details" aria-label="Détails financiers secondaires">
+          {detailIndicators.map((indicator) => (
+            <div key={indicator.label} title={indicator.exact} style={{ flex: "0 0 150px", background: "#f8fafc", borderRadius: 8, border: "1px solid #e2e8f0", padding: "6px 7px" }}>
+              <div style={{ color: "#64748b", fontSize: 11, lineHeight: 1.15, fontWeight: 800 }}>{indicator.label}</div>
+              <div style={{ color: "#0f172a", fontSize: 14, lineHeight: 1.2, fontWeight: 900, marginTop: 3, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{indicator.value}</div>
             </div>
-          ));
-        })()}
-      </div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
         <input type="search" value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Rechercher un membre..." style={{ ...champ, flex: "1 1 220px" }} />
         <select value={filtre} onChange={(event) => setFiltre(event.target.value)} style={champ} aria-label="Filtrer la situation financière">
           <option value="tous">Tous les membres</option>
           <option value="a_jour">À jour</option>
+          <option value="imminent">Échéance imminente</option>
           <option value="retard">En retard</option>
+          <option value="demissionnaire">Démissionnaires</option>
           <option value="eligible">Éligibles aux aides</option>
         </select>
         <select value={tri} onChange={(event) => setTri(event.target.value)} style={champ} aria-label="Trier les membres">
@@ -297,150 +616,139 @@ export default function TreasuryExcelTable({
           <option value="dette">Trier par dette</option>
         </select>
       </div>
-      <div style={{ overflow: "auto", maxHeight: agrandi ? "calc(100vh - 160px)" : 560, border: "1px solid #cbd5e1" }}>
-        <table style={{ width: "100%", minWidth: 1550, borderCollapse: "separate", borderSpacing: 0, fontSize: 12, color: "#1e293b" }}>
+
+      <div style={{ border: "1px solid #cbd5e1", borderRadius: 8, overflow: "hidden" }}>
+        <table className="muziki-finance-main-table" style={{ fontSize: 12, color: "#1e293b" }}>
+          <colgroup>
+            <col style={{ width: "24%" }} />
+            <col style={{ width: "17%" }} />
+            <col style={{ width: "18%" }} />
+            <col style={{ width: "16%" }} />
+            <col style={{ width: "16%" }} />
+            <col style={{ width: "9%" }} />
+          </colgroup>
           <thead>
-            <tr>
-              <th style={{ ...th, left: 0, zIndex: 3 }}>Membre</th>
-              <th style={th}>Dette à date</th>
-              <th style={th}>Statut</th>
-              <th style={th}>Éligibilité aux aides</th>
-              <th style={th}>% dette</th>
-              <th style={th}>Cotisations mensuelles</th>
-              <th style={th}>Caisse d'activité</th>
-              <th style={th}>Cotisations exceptionnelles</th>
-              <th style={th}>Total cotisé</th>
-              <th style={th}>Présence aux réunions</th>
-              <th style={th}>Emprunts en cours</th>
-              <th style={th}>Allocations perçues</th>
-              <th style={th}>Action</th>
+            <tr style={{ background: "#e2e8f0" }}>
+              {["Membre", "Dette à date", "Statut", "Cotisations mensuelles", "Total cotisé", "Action"].map((header, index) => (
+                <th key={header} scope="col" style={{ padding: "8px 7px", borderBottom: "1px solid #cbd5e1", textAlign: index === 1 || index === 3 || index === 4 ? "right" : "left", whiteSpace: "normal", fontWeight: 800, fontSize: 11 }}>
+                  {header}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {lignesVisibles.length === 0 && (
-              <tr><td colSpan={13} style={{ ...td, padding: 24, textAlign: "center", color: "#64748b" }}>Aucun membre correspondant.</td></tr>
+              <tr><td colSpan={6} data-label="Résultat" style={{ padding: 20, textAlign: "center", color: "#64748b" }}>Aucun membre correspondant.</td></tr>
             )}
             {lignesVisibles.map((ligne, index) => (
               <tr key={ligne.id} style={{ background: index % 2 ? "#f8fafc" : "#ffffff" }}>
-                <td style={{ ...td, position: "sticky", left: 0, zIndex: 1, background: index % 2 ? "#f8fafc" : "#ffffff", fontWeight: 800 }}>{ligne.nom}</td>
-                <td
-                  title={ligne.baremeDefini ? `Attendu : ${format(Number(montantAttendu) * (new Date().getMonth() + 1))} · Cotisé : ${format(ligne.mensuelles)}` : "Configurez le montant mensuel attendu pour calculer la dette."}
-                  style={{ ...td, textAlign: "right", color: ligne.dette > 0 ? "#b91c1c" : "#047857", fontWeight: 800 }}
-                >
-                  {ligne.baremeDefini ? format(ligne.dette) : "Non calculée"}
+                <td data-label="Membre" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", fontWeight: 800, minWidth: 0 }}>
+                  <div style={{ overflowWrap: "anywhere" }}>{ligne.nom}</div>
+                  <div style={{ marginTop: 2, width: "fit-content", maxWidth: "100%", border: "1px solid #cbd5e1", borderRadius: 999, padding: "1px 5px", color: "#64748b", fontSize: 9, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ligne.matricule}</div>
                 </td>
-                <td style={td}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 800, color: ligne.aJour === null ? "#64748b" : ligne.aJour ? "#1d4ed8" : "#b91c1c" }}>
-                    <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", background: ligne.aJour === null ? "#94a3b8" : ligne.aJour ? "#2563eb" : "#dc2626" }} />
-                    {ligne.aJour === null ? "Non calculé" : ligne.aJour ? "À jour" : "En retard"}
+                <td data-label="Dette à date" title={ligne.baremeDefini ? `Attendu : ${formatExact(ligne.attendu)} · Réglé : ${formatExact(ligne.mensuelles)}` : "Montant mensuel non configuré"} style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", color: (ligne.dette || 0) > 0 ? "#b91c1c" : "#047857", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                  {ligne.baremeDefini ? formatExact(ligne.dette) : "Non calculée"}
+                </td>
+                <td data-label="Statut" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0" }}>
+                  <span title={ligne.statut} style={{ display: "inline-flex", alignItems: "center", gap: 5, maxWidth: "100%", borderRadius: 999, padding: "3px 7px", fontWeight: 800, fontSize: 10, whiteSpace: "nowrap", background: ligne.statut === "À jour" ? "#dcfce7" : ligne.statut === "Échéance imminente" ? "#fef3c7" : ligne.statut === "Démissionnaire" ? "#e2e8f0" : ligne.statut === "En retard" ? "#fee2e2" : "#f1f5f9", color: ligne.statut === "À jour" ? "#166534" : ligne.statut === "Échéance imminente" ? "#92400e" : ligne.statut === "Démissionnaire" ? "#475569" : ligne.statut === "En retard" ? "#991b1b" : "#64748b" }}>
+                    <span aria-hidden="true" style={{ width: 7, height: 7, flex: "0 0 7px", borderRadius: "50%", background: ligne.statut === "À jour" ? "#22c55e" : ligne.statut === "Échéance imminente" ? "#f59e0b" : ligne.statut === "Démissionnaire" ? "#64748b" : "#dc2626" }} />
+                    {ligne.statut === "Échéance imminente" ? "Échéance imminente" : ligne.statut}
                   </span>
                 </td>
-                <td title={ligne.eligibiliteMotif} style={{ ...td, color: ligne.eligible ? "#047857" : "#64748b", fontWeight: 700 }}>
-                  {!ligne.baremeDefini ? "Indéterminée" : ligne.eligible ? "Éligible" : "Non éligible"}
-                  <div style={{ marginTop: 2, fontSize: 10, color: "#64748b", fontWeight: 500 }}>{ligne.eligibiliteMotif}</div>
+                <td data-label="Cotisations mensuelles" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                  {formatExact(ligne.mensuelles)} <span style={{ color: "#64748b" }}>/{formatExact(ligne.attendu || 0)}</span>
                 </td>
-                <td title={ligne.baremeDefini ? `${format(ligne.dette)} sur ${format(Number(montantAttendu) * (new Date().getMonth() + 1))} attendus` : "Le pourcentage nécessite un montant mensuel configuré."} style={{ ...td, textAlign: "right", fontWeight: 700 }}>
-                  {ligne.baremeDefini ? `${ligne.pourcentageDette} %` : "—"}
-                </td>
-                <td style={{ ...td, textAlign: "right" }}>{format(ligne.mensuelles)}</td>
-                <td style={{ ...td, textAlign: "right" }}>{format(ligne.caisseActivite)}</td>
-                <td style={{ ...td, textAlign: "right" }}>{format(ligne.exceptionnelles)}</td>
-                <td style={{ ...td, textAlign: "right", fontWeight: 800 }}>{format(ligne.total)}</td>
-                <td style={{ ...td, textAlign: "center" }}>{ligne.presences} / {ligne.reunions}</td>
-                <td style={{ ...td, textAlign: "right", color: ligne.emprunts > 0 ? "#b45309" : "#0f172a" }}>{format(ligne.emprunts)}</td>
-                <td style={{ ...td, textAlign: "right" }}>{format(ligne.allocations)}</td>
-                <td style={td}>
-                  {onEncaisser && (
-                    <button
-                      type="button"
-                      onClick={() => onEncaisser(ligne)}
-                      style={{ border: "1px solid #047857", borderRadius: 7, background: "#ecfdf5", color: "#047857", fontWeight: 800, padding: "5px 8px", cursor: "pointer", marginRight: 6 }}
-                    >
-                      Encaisser
-                    </button>
-                  )}
-                  {onRectifierSolde && (
-                    <button
-                      type="button"
-                      onClick={() => onRectifierSolde(ligne)}
-                      style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fffbeb", color: "#92400e", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}
-                    >
-                      Rectifier le solde
-                    </button>
-                  )}
+                <td data-label="Total cotisé" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.total)}</td>
+                <td data-label="Action" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "center" }}>
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "center" }}>
+                    <button type="button" onClick={() => setDrawerOpen(true)} style={{ border: "1px solid #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Inspecter</button>
+                    {role === "tresorier" && onEncaisser && (
+                      <button type="button" onClick={() => onEncaisser(ligne.raw)} style={{ border: "1px solid #047857", borderRadius: 7, background: "#ecfdf5", color: "#047857", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Encaisser</button>
+                    )}
+                    {role === "tresorier" && onRectifierSolde && (
+                      <button type="button" onClick={() => onRectifierSolde(ligne)} style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fffbeb", color: "#92400e", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Rectifier</button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div style={{ marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
-        <h4 style={{ margin: "0 0 8px", color: "#0f172a" }}>Entrées financières récentes</h4>
-        <div style={{ display: "grid", gap: 7 }}>
-          {(historiqueCotisations || []).slice(0, 30).map((entree, index) => {
-            const membre = (membres || []).find(
-              (item) => String(item.id) === String(entree.membreId ?? entree.memberId ?? entree.member_id),
-            );
-            const ajustementsEntree = (corrections || [])
-              .filter((item) => String(item.contribution_id || "") === String(entree.id || ""))
-              .reduce((sum, item) => sum + (Number(item.adjustment_amount) || 0), 0);
-            const montantRectifie = (Number(entree.montant ?? entree.amount) || 0) + ajustementsEntree;
-            return (
-              <div key={entree.id || index} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px", border: "1px solid #e2e8f0", borderRadius: 8, background: "#f8fafc", flexWrap: "wrap" }}>
-                <span style={{ fontSize: 12, color: "#334155" }}>
-                  <strong>{entree.membreNom || membre?.nom || "Membre"}</strong> · {format(montantRectifie)} · {entree.encaissementAt || entree.date ? new Date(entree.encaissementAt || entree.date).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}
-                  {" · "}{entree.settlementStatus === "pending" ? "Chèque en portefeuille" : entree.settlementStatus === "deposited" ? "Remis en banque" : entree.settlementStatus === "rejected" ? `Chèque rejeté${entree.rejectionReason ? ` : ${entree.rejectionReason}` : ""}` : entree.paymentLocation === "cash" ? "Caisse espèces" : "Compte courant"}
-                  {entree.paymentContext ? ` · ${entree.paymentContext === "Autre (préciser)" ? entree.paymentContextDetail : entree.paymentContext}` : ""}
-                  {entree.receiptReference ? ` · ${entree.receiptReference}` : ""}
-                  {entree.chequeNumber ? ` · Chèque ${entree.chequeNumber} (${entree.bankName || "banque"})` : ""}
-                </span>
-                {onOuvrirRecu && (
-                  <button type="button" onClick={() => onOuvrirRecu(entree)} style={{ border: "1px solid #475569", borderRadius: 7, background: "#f8fafc", color: "#334155", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
-                    Ouvrir le reçu
-                  </button>
-                )}
-                {onRemettreEnBanque && ["cash", "cheque"].includes(entree.paymentLocation) && ["available", "pending"].includes(entree.settlementStatus) && (
-                  <button type="button" onClick={() => onRemettreEnBanque(entree)} style={{ border: "1px solid #1d4ed8", borderRadius: 7, background: "#eff6ff", color: "#1d4ed8", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
-                    Remettre en banque
-                  </button>
-                )}
-                {onSignalerChequeImpaye && entree.paymentLocation === "cheque" && entree.settlementStatus === "pending" && (
-                  <button type="button" onClick={() => onSignalerChequeImpaye(entree)} style={{ border: "1px solid #b91c1c", borderRadius: 7, background: "#fef2f2", color: "#b91c1c", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}>
-                    Signaler impayé
-                  </button>
-                )}
-                {onRectifierEntree && entree.settlementStatus !== "rejected" && (
-                  <button
-                    type="button"
-                    onClick={() => onRectifierEntree({ ...entree, montant: montantRectifie }, membre)}
-                    style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fff", color: "#92400e", fontWeight: 800, padding: "5px 8px", cursor: "pointer" }}
-                  >
-                    Rectifier l’entrée
-                  </button>
-                )}
+
+      {drawerOpen && (
+        <div role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDrawerOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(15,23,42,.38)", display: "flex", justifyContent: "flex-end" }}>
+          <aside role="dialog" aria-modal="true" aria-label="Tableau financier complet" style={{ width: "min(1120px, 96vw)", height: "100vh", background: "#ffffff", boxShadow: "-18px 0 48px rgba(15,23,42,.28)", boxSizing: "border-box", padding: 14, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <div>
+                <h2 style={{ margin: 0, color: "#0f172a", fontSize: 18 }}>Tableau financier complet</h2>
+                <p style={{ margin: "3px 0 0", color: "#64748b", fontSize: 11 }}>Tous les détails financiers, paiements et rectifications</p>
               </div>
-            );
-          })}
-          {!historiqueCotisations?.length && <p style={{ margin: 0, color: "#64748b", fontSize: 12 }}>Aucune entrée financière.</p>}
-        </div>
-      </div>
-      <div style={{ marginTop: 12, borderTop: "1px solid #e2e8f0", paddingTop: 12 }}>
-        <h4 style={{ margin: "0 0 8px", color: "#0f172a" }}>Historique des rectifications ({corrections.length})</h4>
-        <div style={{ display: "grid", gap: 7 }}>
-          {corrections.map((correction) => (
-            <div key={correction.id} style={{ padding: "8px 10px", border: "1px solid #fed7aa", borderRadius: 8, background: "#fff7ed", fontSize: 12, color: "#7c2d12" }}>
-              <strong>{correction.member_name}</strong> · {correction.target_type === "financial_entry" ? "entrée financière" : "solde membre"} ·
-              {" "}{correction.adjustment_amount >= 0 ? "+" : ""}{format(correction.adjustment_amount)}
-              {" "}({format(correction.before_amount)} → {format(correction.after_amount)})
-              <div style={{ marginTop: 3 }}><strong>Motif :</strong> {correction.reason}</div>
-              <div style={{ marginTop: 3, color: "#9a3412" }}>
-                {correction.corrected_by_name} · {correction.created_at ? new Date(correction.created_at).toLocaleString("fr-FR") : ""}
-              </div>
+              <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Fermer le tableau complet" style={{ border: "1px solid #cbd5e1", background: "#f8fafc", color: "#334155", borderRadius: 999, width: 36, height: 36, cursor: "pointer", fontWeight: 900 }}>×</button>
             </div>
-          ))}
-          {!corrections.length && <p style={{ margin: 0, color: "#64748b", fontSize: 12 }}>Aucune rectification enregistrée.</p>}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              <input type="search" value={drawerRecherche} onChange={(event) => setDrawerRecherche(event.target.value)} placeholder="Rechercher membre, matricule, contact..." style={{ ...champ, flex: "1 1 220px" }} />
+              <select value={drawerFiltre} onChange={(event) => setDrawerFiltre(event.target.value)} style={champ}>
+                <option value="tous">Tous les statuts</option>
+                <option value="a_jour">À jour</option>
+                <option value="imminent">Échéance imminente</option>
+                <option value="retard">En retard</option>
+                <option value="demissionnaire">Démissionnaire</option>
+              </select>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, color: "#64748b", fontSize: 11 }}>
+                <input type="checkbox" checked={includeTestE2E} onChange={(event) => setIncludeTestE2E(event.target.checked)} />
+                Inclure test E2E
+              </label>
+              <button type="button" onClick={exportCompleteCsv} style={{ ...champ, background: "#eff6ff", color: "#1d4ed8", fontWeight: 800, cursor: "pointer" }}>CSV Complet</button>
+              <button type="button" onClick={exportExcel} style={{ ...champ, background: "#ecfdf5", color: "#047857", fontWeight: 800, cursor: "pointer" }}>Exporter Excel (.xlsx)</button>
+            </div>
+            <div style={{ overflow: "auto", flex: 1, border: "1px solid #cbd5e1", borderRadius: 8 }}>
+              <table style={{ width: "100%", minWidth: 1500, borderCollapse: "separate", borderSpacing: 0, fontSize: 11, color: "#1e293b" }}>
+                <thead>
+                  <tr>
+                    {["Membre", "Matricule", "Contacts", "Solde initial", "Détail mois par mois", "Espèces", "Chèque", "Virement", "Avances", "Prêts / aides", "Rectifications", "Dates", "Action"].map((header) => (
+                      <th key={header} scope="col" style={{ position: "sticky", top: 0, zIndex: 2, padding: "9px 8px", border: "1px solid #cbd5e1", background: "#e2e8f0", whiteSpace: "nowrap", textAlign: header === "Membre" || header === "Matricule" || header === "Contacts" || header === "Détail mois par mois" || header === "Dates" ? "left" : "right" }}>{header}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lignesDrawer.length === 0 && (
+                    <tr><td colSpan={13} style={{ padding: 24, textAlign: "center", color: "#64748b" }}>Aucun membre correspondant.</td></tr>
+                  )}
+                  {lignesDrawer.map((ligne, index) => (
+                    <tr key={ligne.id} style={{ background: index % 2 ? "#f8fafc" : "#ffffff" }}>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", fontWeight: 800, whiteSpace: "nowrap" }}>{ligne.nom}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", whiteSpace: "nowrap" }}>{ligne.matricule}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", whiteSpace: "nowrap" }}>{ligne.telephone || "—"} · {ligne.email || "—"}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.soldeInitial)}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", whiteSpace: "nowrap" }}>{ligne.months.join(" · ") || "Aucun mois"}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{ligne.modes.includes("Espèces") ? formatExact(ligne.mensuelles) : "0"}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{ligne.modes.includes("Chèque") ? formatExact(ligne.mensuelles) : "0"}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{ligne.modes.includes("Virement") ? formatExact(ligne.mensuelles) : "0"}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.avance)}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.emprunts)}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.rectificationTotal)}</td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", whiteSpace: "nowrap" }}>
+                        {ligne.latestEntryDate ? ligne.latestEntryDate.toLocaleString("fr-FR") : "Aucun paiement"}
+                        {ligne.latestCorrectionDate ? ` · Rectification ${ligne.latestCorrectionDate.toLocaleString("fr-FR")}` : ""}
+                      </td>
+                      <td style={{ padding: "8px", border: "1px solid #e2e8f0", whiteSpace: "nowrap" }}>
+                        {role === "tresorier" && onEncaisser && (
+                          <button type="button" onClick={() => onEncaisser(ligne.raw)} style={{ border: "1px solid #047857", borderRadius: 7, background: "#ecfdf5", color: "#047857", fontWeight: 800, padding: "5px 7px", cursor: "pointer", marginRight: 5 }}>Encaisser</button>
+                        )}
+                        {role === "tresorier" && onRectifierSolde && (
+                          <button type="button" onClick={() => onRectifierSolde(ligne)} style={{ border: "1px solid #b45309", borderRadius: 7, background: "#fffbeb", color: "#92400e", fontWeight: 800, padding: "5px 7px", cursor: "pointer" }}>Rectifier</button>
+                        )}
+                        {role !== "tresorier" && <span style={{ color: "#64748b" }}>Consultation</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </aside>
         </div>
-      </div>
+      )}
     </section>
   );
 }

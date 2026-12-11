@@ -75,9 +75,32 @@ const associationLogoStorageKey = (session) =>
 const formaterMonnaie = (value, currency = "EUR") =>
   new Intl.NumberFormat("fr-FR", {
     style: "currency",
-    currency: ["EUR", "USD", "GBP"].includes(currency) ? currency : "EUR",
+    currency: ["EUR", "USD", "GBP", "XAF", "CDF"].includes(currency) ? currency : "EUR",
     maximumFractionDigits: 2,
   }).format(Number(value) || 0);
+
+const MOTIFS_PRET = [
+  "Urgence familiale",
+  "Frais médicaux",
+  "Frais scolaires",
+  "Transport",
+  "Logement",
+  "Activité associative",
+  "Aide exceptionnelle",
+  "Remboursement différé",
+];
+const MOTIFS_DEPENSE = [
+  "Fournitures de bureau",
+  "Location / salle",
+  "Restauration / accueil",
+  "Transport / déplacement",
+  "Communication",
+  "Assurance",
+  "Frais bancaires",
+  "Maintenance",
+  "Équipement",
+  "Activité associative",
+];
 
 const MOIS_LISTE = [
   'Jan', 'Fev', 'Mar', 'Avr', 'Mai', 'Juin',
@@ -622,7 +645,10 @@ export default function App() {
         ...(parsed && typeof parsed === 'object' ? parsed : {}),
         name: parsed?.name || apiSession.associationName || '',
       }));
-      if (parsed?.currency) setDeviseDefaut(parsed.currency);
+      if (parsed?.currency) {
+        setDeviseDefaut(parsed.currency);
+        setDeviseVerrouillee(true);
+      }
       if (parsed?.expectedAmount !== undefined) setMontantAttenduMensuel(Math.max(0, Number(parsed.expectedAmount) || 0));
     } catch {
       setAssociationSettingsDraft((previous) => ({ ...previous, name: apiSession.associationName || '' }));
@@ -653,6 +679,7 @@ export default function App() {
   const [membreAEditer, setMembreAEditer] = useState(null);
   const [formEdit, setFormEdit] = useState({
     nom: '',
+    matricule: '',
     telephone: '',
     email: '',
     adresse: '',
@@ -683,6 +710,7 @@ export default function App() {
   const [deviseDefaut, setDeviseDefaut] = useState(() => {
     return '';
   });
+  const [deviseVerrouillee, setDeviseVerrouillee] = useState(false);
   const [deviseInscription, setDeviseInscription] = useState('EUR');
   const [historiqueCotisations, setHistoriqueCotisations] = useState([]);
   const [treasuryCorrections, setTreasuryCorrections] = useState([]);
@@ -727,6 +755,7 @@ export default function App() {
   const [filtreMoisCroise, setFiltreMoisCroise] = useState('tous');
 
   const [nom, setNom] = useState('');
+  const [matriculeMembre, setMatriculeMembre] = useState('');
   const [telephone, setTelephone] = useState('');
   const [email, setEmail] = useState('');
   const [adresse, setAdresse] = useState('');
@@ -736,11 +765,13 @@ export default function App() {
   const [nomMere, setNomMere] = useState('');
 
   const [depMotif, setDepMotif] = useState('');
+  const [depMotifDetail, setDepMotifDetail] = useState('');
   const [depMontant, setDepMontant] = useState('');
 
   const [pretNom, setPretNom] = useState('');
   const [pretMontant, setPretMontant] = useState('');
   const [pretMotif, setPretMotif] = useState('');
+  const [pretMotifDetail, setPretMotifDetail] = useState('');
 
   const [docTitre, setDocTitre] = useState('');
   const [docType, setDocType] = useState('ordre_du_jour');
@@ -834,7 +865,7 @@ export default function App() {
     }
   };
 
-  const sauvegarderParametresAssociation = () => {
+  const sauvegarderParametresAssociation = async () => {
     const settingsKey = associationSettingsStorageKey(apiSession);
     if (!settingsKey) {
       showToast('Aucune association active à configurer');
@@ -852,9 +883,29 @@ export default function App() {
       if (payload.name) {
         setApiSession((previous) => previous ? { ...previous, associationName: payload.name } : previous);
       }
+      const responseParametres = await axios.get(`${API}/api/association/settings`);
+      const actuel = responseParametres.data || {};
+      const comptes = actuel.accounts || {};
+      await axios.put(`${API}/api/association/settings`, {
+        name: payload.name,
+        presidentName: actuel.presidentName || actuel.name || apiSession?.associationName || 'Président',
+        logo: actuel.logo || associationLogo,
+        motto: payload.motto || actuel.motto || '',
+        address: actuel.address || '',
+        phone: actuel.phone || '',
+        country: actuel.country || 'France',
+        currency: payload.currency,
+        contribution: Number(montantAttenduMensuel) || 0,
+        accounts: {
+          president: { email: comptes.president || apiSession?.loginId || '', password: '' },
+          treasurer: { email: comptes.treasurer || '', password: '' },
+          secretaire: { email: comptes.secretaire || '', password: '' },
+        },
+      });
+      setDeviseVerrouillee(true);
       showToast('Paramètres de l’association active enregistrés');
     } catch {
-      showToast('Impossible d’enregistrer les paramètres');
+      showToast('Impossible d’enregistrer les paramètres. Une devise verrouillée ne peut être changée que par le Super-Admin.');
     }
   };
 
@@ -1094,6 +1145,33 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!apiSession?.accessToken) return undefined;
+    let actif = true;
+    const synchroniserDevise = async () => {
+      try {
+        const response = await axios.get(`${API}/api/association/currency`);
+        if (!actif) return;
+        const currency = String(response.data?.currency || "EUR").trim().toUpperCase();
+        setDeviseDefaut(currency);
+        setDeviseInscription(currency);
+        setDeviseVerrouillee(Boolean(response.data?.locked));
+        const settingsKey = associationSettingsStorageKey(apiSession);
+        if (settingsKey) {
+          const parsed = JSON.parse(localStorage.getItem(settingsKey) || "{}");
+          localStorage.setItem(settingsKey, JSON.stringify({ ...parsed, currency }));
+        }
+      } catch {
+        if (!actif) return;
+        setDeviseDefaut((current) => current || "EUR");
+      }
+    };
+    synchroniserDevise();
+    return () => {
+      actif = false;
+    };
+  }, [apiSession?.accessToken, apiSession?.associationId]);
+
+  useEffect(() => {
     try {
       localStorage.setItem('muziki_theme', themeSelectionne);
     } catch {}
@@ -1320,6 +1398,7 @@ export default function App() {
     setMembreAEditer(membre);
     setFormEdit({
       nom: membre.nom || '',
+      matricule: membre.matricule || '',
       telephone: membre.telephone || '',
       email: membre.email || '',
       adresse: membre.adresse || '',
@@ -1337,6 +1416,7 @@ export default function App() {
 
     const payload = {
       nom: formEdit.nom.trim() || membreAEditer.nom,
+      matricule: formEdit.matricule.trim(),
       telephone: formEdit.telephone.trim(),
       email: formEdit.email.trim(),
       adresse: formEdit.adresse.trim(),
@@ -1677,21 +1757,29 @@ export default function App() {
   const ajouterDepense = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
+    const motifFinal = depMotif === 'Autre motif'
+      ? String(depMotifDetail || '').trim()
+      : depMotif;
+    if (!motifFinal) {
+      showToast('Sélectionnez un motif ou précisez « Autre motif ».');
+      return;
+    }
     try {
       const mt = parseFloat(depMontant);
       await axios.post(`${API}/api/depenses`, {
-        motif: depMotif,
+        motif: motifFinal,
         montant: mt,
         devise: deviseDefaut,
       });
-      tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${depMotif}"`);
+      tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${motifFinal}"`);
       showToast('Depense enregistree');
       if (banqueReliee) {
         ajouterNotificationBanque(
-          `Debit / Depense -${Number(mt).toLocaleString()} ${deviseDefaut} (${depMotif})`
+          `Debit / Depense -${Number(mt).toLocaleString()} ${deviseDefaut} (${motifFinal})`
         );
       }
       setDepMotif('');
+      setDepMotifDetail('');
       setDepMontant('');
       chargerDonnees();
     } catch (err) {
@@ -1702,14 +1790,26 @@ export default function App() {
   const ajouterPret = async (e) => {
     e.preventDefault();
     if (!verifierAccesEcriture()) return;
+    const motifFinal = pretMotif === 'Autre motif'
+      ? String(pretMotifDetail || '').trim()
+      : pretMotif;
+    if (!pretNom) {
+      showToast('Sélectionnez un membre.');
+      return;
+    }
+    if (!motifFinal) {
+      showToast('Sélectionnez un motif ou précisez « Autre motif ».');
+      return;
+    }
     try {
       const mt = parseFloat(pretMontant);
       await axios.post(`${API}/api/prets`, {
         nom_membre: pretNom,
         montant: mt,
-        motif: pretMotif,
+        motif: motifFinal,
+        devise: deviseDefaut,
       });
-      tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} ${deviseDefaut} (${pretMotif})`);
+      tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} ${deviseDefaut} (${motifFinal})`);
       showToast('Pret / dette enregistre');
       if (banqueReliee) {
         ajouterNotificationBanque(
@@ -1719,13 +1819,15 @@ export default function App() {
       setPretNom('');
       setPretMontant('');
       setPretMotif('');
+      setPretMotifDetail('');
       chargerDonnees();
     } catch (err) {
       const pretLocal = {
         id: `local-${Date.now()}`,
         nom_membre: pretNom,
         montant: parseFloat(pretMontant),
-        motif: pretMotif,
+        motif: pretMotif === 'Autre motif' ? String(pretMotifDetail || '').trim() : pretMotif,
+        devise: deviseDefaut,
         date: new Date().toISOString().slice(0, 10),
       };
       setPrets((prev) => {
@@ -1763,6 +1865,7 @@ export default function App() {
     try {
       const response = await axios.post(`${API}/api/members`, {
         nom,
+        matricule: matriculeMembre,
         telephone,
         email,
         adresse,
@@ -1780,6 +1883,7 @@ export default function App() {
       tracerAudit('MEMBRE', `Nouveau membre ajouté : ${nouveauMembre.nom}`);
       showToast('Membre ajouté');
       setNom('');
+      setMatriculeMembre('');
       setTelephone('');
       setEmail('');
       setAdresse('');
@@ -1787,7 +1891,7 @@ export default function App() {
       setNomsEnfants('');
       setNomPere('');
       setNomMere('');
-      setDeviseInscription('EUR');
+      setDeviseInscription(deviseDefaut || 'EUR');
       chargerDonnees();
     } catch (err) {
       notifierErreurApi(err, 'Erreur ajout membre', showToast);
@@ -1984,18 +2088,25 @@ export default function App() {
   };
 
   const exporterCsvTransparence = () => {
-    const entetes = ['Membre', 'Statut', 'Nb Mois Cotises', 'Mois Cotises', 'Total Cotise (${deviseDefaut})', 'Prets En Cours (${deviseDefaut})'];
+    const entetes = ['Membre', 'Dette à date', 'Statut', 'Cotisations mensuelles', `Total cotisé (${deviseDefaut})`, 'Action / Observation'];
     const lignes = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
-      const totCot = getTotalCotiseMembre(m, idx);
-      const totPret = getTotalPretsDuMembre(membreSelectionne?.nom);
+      const nom = getNomMembreSafe(m, idx, overridesMembres);
+      const totCot = Number(getTotalCotiseMembre(m, idx)) || 0;
+      const totPret = getTotalPretsDuMembre(nom);
+      const dette = montantAttenduMensuel > 0
+        ? Math.max(0, (montantAttenduMensuel * (new Date().getMonth() + 1)) - (mois.length > 0 ? totCot : 0))
+        : 0;
+      const statut = totPret > 0 || dette > 0 ? 'En retard' : 'À jour';
+      const cotiseMensuel = mois.length > 0 ? totCot / Math.max(1, mois.length) : 0;
+      const csvCell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
       return [
-        `"${(membreSelectionne?.nom || '').replace(/"/g, '""')}"`,
-        `"${membreSelectionne?.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}"`,
-        mois.length,
-        `"${mois.join(' ')}"`,
-        totCot,
-        totPret,
+        csvCell(`${nom}${m?.matricule ? ` [${m.matricule}]` : ''}`),
+        csvCell(dette.toFixed(2).replace('.', ',')),
+        csvCell(statut),
+        csvCell(`${cotiseMensuel.toFixed(2).replace('.', ',')} / ${Number(montantAttenduMensuel || 0).toFixed(2).replace('.', ',')} ${deviseDefaut}`),
+        csvCell(totCot.toFixed(2).replace('.', ',')),
+        csvCell('Inspecter'),
       ].join(';');
     });
     const csvContent = '\uFEFF' + [entetes.join(';'), ...lignes].join('\n');
@@ -2906,6 +3017,13 @@ export default function App() {
               title="Pilotage de l’association"
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
+              tickerItems={[
+                { key: 'messages', label: `${unreadMessages.length} notification(s) du bureau`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('president', 'dashboard') },
+                { key: 'solde', label: `Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'recouvrement', label: `Recouvrement : ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'prets', label: `Prêts en cours : ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'documents', label: `Documents : ${docs.length}`, onClick: () => naviguer('president', 'odj_pv') },
+              ]}
               metrics={[
                 { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
                 { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
@@ -2916,23 +3034,27 @@ export default function App() {
                 { key: 'dashboard', title: 'Tableau de bord présidentiel', description: 'Synthèse des membres, de la trésorerie et des indicateurs de santé.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('president', 'dashboard') },
                 { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Votes, ordres du jour, procès-verbaux et décisions de réunion.', actionLabel: 'Consulter Ordre du jour et procès-verbal', onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'settings', title: 'Paramètres de l’association', description: 'Logo PNG, configuration de l’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
-                { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, documents publiés et transparence financière.', actionLabel: 'Voir la synthèse financière', onClick: () => naviguer('president', 'dashboard') },
+                { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, dépenses et situation financière complète.', actionLabel: 'Ouvrir le suivi financier', onClick: () => naviguer('president', 'finance') },
               ]}
               onOpenSettings={() => naviguer('president', 'parametres')}
               onExport={() => exporterDonneesModule('President')}
               onArchive={archiverExporterPresident}
-            />
-            {sousPage === 'dashboard' && (
-              <>
+            >
+              {sousPage === 'dashboard' && (
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 6px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Synthese Presidentielle
+                    Tableau de bord présidentiel
                   </p>
                   <p style={{ margin: '0 0 10px 0', fontSize: '12px', color: '#475569', lineHeight: 1.45 }}>
-                    Taux de recouvrement actuel : <strong>{tauxRecouvrementPct}%</strong> • Prets en cours :{' '}
+                    Taux de recouvrement : <strong>{tauxRecouvrementPct}%</strong> • Prêts en cours :{' '}
                     <strong>{formaterMonnaie(totalPretsEnCours, deviseDefaut)}</strong> • Documents publies :{' '}
                     <strong>{docs.length}</strong>.
                   </p>
+                  {unreadMessages.length > 0 && (
+                    <p style={{ margin: '0 0 8px', padding: '8px 10px', borderRadius: 8, background: '#fff7ed', border: '1px solid #fdba74', color: '#9a3412', fontSize: 12 }}>
+                      <strong>{unreadMessages.length} notification(s) :</strong> {apercuMessagesNonLus}
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={() => naviguer('president', 'odj_pv')}
@@ -2950,7 +3072,28 @@ export default function App() {
                     Consulter Ordre du jour et procès-verbal ({docs.length})
                   </button>
                 </div>
-              </>
+              )}
+            </RoleModuleOverview>
+
+            {sousPage === 'finance' && (
+              <TreasuryExcelTable
+                role="president"
+                membres={membres}
+                historiqueCotisations={historiqueCotisations}
+                prets={prets}
+                absences={absences}
+                montantAttendu={montantAttenduMensuel}
+                devise={deviseDefaut}
+                depenses={depenses}
+                soldeCompte={soldeCompte}
+                soldeEpargne={soldeEpargne}
+                caisseEspeces={caisseEspeces}
+                chequesEnPortefeuille={chequesEnPortefeuille}
+                caisseActivite={caisseActivite}
+                getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
+                formaterMonnaie={formaterMonnaie}
+                corrections={treasuryCorrections}
+              />
             )}
 
             {sousPage === 'odj_pv' && (
@@ -3140,7 +3283,13 @@ export default function App() {
                     </label>
                     <label style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>
                       Devise
-                      <select value={deviseDefaut} onChange={(event) => setDeviseDefaut(event.target.value)} style={inputStyle}>
+                      <select
+                        value={deviseDefaut}
+                        onChange={(event) => setDeviseDefaut(event.target.value)}
+                        disabled={deviseVerrouillee && String(apiSession?.role || '').toLowerCase() !== 'super_admin'}
+                        title={deviseVerrouillee ? 'Devise verrouillée : seule une modification demandée au Super-Admin est possible.' : 'Choisir la devise de l’association'}
+                        style={{ ...inputStyle, opacity: deviseVerrouillee ? 0.72 : 1 }}
+                      >
                         <option value="">Sélectionner</option>
                         <option value="EUR">EUR</option>
                         <option value="USD">USD</option>
@@ -3411,6 +3560,14 @@ export default function App() {
               title="Trésorerie, cotisations et rapports"
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'} /// Recouvrement : ${indicateurRecouvrement} /// Prêts actifs : ${prets.length} /// Dépenses : ${depenses.length}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
+              tickerItems={[
+                { key: 'solde', label: `Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'}`, onClick: () => naviguer('tresorier', 'dashboard_tresorier') },
+                { key: 'recouvrement', label: `Recouvrement : ${indicateurRecouvrement}`, onClick: () => naviguer('tresorier', 'cotisations') },
+                { key: 'prets', label: `Prêts actifs : ${prets.length} · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'prets') },
+                { key: 'depenses', label: `Dépenses : ${depenses.length} · ${formaterMonnaie(totalDepensesEnCours, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'prets') },
+                { key: 'reste', label: `Reste net : ${formaterMonnaie(resteNetEstime, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'banque_rapport') },
+                { key: 'messages', label: `${unreadMessages.length} notification(s)`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('tresorier', 'cotisations') },
+              ]}
               metrics={[
                 { label: 'Solde du compte', value: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
                 { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
@@ -3418,7 +3575,11 @@ export default function App() {
                 { label: 'Dépenses', value: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
               ]}
               menus={[
-                { key: 'pilotage', title: 'Pilotage et projection', description: `Les indicateurs financiers sont ${activiteFinanciereDisponible ? 'synthétisés ci-dessus' : 'neutres tant qu’aucune activité n’est enregistrée'}.` },
+                {
+                  key: 'pilotage',
+                  title: 'Pilotage et projection',
+                  description: `Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)} • Recouvrement : ${indicateurRecouvrement} • Reste net : ${formaterMonnaie(resteNetEstime, deviseDefaut)} • Projection 30 jours : ${indicateurProjection}.`,
+                },
                 { key: 'cotisations', title: 'Cotisations et encaissements', description: 'Suivi des membres, paiements, reçus et tableaux annuels.', actionLabel: 'Ouvrir les cotisations', onClick: () => naviguer('tresorier', 'cotisations') },
                 { key: 'engagements', title: 'Prêts, dettes et dépenses', description: 'Gestion des engagements, dépenses et contrôles de caisse.', actionLabel: 'Ouvrir prêts et dépenses', onClick: () => naviguer('tresorier', 'prets') },
                 {
@@ -3438,6 +3599,7 @@ export default function App() {
             />
             {sousPage === 'cotisations' && (
               <TreasuryExcelTable
+                role="tresorier"
                 membres={membres}
                 historiqueCotisations={historiqueCotisations}
                 prets={prets}
@@ -3524,28 +3686,52 @@ export default function App() {
                   <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
                     Ajouter un pret / dette
                   </p>
-                  <input
-                    placeholder="Nom du membre"
+                  <select
                     value={pretNom}
                     onChange={(e) => setPretNom(e.target.value)}
                     style={inputStyle}
                     required
-                  />
+                  >
+                    <option value="">Sélectionner un membre...</option>
+                    {membres.map((membre, index) => {
+                      const nom = getNomMembreSafe(membre, index, overridesMembres);
+                      const matricule = membre.matricule || membre.details?.matricule || `M-${String(membre.id || '').slice(0, 8).toUpperCase() || String(index + 1).padStart(4, '0')}`;
+                      return (
+                        <option key={membre.id || nom} value={nom}>
+                          {nom} — {matricule}
+                        </option>
+                      );
+                    })}
+                  </select>
                   <input
                     placeholder={`Montant (${deviseDefaut})`}
                     type="number"
+                    min="0"
+                    step="0.01"
                     value={pretMontant}
                     onChange={(e) => setPretMontant(e.target.value)}
                     style={inputStyle}
                     required
                   />
-                  <input
-                    placeholder="Motif"
+                  <select
                     value={pretMotif}
                     onChange={(e) => setPretMotif(e.target.value)}
                     style={inputStyle}
                     required
-                  />
+                  >
+                    <option value="">Sélectionner un motif...</option>
+                    {MOTIFS_PRET.map((motif) => <option key={motif} value={motif}>{motif}</option>)}
+                    <option value="Autre motif">Autre motif</option>
+                  </select>
+                  {pretMotif === 'Autre motif' && (
+                    <input
+                      placeholder="Précisez le motif"
+                      value={pretMotifDetail}
+                      onChange={(e) => setPretMotifDetail(e.target.value)}
+                      style={inputStyle}
+                      required
+                    />
+                  )}
                   <button type="submit" style={btnPrimary('#1e293b')}>
                     Enregistrer le pret / dette
                   </button>
@@ -3555,16 +3741,30 @@ export default function App() {
                   <p style={{ fontWeight: '700', marginBottom: '10px', color: '#1e293b' }}>
                     Enregistrer une depense ({formaterMonnaie(totalDepensesEnCours, deviseDefaut)})
                   </p>
-                  <input
-                    placeholder="Motif"
+                  <select
                     value={depMotif}
                     onChange={(e) => setDepMotif(e.target.value)}
                     style={inputStyle}
                     required
-                  />
+                  >
+                    <option value="">Sélectionner un motif...</option>
+                    {MOTIFS_DEPENSE.map((motif) => <option key={motif} value={motif}>{motif}</option>)}
+                    <option value="Autre motif">Autre motif</option>
+                  </select>
+                  {depMotif === 'Autre motif' && (
+                    <input
+                      placeholder="Précisez le motif"
+                      value={depMotifDetail}
+                      onChange={(e) => setDepMotifDetail(e.target.value)}
+                      style={inputStyle}
+                      required
+                    />
+                  )}
                   <input
                     placeholder={`Montant (${deviseDefaut})`}
                     type="number"
+                    min="0"
+                    step="0.01"
                     value={depMontant}
                     onChange={(e) => setDepMontant(e.target.value)}
                     style={inputStyle}
@@ -3859,6 +4059,12 @@ export default function App() {
                       onChange={(e) => setNom(e.target.value)}
                       style={inputStyle}
                       required
+                    />
+                    <input
+                      placeholder="Matricule"
+                      value={matriculeMembre}
+                      onChange={(e) => setMatriculeMembre(e.target.value)}
+                      style={inputStyle}
                     />
                     <input
                       placeholder="Telephone"
@@ -4625,6 +4831,12 @@ export default function App() {
               onChange={(e) => setFormEdit({ ...formEdit, nom: e.target.value })}
               style={inputStyle}
               required
+            />
+            <input
+              placeholder="Matricule"
+              value={formEdit.matricule}
+              onChange={(e) => setFormEdit({ ...formEdit, matricule: e.target.value })}
+              style={inputStyle}
             />
             <input
               placeholder="Telephone"

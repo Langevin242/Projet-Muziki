@@ -585,6 +585,14 @@ function requireTreasurer(req, res, next) {
   return next();
 }
 
+function requirePresidentOrSuperAdmin(req, res, next) {
+  const role = String(req.auth.role || "").toLowerCase();
+  if (!["president", "super_admin", "superadmin"].includes(role)) {
+    return res.status(403).json({ error: "Accès réservé au Président ou au Super-Admin." });
+  }
+  return next();
+}
+
 async function resolveMessageActor(req) {
   const fallbackId = uuidPattern.test(String(req.auth?.sub || ""))
     ? String(req.auth.sub)
@@ -685,7 +693,23 @@ async function findMessageRecipient(associationId, recipientId) {
   return result.rows[0] || null;
 }
 
-app.get("/api/association/settings", requirePresident, async (req, res, next) => {
+app.get("/api/association/currency", async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const currency = String(result.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    return res.json({
+      currency: /^[A-Z]{3}$/.test(currency) ? currency : "EUR",
+      locked: Boolean(result.rows[0]?.settings?.currency),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/association/settings", requirePresidentOrSuperAdmin, async (req, res, next) => {
   try {
     const association = await pool.query(
       "SELECT name, settings FROM associations WHERE id = $1", [req.associationId],
@@ -706,13 +730,30 @@ app.get("/api/association/settings", requirePresident, async (req, res, next) =>
   }
 });
 
-app.put("/api/association/settings", requirePresident, async (req, res, next) => {
+app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, res, next) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return res.status(400).json({ error: "ParamÃƒÂ¨tres invalides." });
   }
   const text = (value) => typeof value === "string" ? value.trim() : "";
   const name = text(body.name);
+  let requestedCurrency = text(body.currency).toUpperCase();
+  const role = String(req.auth.role || "").toLowerCase();
+  if (!["super_admin", "superadmin"].includes(role)) {
+    try {
+      const current = await pool.query(
+        "SELECT settings FROM associations WHERE id = $1",
+        [req.associationId],
+      );
+      const currentCurrency = String(current.rows[0]?.settings?.currency || "").trim().toUpperCase();
+      if (currentCurrency && requestedCurrency && currentCurrency !== requestedCurrency) {
+        return res.status(409).json({ error: "La devise a déjà été choisie et ne peut être modifiée que par le Super-Admin." });
+      }
+      if (currentCurrency) requestedCurrency = currentCurrency;
+    } catch (error) {
+      return next(error);
+    }
+  }
   const settings = {
     presidentName: text(body.presidentName),
     logo: text(body.logo),
@@ -720,7 +761,7 @@ app.put("/api/association/settings", requirePresident, async (req, res, next) =>
     address: text(body.address),
     phone: text(body.phone),
     country: text(body.country),
-    currency: text(body.currency).toUpperCase(),
+    currency: requestedCurrency,
     contribution: Number(body.contribution),
   };
   const accounts = body.accounts;
@@ -825,7 +866,7 @@ function memberFromRow(row) {
     id: row.id,
     nom: details.nom || row.last_name || '',
     prenom: details.prenom || row.first_name || '',
-    prenom: details.prenom || "",
+    matricule: String(details.matricule || "").trim() || `M-${String(row.id || "").slice(0, 8).toUpperCase()}`,
     telephone: row.phone || "",
     email: row.email || "",
     adresse: details.adresse || "",
@@ -887,16 +928,21 @@ app.post("/api/members/bulk", async (req, res) => {
     }
   }
   try {
+    const settings = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const currency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
     const result = await pool.query(
       `INSERT INTO members (association_id, first_name, last_name, status, details)
-       SELECT $1, n.name, 'retard', jsonb_build_object('nom', n.name, 'prenom', '', 'devise', 'EUR')
+       SELECT $1, n.name, 'retard', jsonb_build_object('nom', n.name, 'prenom', '', 'devise', $3)
        FROM unnest($2::text[]) AS n(name)
        WHERE NOT EXISTS (
          SELECT 1 FROM members m
          WHERE m.association_id = $1 AND LOWER(CONCAT_WS(' ', m.first_name, m.last_name)) = LOWER(n.name)
        )
        RETURNING id`,
-      [req.associationId, names],
+      [req.associationId, names, /^[A-Z]{3}$/.test(currency) ? currency : "EUR"],
     );
     return res.status(201).json({
       inserted: result.rowCount,
@@ -918,6 +964,7 @@ app.post(["/api/members", "/api/membres"], async (req, res) => {
   const details = {
     nom: text(body.nom),
     prenom: text(body.prenom),
+    matricule: text(body.matricule || body.matriculeMembre || body.registrationNumber),
     adresse: text(body.adresse),
     nom_conjoint: text(body.nom_conjoint),
     noms_enfants: text(body.noms_enfants),
@@ -939,6 +986,12 @@ app.post(["/api/members", "/api/membres"], async (req, res) => {
   }
 
   try {
+    const settings = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const associationCurrency = String(settings.rows[0]?.settings?.currency || "").trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(associationCurrency)) details.devise = associationCurrency;
     const result = await pool.query(
       `INSERT INTO members (association_id, first_name, last_name, email, phone, status, details
        ) VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), 'retard', $6::jsonb)
@@ -956,6 +1009,61 @@ app.post(["/api/members", "/api/membres"], async (req, res) => {
   } catch (error) {
     console.error("Could not create association member:", error.message);
     return res.status(500).json({ error: "Could not create member." });
+  }
+});
+
+app.put(["/api/members/:id", "/api/membres/:id"], async (req, res) => {
+  const role = String(req.auth?.role || "").toLowerCase();
+  if (!["president", "treasurer", "tresorier", "secretaire", "super_admin"].includes(role)) {
+    return res.status(403).json({ error: "Modification réservée au bureau de l’association." });
+  }
+  const memberId = String(req.params.id || "").trim();
+  if (!uuidPattern.test(memberId)) return res.status(400).json({ error: "Identifiant membre invalide." });
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const text = (value) => typeof value === "string" ? value.trim() : "";
+  try {
+    const current = await pool.query(
+      "SELECT id, first_name, last_name, email, phone, status, details FROM members WHERE id = $1 AND association_id = $2",
+      [memberId, req.associationId],
+    );
+    if (!current.rowCount) return res.status(404).json({ error: "Membre introuvable." });
+    const oldDetails = current.rows[0].details && typeof current.rows[0].details === "object" ? current.rows[0].details : {};
+    const nom = text(body.nom) || [oldDetails.prenom, oldDetails.nom].filter(Boolean).join(" ") || current.rows[0].last_name || "";
+    const details = {
+      ...oldDetails,
+      nom: text(body.nom) || oldDetails.nom || "",
+      prenom: oldDetails.prenom || "",
+      matricule: text(body.matricule) || String(oldDetails.matricule || "").trim(),
+      adresse: text(body.adresse),
+      nom_conjoint: text(body.nom_conjoint),
+      noms_enfants: text(body.noms_enfants),
+      nom_pere: text(body.nom_pere),
+      nom_mere: text(body.nom_mere),
+    };
+    const settings = await pool.query("SELECT settings FROM associations WHERE id = $1", [req.associationId]);
+    const currency = String(settings.rows[0]?.settings?.currency || oldDetails.devise || "EUR").trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(currency)) details.devise = currency;
+    const result = await pool.query(
+      `UPDATE members
+       SET first_name = $1, last_name = $2, email = NULLIF($3, ''),
+           phone = NULLIF($4, ''), details = $5::jsonb
+       WHERE id = $6 AND association_id = $7
+       RETURNING id, first_name, last_name, email, phone, status, details, created_at`,
+      [
+        oldDetails.prenom || nom,
+        nom,
+        text(body.email),
+        text(body.telephone),
+        JSON.stringify(details),
+        memberId,
+        req.associationId,
+      ],
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Membre introuvable." });
+    return res.json(memberFromRow(result.rows[0]));
+  } catch (error) {
+    console.error("Could not update association member:", error.message);
+    return res.status(500).json({ error: "Impossible de modifier le membre." });
   }
 });
 // Source de vÃƒÂ©ritÃƒÂ© du tarif : jamais lu depuis le client.
@@ -2087,13 +2195,19 @@ app.get("/api/depenses", async (req, res) => {
 app.post("/api/depenses", async (req, res) => {
   const motif = String(req.body?.motif || "").trim();
   const montant = Number(req.body?.montant ?? req.body?.amount);
-  const devise = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  let devise = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
   const date = req.body?.date ? new Date(req.body.date) : new Date();
   if (!motif || motif.length > 500 || !Number.isFinite(montant) || montant <= 0 ||
       !/^[A-Z]{3}$/.test(devise) || Number.isNaN(date.getTime())) {
     return res.status(400).json({ error: "Dépense invalide." });
   }
   try {
+    const settings = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const associationCurrency = String(settings.rows[0]?.settings?.currency || "").trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(associationCurrency)) devise = associationCurrency;
     const result = await pool.query(
       `INSERT INTO public.transactions
          (association_id, kind, category, description, amount, currency, occurred_at)
@@ -2391,7 +2505,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
 app.post("/api/cotisations", requireTreasurer, async (req, res) => {
   const memberId = String(req.body?.membreId || req.body?.memberId || "").trim();
   const amount = Number(req.body?.montant ?? req.body?.amount);
-  const currency = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  let currency = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
   const mode = String(req.body?.mode || "especes").trim().toLowerCase();
   const type = String(req.body?.type || "mensuelle").trim().toLowerCase();
   const reference = String(req.body?.reference || "").trim().slice(0, 255);
@@ -2448,6 +2562,12 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
     return res.status(400).json({ error: "Cotisation invalide." });
   }
   try {
+    const settings = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const associationCurrency = String(settings.rows[0]?.settings?.currency || "").trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(associationCurrency)) currency = associationCurrency;
     const receiptReference = `REC-${encaissementAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const result = await pool.query(
       `INSERT INTO contributions
@@ -2585,9 +2705,26 @@ app.post("/api/prets", async (req, res) => {
   const scoped = getScopedMemoryBucket(req);
   if (!scoped) return res.status(400).json({ error: "association_id requis." });
   const { association_id: _ignoredAssoc, ...safeBody } = req.body || {};
-  const item = { id: Date.now().toString(), association_id: scoped.assocId, created_at: new Date().toISOString(), ...safeBody };
-  scoped.bucket.prets.unshift(item);
-  return res.status(201).json(item);
+  try {
+    const settings = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const currency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    const item = {
+      id: Date.now().toString(),
+      association_id: scoped.assocId,
+      created_at: new Date().toISOString(),
+      ...safeBody,
+      devise: /^[A-Z]{3}$/.test(currency) ? currency : "EUR",
+      currency: /^[A-Z]{3}$/.test(currency) ? currency : "EUR",
+    };
+    scoped.bucket.prets.unshift(item);
+    return res.status(201).json(item);
+  } catch (error) {
+    console.error("Could not save loan:", error.message);
+    return res.status(500).json({ error: "Impossible d'enregistrer le prêt ou la dette." });
+  }
 });
 
 app.get("/api/absences", async (req, res) => {

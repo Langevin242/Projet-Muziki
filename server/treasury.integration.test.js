@@ -26,6 +26,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
   const root = new URL("../db/", import.meta.url);
   await db.exec(await fs.readFile(new URL("schema.sql", root), "utf8"));
   for (const migration of [
+    "004_association_settings.sql",
     "005_user_session_version.sql",
     "007_email_verification.sql",
     "008_unverified_demo.sql",
