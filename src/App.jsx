@@ -2981,12 +2981,12 @@ export default function App() {
                       ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) en attente /// ` : ''}${isLate ? 'Alerte : cotisations non à jour' : 'Cotisations à jour'} /// ${hasTwoAbsences ? 'Attention : 2 absences consécutives' : 'Présences : aucune alerte'} /// ${reunionText}`}
                       onTickerClick={unreadMessages.length ? () => document.getElementById('messagerie-intermembres')?.scrollIntoView({ behavior: 'smooth' }) : undefined}
                       metrics={[
-                        { label: 'Statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#2563eb', background: isLate ? '#fef2f2' : '#eff6ff' },
-                        { label: 'Cotisations', value: `${months.length} mois`, color: '#2563eb', background: '#eff6ff' },
-                        { label: 'Présences', value: `${Math.max(0, 10 - memberAbsences.length)} / 10`, color: '#059669', background: '#ecfdf5' },
-                        { label: 'Total versé', value: formaterMonnaieCompacte(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), exact: formaterMonnaie(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), color: '#0f766e', background: '#f0fdfa' },
-                        { label: 'Prochaine activité', value: reunion?.dateReunion || dateReunion, color: '#7c3aed', background: '#f5f3ff' },
-                        { label: 'Alertes', value: Number(isLate) + Number(hasTwoAbsences) + unreadMessages.length, exact: `${Number(isLate) ? 'Cotisation en retard · ' : ''}${hasTwoAbsences ? 'Absences répétées · ' : ''}${unreadMessages.length} message(s) non lu(s)`, color: Number(isLate) + Number(hasTwoAbsences) + unreadMessages.length > 0 ? '#dc2626' : '#059669', background: Number(isLate) + Number(hasTwoAbsences) + unreadMessages.length > 0 ? '#fef2f2' : '#ecfdf5' },
+                        { label: 'Ma dette à date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+                        { label: 'Mon statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#059669', background: isLate ? '#fef2f2' : '#ecfdf5' },
+                        { label: 'Cotisations mensuelles', value: formaterMonnaieCompacte(montantAttenduMensuel, deviseDefaut), exact: formaterMonnaie(montantAttenduMensuel, deviseDefaut), color: '#2563eb', background: '#eff6ff' },
+                        { label: 'Total cotisé', value: formaterMonnaieCompacte(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), exact: formaterMonnaie(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), color: '#0f766e', background: '#f0fdfa' },
+                        { label: 'Prochaine échéance', value: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('fr-FR'), exact: 'Premier jour du mois prochain', color: '#7c3aed', background: '#f5f3ff' },
+                        { label: 'Prêts en cours', value: formaterMonnaieCompacte(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut), exact: formaterMonnaie(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut), color: '#d97706', background: '#fffbeb' },
                       ]}
                       menus={[
                         { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
@@ -3047,7 +3047,7 @@ export default function App() {
                 { label: 'Membres à jour', value: membres.length > 0 ? membresAJour.length : 'Aucun membre', color: '#059669', background: '#ecfdf5' },
                 { label: 'Projection 30 jours', value: activiteFinanciereDisponible ? formaterMonnaieCompacte(projection30j, deviseDefaut) : 'Aucune donnée', exact: indicateurProjection, color: '#7c3aed', background: '#f5f3ff' },
                 { label: 'Taux de recouvrement', value: indicateurRecouvrement, color: '#0f766e', background: '#f0fdfa' },
-                { label: 'Prêts / Alertes', value: `${prets.length} / ${unreadMessages.length}`, exact: `${prets.length} prêt(s) · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)} · ${unreadMessages.length} alerte(s)`, color: '#dc2626', background: '#fef2f2' },
+                { label: 'Documents / Validations', value: `${docs.length} / ${unreadMessages.length}`, exact: `${docs.length} document(s) · ${unreadMessages.length} validation(s) ou alerte(s)`, color: '#dc2626', background: '#fef2f2' },
               ]}
               menus={[
                 { key: 'dashboard', title: 'Tableau de bord présidentiel', description: 'Synthèse des membres, de la trésorerie et des indicateurs de santé.', actionLabel: 'Ouvrir le dashboard', onClick: () => naviguer('president', 'dashboard') },

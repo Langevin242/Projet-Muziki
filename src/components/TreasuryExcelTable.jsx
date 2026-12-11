@@ -88,6 +88,7 @@ export default function TreasuryExcelTable({
   const [drawerFiltre, setDrawerFiltre] = useState("tous");
   const [includeTestE2E, setIncludeTestE2E] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [pageTableau, setPageTableau] = useState(1);
   const deviseDemandee = String(devise || "").toUpperCase();
   const deviseActive = ["EUR", "USD", "GBP", "XAF", "CDF"].includes(deviseDemandee)
     ? deviseDemandee
@@ -267,7 +268,9 @@ export default function TreasuryExcelTable({
   const lignesSansE2E = lignes.filter((ligne) => includeTestE2E || !isTestMember(ligne));
   const lignesVisibles = lignesSansE2E.filter((ligne) => {
     const haystack = normaliser(`${ligne.nom} ${ligne.matricule} ${ligne.telephone} ${ligne.email}`);
-    if (recherche && !haystack.includes(normaliser(recherche))) return false;
+    const rechercheNormalisee = normaliser(recherche);
+    const libelleSelection = normaliser(`${ligne.nom} (${ligne.matricule})`);
+    if (rechercheNormalisee && !haystack.includes(rechercheNormalisee) && !libelleSelection.includes(rechercheNormalisee)) return false;
     if (filtre === "a_jour") return ligne.aJour === true;
     if (filtre === "retard") return ligne.statut === "En retard" || ligne.echeanceImminente;
     if (filtre === "imminent") return ligne.echeanceImminente;
@@ -279,6 +282,20 @@ export default function TreasuryExcelTable({
     if (tri === "dette") return (b.dette ?? 0) - (a.dette ?? 0);
     return normaliser(a.nom).localeCompare(normaliser(b.nom));
   });
+
+  useEffect(() => {
+    setPageTableau(1);
+  }, [recherche, filtre, tri, includeTestE2E]);
+
+  const membresParPage = 10;
+  const nombrePages = Math.max(1, Math.ceil(lignesVisibles.length / membresParPage));
+  const pageCourante = Math.min(pageTableau, nombrePages);
+  const debutPage = (pageCourante - 1) * membresParPage;
+  const finPage = Math.min(debutPage + membresParPage, lignesVisibles.length);
+  const lignesPage = lignesVisibles.slice(debutPage, finPage);
+  const optionsMembres = [...lignesSansE2E]
+    .sort((a, b) => normaliser(a.nom).localeCompare(normaliser(b.nom)))
+    .map((ligne) => ({ id: ligne.id, label: `${ligne.nom} (${ligne.matricule})` }));
 
   const lignesDrawer = lignesSansE2E.filter((ligne) => {
     const haystack = normaliser(`${ligne.nom} ${ligne.matricule} ${ligne.telephone} ${ligne.email}`);
@@ -533,6 +550,22 @@ export default function TreasuryExcelTable({
         .muziki-finance-main-table th,
         .muziki-finance-main-table td {
           box-sizing: border-box;
+          min-width: 0;
+        }
+        .muziki-finance-actions {
+          display: flex;
+          gap: 4px;
+          flex-wrap: nowrap;
+          justify-content: center;
+          align-items: center;
+          width: 100%;
+          min-width: 0;
+        }
+        .muziki-finance-actions select {
+          box-sizing: border-box;
+          width: 70px;
+          min-width: 70px;
+          max-width: 100%;
         }
         @media (max-width: 700px) {
           .muziki-finance-primary {
@@ -632,7 +665,20 @@ export default function TreasuryExcelTable({
       )}
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-        <input type="search" value={recherche} onChange={(event) => setRecherche(event.target.value)} placeholder="Rechercher un membre..." style={{ ...champ, flex: "1 1 220px" }} />
+        <input
+          type="search"
+          list="muziki-membres-searchable"
+          value={recherche}
+          onChange={(event) => setRecherche(event.target.value === "Tous les membres" ? "" : event.target.value)}
+          placeholder="Tous les membres"
+          aria-label="Rechercher ou sélectionner un membre"
+          autoComplete="off"
+          style={{ ...champ, flex: "1 1 260px", minWidth: 0 }}
+        />
+        <datalist id="muziki-membres-searchable">
+          <option value="Tous les membres" />
+          {optionsMembres.map((option) => <option key={option.id} value={option.label} />)}
+        </datalist>
         <select value={filtre} onChange={(event) => setFiltre(event.target.value)} style={champ} aria-label="Filtrer la situation financière">
           <option value="tous">Tous les membres</option>
           <option value="a_jour">À jour</option>
@@ -651,12 +697,12 @@ export default function TreasuryExcelTable({
       <div style={{ border: "1px solid #cbd5e1", borderRadius: 8, overflow: "hidden" }}>
         <table className="muziki-finance-main-table" style={{ fontSize: 12, color: "#1e293b" }}>
           <colgroup>
-            <col style={{ width: "24%" }} />
+            <col style={{ width: "20%" }} />
+            <col style={{ width: "15%" }} />
             <col style={{ width: "17%" }} />
             <col style={{ width: "18%" }} />
+            <col style={{ width: "14%" }} />
             <col style={{ width: "16%" }} />
-            <col style={{ width: "16%" }} />
-            <col style={{ width: "9%" }} />
           </colgroup>
           <thead>
             <tr style={{ background: "#e2e8f0" }}>
@@ -668,11 +714,11 @@ export default function TreasuryExcelTable({
             </tr>
           </thead>
           <tbody>
-            {lignesVisibles.length === 0 && (
+            {lignesPage.length === 0 && (
               <tr><td colSpan={6} data-label="Résultat" style={{ padding: 20, textAlign: "center", color: "#64748b" }}>Aucun membre correspondant.</td></tr>
             )}
-            {lignesVisibles.map((ligne, index) => (
-              <tr key={ligne.id} style={{ background: index % 2 ? "#f8fafc" : "#ffffff" }}>
+            {lignesPage.map((ligne, index) => (
+              <tr key={ligne.id} style={{ background: (debutPage + index) % 2 ? "#f8fafc" : "#ffffff" }}>
                 <td data-label="Membre" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", fontWeight: 800, minWidth: 0 }}>
                   <div style={{ overflowWrap: "anywhere" }}>{ligne.nom}</div>
                   <div style={{ marginTop: 2, width: "fit-content", maxWidth: "100%", border: "1px solid #cbd5e1", borderRadius: 999, padding: "1px 5px", color: "#64748b", fontSize: 9, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{ligne.matricule}</div>
@@ -689,10 +735,10 @@ export default function TreasuryExcelTable({
                 <td data-label="Cotisations mensuelles" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                   {formatExact(ligne.mensuelles)} <span style={{ color: "#64748b" }}>/{formatExact(ligne.attendu || 0)}</span>
                 </td>
-                <td data-label="Total cotisé" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{formatExact(ligne.total)}</td>
-                <td data-label="Action" style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "center" }}>
-                  <div style={{ display: "flex", gap: 4, flexWrap: "nowrap", justifyContent: "center", alignItems: "center" }}>
-                    <button type="button" onClick={() => setDrawerOpen(true)} style={{ border: "1px solid #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 800, padding: "5px 7px", cursor: "pointer", whiteSpace: "nowrap" }}>Inspecter</button>
+                <td data-label="Total cotisé" title={formatExact(ligne.total)} style={{ padding: "8px 7px", borderBottom: "1px solid #e2e8f0", textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{formatExact(ligne.total)}</td>
+                <td data-label="Action" style={{ padding: "8px 5px", borderBottom: "1px solid #e2e8f0", textAlign: "center", overflow: "hidden" }}>
+                  <div className="muziki-finance-actions">
+                    <button type="button" onClick={() => setDrawerOpen(true)} style={{ border: "1px solid #0f766e", borderRadius: 7, background: "#f0fdfa", color: "#0f766e", fontWeight: 800, padding: "5px 6px", cursor: "pointer", whiteSpace: "nowrap" }}>Inspecter</button>
                     {role === "tresorier" && (onEncaisser || onRectifierSolde) && (
                       <select
                         aria-label={`Plus d'actions pour ${ligne.nom}`}
@@ -703,9 +749,9 @@ export default function TreasuryExcelTable({
                           if (action === "encaisser") onEncaisser?.(ligne.raw);
                           if (action === "rectifier") onRectifierSolde?.(ligne);
                         }}
-                        style={{ width: 28, minWidth: 28, height: 28, border: "1px solid #94a3b8", borderRadius: 7, background: "#f8fafc", color: "#334155", cursor: "pointer", fontWeight: 900, textOverflow: "clip", padding: "0 4px" }}
+                        style={{ height: 28, border: "1px solid #94a3b8", borderRadius: 7, background: "#f8fafc", color: "#334155", cursor: "pointer", fontWeight: 800, padding: "0 4px" }}
                       >
-                        <option value="" disabled>•••</option>
+                        <option value="" disabled>Actions</option>
                         {onEncaisser && <option value="encaisser">Encaisser</option>}
                         {onRectifierSolde && <option value="rectifier">Rectifier</option>}
                       </select>
@@ -716,6 +762,17 @@ export default function TreasuryExcelTable({
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="muziki-finance-pagination" aria-label="Pagination des membres" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <span style={{ color: "#64748b", fontSize: 11 }}>Affichage {lignesVisibles.length ? debutPage + 1 : 0}–{finPage} sur {lignesVisibles.length} membres</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <button type="button" onClick={() => setPageTableau(Math.max(1, pageCourante - 1))} disabled={pageCourante <= 1} style={{ ...champ, padding: "6px 9px", cursor: pageCourante <= 1 ? "not-allowed" : "pointer", opacity: pageCourante <= 1 ? 0.5 : 1 }}>Précédent</button>
+          {Array.from({ length: nombrePages }, (_, index) => index + 1).map((page) => (
+            <button key={page} type="button" onClick={() => setPageTableau(page)} aria-current={page === pageCourante ? "page" : undefined} style={{ ...champ, minWidth: 30, padding: "6px 8px", cursor: "pointer", background: page === pageCourante ? "#0f766e" : "#ffffff", color: page === pageCourante ? "#ffffff" : "#334155", borderColor: page === pageCourante ? "#0f766e" : "#cbd5e1", fontWeight: 800 }}>{page}</button>
+          ))}
+          <button type="button" onClick={() => setPageTableau(Math.min(nombrePages, pageCourante + 1))} disabled={pageCourante >= nombrePages} style={{ ...champ, padding: "6px 9px", cursor: pageCourante >= nombrePages ? "not-allowed" : "pointer", opacity: pageCourante >= nombrePages ? 0.5 : 1 }}>Suivant</button>
+        </div>
       </div>
 
       {drawerOpen && (
