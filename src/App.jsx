@@ -2283,6 +2283,8 @@ export default function App() {
     top: 0,
     zIndex: 10,
     width: '100%',
+    maxWidth: '100%',
+    boxSizing: 'border-box',
   };
   const mainStyle = {
     padding: '16px',
@@ -2489,13 +2491,15 @@ export default function App() {
       <header style={headerStyle}>
         <div
           style={{
+            width: '100%',
             maxWidth: '460px',
-            margin: '0 auto',
+            minWidth: 0,
+            margin: '0 auto 8px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: '10px',
-            marginBottom: '8px',
+            boxSizing: 'border-box',
           }}
         >
           <div
@@ -2551,13 +2555,16 @@ export default function App() {
 
         <div
           style={{
+            width: '100%',
             maxWidth: '920px',
+            minWidth: 0,
             margin: '0 auto',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
             flexWrap: 'wrap',
+            boxSizing: 'border-box',
           }}
         >
             <button

@@ -239,7 +239,7 @@ export default function TreasuryExcelTable({
         soldeInitial,
         soldeTotal,
         ...cotisations,
-        attendu,
+        attendu: cibleAnnuelle,
         avance,
         presences,
         reunions: presenceMembre.length,

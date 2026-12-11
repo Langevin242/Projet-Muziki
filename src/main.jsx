@@ -1,3 +1,9 @@
+import LangevincomButton from "./components/LangevincomButton";
+import React from "react";
+import ReactDOM from "react-dom/client";
+import App from "./App.jsx";
+import { CoucheInstallationMuziki } from "./muzikiFeatures.jsx";
+
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -21,12 +27,6 @@ class AppErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-
-import LangevincomButton from "./components/LangevincomButton";
-import React from "react";
-import ReactDOM from "react-dom/client";
-import App from "./App.jsx";
-import { CoucheInstallationMuziki } from "./muzikiFeatures.jsx";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {
