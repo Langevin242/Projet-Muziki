@@ -211,7 +211,7 @@ export default function RoleModuleOverview({
       )}
 
       <div className="muziki-module-accordions" style={{ display: "grid", gap: 9 }}>
-        {menus.slice(0, 4).map((menu) => {
+        {menus.slice(0, 5).map((menu) => {
           const isOpen = openMenu === menu.key;
           const color = menu.color || accent;
           return (

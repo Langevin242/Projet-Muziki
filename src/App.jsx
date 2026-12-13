@@ -9,6 +9,7 @@ import { PasswordInput } from "./auth/PasswordInput";
 import {
   getAuthenticatedDashboardRoute,
   getRoleRoute,
+  getRoleMessagingRoute,
   parseAppEntryParams,
   stripAuthEntryParams,
 } from "./auth/entryRouting";
@@ -786,13 +787,13 @@ export default function App() {
   const [historique, setHistorique] = useState(() => {
     const currentSession = lireSessionApi();
     if (currentSession?.accessToken) {
-      if (initialEntryIntent.mode === 'login' || initialEntryIntent.mode === 'signup' || initialEntryIntent.mode === 'role') {
-        const roleRoute = getAuthenticatedDashboardRoute(currentSession);
-        if (roleRoute) return [{ vue: roleRoute[0], sousPage: roleRoute[1] }];
-      }
       const activeModule = readActiveModule(currentSession);
       if (activeModule && activeModule.vue !== 'hub' && canOpenApiModule(currentSession, activeModule.vue)) {
         return [activeModule];
+      }
+      if (initialEntryIntent.mode === 'login' || initialEntryIntent.mode === 'signup' || initialEntryIntent.mode === 'role') {
+        const roleRoute = getAuthenticatedDashboardRoute(currentSession);
+        if (roleRoute) return [{ vue: roleRoute[0], sousPage: roleRoute[1] }];
       }
       const roleRoute = getAuthenticatedDashboardRoute(currentSession);
       if (roleRoute) return [{ vue: roleRoute[0], sousPage: roleRoute[1] }];
@@ -973,10 +974,21 @@ export default function App() {
   const ouvrirMessagerieAssociation = (message) => {
     const selected = message && typeof message === "object" && message.id ? message : unreadMessages[0];
     axios.post(`${API}/api/messages/read`, { readerId: apiSession?.userId, messageIds: [] }).catch(() => {});
-    setUnreadMessages([]);
     setMessageAlertTarget({ channel: selected?.channel || '', messageId: selected?.id || '' });
-    setSupportOuvert(true);
+    setSupportOuvert(false);
     setOngletSupport('association');
+    const role = String(apiSession?.role || '').trim().toLowerCase();
+    const normalizedRole = ['treasurer', 'tresorier'].includes(role)
+      ? 'tresorier'
+      : ['secretary', 'secretaire'].includes(role)
+        ? 'secretaire'
+        : ['member', 'membre'].includes(role)
+          ? 'membre'
+          : 'president';
+    const messagingRoute = getRoleMessagingRoute(normalizedRole);
+    if (messagingRoute) {
+      naviguer(messagingRoute[0], messagingRoute[1]);
+    }
   };
 
   const ouvrirAccesCentral = (destination = null, mode = 'connexion') => {
@@ -1031,9 +1043,18 @@ export default function App() {
           nettoyerParametresEntreeAuth();
           setDestinationConnexion(null);
           setModalAcces(null);
-          const authenticatedRoute = getAuthenticatedDashboardRoute(lireSessionApi());
-          if (authenticatedRoute) {
-            setHistorique([{ vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }]);
+          const restoredSession = lireSessionApi();
+          const restoredModule = readActiveModule(restoredSession);
+          const authenticatedRoute = getAuthenticatedDashboardRoute(restoredSession);
+          const routeToRestore = restoredModule
+            && restoredModule.vue !== 'hub'
+            && canOpenApiModule(restoredSession, restoredModule.vue)
+              ? restoredModule
+              : authenticatedRoute
+                ? { vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }
+                : null;
+          if (routeToRestore) {
+            setHistorique([routeToRestore]);
             setIndexHist(0);
           }
           return;
@@ -1051,9 +1072,18 @@ export default function App() {
           nettoyerParametresEntreeAuth();
           setDestinationConnexion(null);
           setModalAcces(null);
-          const authenticatedRoute = getAuthenticatedDashboardRoute(lireSessionApi());
-          if (authenticatedRoute) {
-            setHistorique([{ vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }]);
+          const restoredSession = lireSessionApi();
+          const restoredModule = readActiveModule(restoredSession);
+          const authenticatedRoute = getAuthenticatedDashboardRoute(restoredSession);
+          const routeToRestore = restoredModule
+            && restoredModule.vue !== 'hub'
+            && canOpenApiModule(restoredSession, restoredModule.vue)
+              ? restoredModule
+              : authenticatedRoute
+                ? { vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }
+                : null;
+          if (routeToRestore) {
+            setHistorique([routeToRestore]);
             setIndexHist(0);
           }
           return;
@@ -3380,9 +3410,9 @@ export default function App() {
                         { key: 'member-debt', label: `Dette à date : ${formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut)}` },
                         { key: 'member-loans', label: `Prêts en cours : ${formaterMonnaie(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut)}` },
                         { key: 'member-activity', label: reunionText },
-                        { key: 'member-alerts', label: `${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? () => document.getElementById('messagerie-intermembres')?.scrollIntoView({ behavior: 'smooth' }) : undefined },
+                        { key: 'member-alerts', label: `${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: ouvrirMessagerieAssociation },
                       ]}
-                      onTickerClick={unreadMessages.length ? () => document.getElementById('messagerie-intermembres')?.scrollIntoView({ behavior: 'smooth' }) : undefined}
+                      onTickerClick={ouvrirMessagerieAssociation}
                       metrics={[
                         { label: 'Ma dette à date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
                         { label: 'Mon statut', value: isLate ? 'Non à jour' : 'À jour', color: isLate ? '#dc2626' : '#059669', background: isLate ? '#fef2f2' : '#ecfdf5' },
@@ -3396,21 +3426,22 @@ export default function App() {
                         { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
                         { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
                         { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non à jour' : 'à jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
+                        { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres ou contacter le bureau dans cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
                       ]}
                       onExport={() => exporterDonneesModule('Membre')}
                       onArchive={() => archiverModule('Membre')}
                     />
-                    <details
-                      id="messagerie-intermembres"
-                      open
-                      style={{ marginTop: 10, border: '1px solid #d946ef', borderRadius: 10, background: 'linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%)', padding: 10 }}
-                    >
-                      <summary style={{ cursor: 'pointer', color: '#a21caf', fontWeight: 900, fontSize: 16 }}>
-                        Messagerie entre membres{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
-                      </summary>
-                      <p style={{ margin: '5px 0 8px', color: '#701a75', fontSize: 11 }}>
-                        Échanges privés : seuls les participants au message dans cette association peuvent le consulter.
-                      </p>
+                    {sousPage === 'messagerie' && (
+                      <div
+                        id="messagerie-intermembres"
+                        style={{ marginTop: 10, border: '1px solid #d946ef', borderRadius: 10, background: 'linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%)', padding: 10 }}
+                      >
+                        <h3 style={{ margin: '0 0 5px', color: '#a21caf', fontSize: 16 }}>
+                          Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
+                        </h3>
+                        <p style={{ margin: '5px 0 8px', color: '#701a75', fontSize: 11 }}>
+                          Échanges privés : seuls les participants au message dans cette association peuvent le consulter.
+                        </p>
                       <AssociationMessaging
                         apiUrl={API}
                         associationId={apiSession?.associationId}
@@ -3420,7 +3451,8 @@ export default function App() {
                         members={membres}
                         memberMode
                       />
-                    </details>
+                      </div>
+                    )}
                   </>
                 );
               })()
@@ -3460,12 +3492,34 @@ export default function App() {
                 { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Votes, ordres du jour, procès-verbaux et décisions de réunion.', actionLabel: 'Consulter Ordre du jour et procès-verbal', onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'settings', title: 'Paramètres de l’association', description: 'Logo PNG, configuration de l’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
                 { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, dépenses et situation financière complète.', actionLabel: 'Ouvrir le suivi financier', onClick: () => naviguer('president', 'finance') },
+                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Coordonner les rôles et échanger avec les membres de cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
               onOpenSettings={() => naviguer('president', 'parametres')}
               onExport={() => exporterDonneesModule('President')}
               onArchive={archiverExporterPresident}
             >
             </RoleModuleOverview>
+
+            {sousPage === 'messagerie' && (
+              <div style={{ ...cardStyle, borderLeft: '4px solid #0f766e' }}>
+                <h3 style={{ margin: '0 0 4px', color: '#0f766e', fontSize: 16 }}>
+                  Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
+                </h3>
+                <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
+                  Conversations réservées à l'association active et aux rôles autorisés.
+                </p>
+                <AssociationMessaging
+                  apiUrl={API}
+                  associationId={apiSession?.associationId}
+                  role={apiSession?.role}
+                  userId={apiSession?.userId}
+                  userName={apiSession?.loginId || apiSession?.associationName || 'Président'}
+                  members={membres}
+                  openChannel={messageAlertTarget.channel}
+                  openMessageId={messageAlertTarget.messageId}
+                />
+              </div>
+            )}
 
             {sousPage === 'finance' && (
               <TreasuryExcelTable
@@ -3989,8 +4043,29 @@ export default function App() {
                     { label: 'Archiver', onClick: () => archiverModule('Tresorier'), color: '#334155' },
                   ],
                 },
+                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Communiquer avec les membres et les autres rôles du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
             >
+              {sousPage === 'messagerie' && (
+                <div style={{ ...cardStyle, borderLeft: '4px solid #16a34a' }}>
+                  <h3 style={{ margin: '0 0 4px', color: '#15803d', fontSize: 16 }}>
+                    Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
+                  </h3>
+                  <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
+                    Conversations réservées à l'association active et aux rôles autorisés.
+                  </p>
+                  <AssociationMessaging
+                    apiUrl={API}
+                    associationId={apiSession?.associationId}
+                    role={apiSession?.role}
+                    userId={apiSession?.userId}
+                    userName={apiSession?.loginId || apiSession?.associationName || 'Trésorier'}
+                    members={membres}
+                    openChannel={messageAlertTarget.channel}
+                    openMessageId={messageAlertTarget.messageId}
+                  />
+                </div>
+              )}
               {sousPage === 'cotisations' && (
                 <TreasuryExcelTable
                 role="tresorier"
@@ -4270,10 +4345,31 @@ export default function App() {
                 { key: 'membres', title: 'Membres et présences', description: 'Création, recherche, profils, présences, absences et archives.', actionLabel: 'Gérer les membres', onClick: () => naviguer('secretaire', 'membres') },
                 { key: 'documents', title: 'Publication de documents', description: 'Créer et diffuser les ordres du jour, procès-verbaux et activités.', actionLabel: 'Publier un document', onClick: () => naviguer('secretaire', 'docs') },
                 { key: 'agenda', title: 'Agenda et communications', description: 'Prochaine réunion, rappels, informations et coordination avec le bureau.', actionLabel: 'Ouvrir Ordre du jour et procès-verbal', onClick: () => naviguer('secretaire', 'odj_pv') },
+                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres et coordonner les communications du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
               onExport={() => exporterDonneesModule('Secretaire')}
               onArchive={() => archiverModule('Secretaire')}
             />
+            {sousPage === 'messagerie' && (
+              <div style={{ ...cardStyle, borderLeft: '4px solid #ec4899' }}>
+                <h3 style={{ margin: '0 0 4px', color: '#be185d', fontSize: 16 }}>
+                  Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
+                </h3>
+                <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
+                  Conversations réservées à l'association active et aux rôles autorisés.
+                </p>
+                <AssociationMessaging
+                  apiUrl={API}
+                  associationId={apiSession?.associationId}
+                  role={apiSession?.role}
+                  userId={apiSession?.userId}
+                  userName={apiSession?.loginId || apiSession?.associationName || 'Secrétaire'}
+                  members={membres}
+                  openChannel={messageAlertTarget.channel}
+                  openMessageId={messageAlertTarget.messageId}
+                />
+              </div>
+            )}
             {sousPage === 'odj_pv' && (
               <>
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>

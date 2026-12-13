@@ -5,6 +5,8 @@ export const ROLE_ROUTES = Object.freeze({
   membre: ["membre", "dashboard_membre"],
 });
 
+export const MESSAGING_SUBPAGE = "messagerie";
+
 export function normalizeEntryRole(value) {
   const normalized = String(value || "")
     .trim()
@@ -60,6 +62,11 @@ export function getAuthenticatedDashboardRoute(session) {
     return ROLE_ROUTES.president;
   }
   return getRoleRoute(role);
+}
+
+export function getRoleMessagingRoute(role) {
+  const route = getRoleRoute(role);
+  return route ? [route[0], MESSAGING_SUBPAGE] : null;
 }
 
 export function stripAuthEntryParams(locationLike) {

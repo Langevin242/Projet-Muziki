@@ -23,7 +23,7 @@ export default function AssociationMessaging({
 
   const loadMessages = async () => {
     if (!associationId) return;
-    if (memberMode && !recipientId) {
+    if (channel === "inter_members" && !recipientId) {
       setMessages([]);
       return;
     }
@@ -96,7 +96,7 @@ export default function AssociationMessaging({
     event.preventDefault();
     const text = body.trim();
     if (!text) return;
-    if (memberMode && !recipientId) {
+    if (channel === "inter_members" && !recipientId) {
       setError("Sélectionnez un destinataire.");
       return;
     }
@@ -105,7 +105,11 @@ export default function AssociationMessaging({
     try {
       await axios.post(`${apiUrl}/api/messages`, {
         body: text,
-        recipientType: channel === "inter_members" ? "member" : "role",
+        recipientType: channel === "inter_members"
+          ? "member"
+          : recipientRole
+            ? "role"
+            : "common",
         recipientId: channel === "inter_members" ? recipientId : null,
         recipientRole: channel === "inter_modules" ? recipientRole : null,
         channel,
@@ -203,7 +207,7 @@ export default function AssociationMessaging({
             <option value="member">Membre</option>
           </select>
         )}
-        {memberMode && unreadCount > 0 && (
+        {unreadCount > 0 && (
           <span style={{ padding: "4px 8px", borderRadius: 999, background: "#be185d", color: "#fff", fontSize: 11, fontWeight: 800, whiteSpace: "nowrap" }}>
             {unreadCount} non lu{unreadCount > 1 ? "s" : ""}
           </span>
@@ -241,12 +245,27 @@ export default function AssociationMessaging({
           value={body}
           onChange={(event) => setBody(event.target.value)}
           maxLength={5000}
-          disabled={!recipientId}
+          disabled={channel === "inter_members" && !recipientId}
           aria-label="Écrire un message privé"
-          placeholder="Écrire un message privé..."
+          placeholder={channel === "inter_members" ? "Écrire un message privé..." : "Écrire un message à l'association..."}
           style={{ flex: 1, minWidth: 0, border: `1px solid ${memberMode ? "#d8b4fe" : "#cbd5e1"}`, borderRadius: 8, padding: "8px 9px" }}
         />
-        <button type="submit" disabled={sending || !recipientId || !body.trim()} style={{ border: 0, borderRadius: 8, background: accent, color: "#fff", fontWeight: 800, padding: "8px 12px", cursor: sending || !recipientId || !body.trim() ? "not-allowed" : "pointer", opacity: sending || !recipientId || !body.trim() ? 0.65 : 1 }}>{sending ? "Envoi…" : "Envoyer"}</button>
+        <button
+          type="submit"
+          disabled={sending || (channel === "inter_members" && !recipientId) || !body.trim()}
+          style={{
+            border: 0,
+            borderRadius: 8,
+            background: accent,
+            color: "#fff",
+            fontWeight: 800,
+            padding: "8px 12px",
+            cursor: sending || (channel === "inter_members" && !recipientId) || !body.trim() ? "not-allowed" : "pointer",
+            opacity: sending || (channel === "inter_members" && !recipientId) || !body.trim() ? 0.65 : 1,
+          }}
+        >
+          {sending ? "Envoi…" : "Envoyer"}
+        </button>
       </form>
     </div>
   );

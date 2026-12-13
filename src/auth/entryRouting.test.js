@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   getAuthenticatedDashboardRoute,
   getRoleRoute,
+  getRoleMessagingRoute,
   normalizeEntryRole,
   parseAppEntryParams,
   stripAuthEntryParams,
@@ -88,6 +89,14 @@ test("retourne le tableau de bord du rôle actif pour une session restaurée", (
     ["president", "dashboard"],
   );
   assert.equal(getAuthenticatedDashboardRoute(null), null);
+});
+
+test("retourne la sous-page Messagerie pour chaque rôle autorisé", () => {
+  assert.deepEqual(getRoleMessagingRoute("president"), ["president", "messagerie"]);
+  assert.deepEqual(getRoleMessagingRoute("treasurer"), ["tresorier", "messagerie"]);
+  assert.deepEqual(getRoleMessagingRoute("secretary"), ["secretaire", "messagerie"]);
+  assert.deepEqual(getRoleMessagingRoute("member"), ["membre", "messagerie"]);
+  assert.equal(getRoleMessagingRoute("inconnu"), null);
 });
 
 test("retire les paramètres d'authentification sans supprimer les autres paramètres", () => {
