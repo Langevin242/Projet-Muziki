@@ -10,6 +10,7 @@ import { createRegistration, mailConfig } from "./registration.js";
 import { createPasswordReset } from "./passwordReset.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
 import { recordLoginEvent } from './loginHistory.js';
+import { bankTransactionFingerprint, parseBankStatement } from "./bankStatements.js";
 
 const { Pool } = pg;
 const app = express();
@@ -232,7 +233,7 @@ function maskBankReference(value) {
   return `${"*".repeat(Math.max(4, normalized.length - 4))}${normalized.slice(-4)}`;
 }
 
-function canManageBankLink(role) {
+function canManageBankReference(role) {
   return ["president", "treasurer", "tresorier", "super_admin", "superadmin"].includes(
     String(role || "").trim().toLowerCase(),
   );
@@ -669,14 +670,14 @@ app.post("/api/auth/logout", (req, res) => {
   return res.json({ ok: true });
 });
 
-app.get("/api/banking/link", requireAssociation, async (req, res, next) => {
-  if (!canManageBankLink(req.auth?.role)) {
-    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+app.get("/api/banking/reference", requireAssociation, async (req, res, next) => {
+  if (!canManageBankReference(req.auth?.role)) {
+    return res.status(403).json({ error: "Le compte de référence est réservé au Président ou au Trésorier." });
   }
   try {
-    const [result, settings] = await Promise.all([
+    const [result, settings, statement] = await Promise.all([
       pool.query(
-      `SELECT bank_name, reference_masked, currency, status, challenge_id, linked_at, updated_at
+      `SELECT bank_name, reference_masked, currency, status, configured_at, updated_at
        FROM association_bank_links
        WHERE association_id = $1`,
         [req.associationId],
@@ -685,41 +686,54 @@ app.get("/api/banking/link", requireAssociation, async (req, res, next) => {
         "SELECT settings FROM associations WHERE id = $1",
         [req.associationId],
       ),
+      pool.query(
+        `SELECT id, booked_at, description, amount, currency, reference, source_name, imported_at
+         FROM association_bank_statement_lines
+         WHERE association_id = $1
+         ORDER BY booked_at DESC, imported_at DESC
+         LIMIT 20`,
+        [req.associationId],
+      ),
     ]);
     const associationCurrency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
     const currency = /^[A-Z]{3}$/.test(associationCurrency) ? associationCurrency : "EUR";
     const row = result.rows[0];
-    if (!row) {
+    const imports = statement.rows.map((line) => ({
+      id: line.id,
+      bookedAt: line.booked_at,
+      description: line.description,
+      amount: Number(line.amount),
+      currency: line.currency,
+      reference: line.reference,
+      sourceName: line.source_name,
+      importedAt: line.imported_at,
+    }));
+    if (!row || row.status !== "active") {
       return res.json({
-        status: "NON_RELIEE",
+        status: "NON_CONFIGURE",
         bankName: "",
         referenceMasked: "",
         currency,
         updatedAt: null,
-        linkedAt: null,
+        imports,
       });
     }
     return res.json({
-      status: row.status === "en_attente_2fa"
-        ? "EN_ATTENTE_2FA"
-        : row.status === "reliee"
-          ? "RELIEE"
-          : "NON_RELIEE",
+      status: row.status === "active" ? "CONFIGURE" : "NON_CONFIGURE",
       bankName: row.bank_name,
       referenceMasked: row.reference_masked,
       currency: row.currency,
-      challengeId: row.status === "en_attente_2fa" ? row.challenge_id : null,
-      linkedAt: row.linked_at,
       updatedAt: row.updated_at,
+      imports,
     });
   } catch (error) {
     return next(error);
   }
 });
 
-app.post("/api/banking/link/initiate", requireAssociation, async (req, res, next) => {
-  if (!canManageBankLink(req.auth?.role)) {
-    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+app.put("/api/banking/reference", requireAssociation, async (req, res, next) => {
+  if (!canManageBankReference(req.auth?.role)) {
+    return res.status(403).json({ error: "Le compte de référence est réservé au Président ou au Trésorier." });
   }
   const bankName = String(req.body?.bankName || "").trim();
   const reference = String(req.body?.reference || req.body?.iban || "").replace(/\s+/g, "").toUpperCase();
@@ -737,32 +751,27 @@ app.post("/api/banking/link/initiate", requireAssociation, async (req, res, next
     const associationCurrency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
     const currency = /^[A-Z]{3}$/.test(associationCurrency) ? associationCurrency : "EUR";
     if (req.body?.currency && String(req.body.currency).trim().toUpperCase() !== currency) {
-      return res.status(409).json({ error: `La devise de la liaison doit être ${currency}.` });
+      return res.status(409).json({ error: `La devise du compte de référence doit être ${currency}.` });
     }
-    const challengeId = crypto.randomBytes(18).toString("base64url");
     const now = new Date().toISOString();
     await pool.query(
       `INSERT INTO association_bank_links
-         (association_id, bank_name, reference_masked, currency, status, challenge_id, linked_at, updated_at)
-       VALUES ($1, $2, $3, $4, 'en_attente_2fa', $5, NULL, $6)
+         (association_id, bank_name, reference_masked, currency, status, configured_at, updated_at)
+       VALUES ($1, $2, $3, $4, 'active', $5, $5)
        ON CONFLICT (association_id) DO UPDATE SET
          bank_name = EXCLUDED.bank_name,
          reference_masked = EXCLUDED.reference_masked,
          currency = EXCLUDED.currency,
-         status = 'en_attente_2fa',
-         challenge_id = EXCLUDED.challenge_id,
-         linked_at = NULL,
+         status = 'active',
+         configured_at = EXCLUDED.configured_at,
          updated_at = EXCLUDED.updated_at`,
-      [req.associationId, bankName, maskBankReference(reference), currency, challengeId, now],
+      [req.associationId, bankName, maskBankReference(reference), currency, now],
     );
-    return res.status(202).json({
-      status: "EN_ATTENTE_2FA",
-      challengeId,
+    return res.json({
+      status: "CONFIGURE",
       bankName,
       referenceMasked: maskBankReference(reference),
       currency,
-      requiresSecureValidation: true,
-      instruction: "Validez la demande dans l'application sécurisée de votre banque ou par votre procédure 2FA/SCA habituelle. Ne saisissez aucun code bancaire dans Muziki.",
       updatedAt: now,
     });
   } catch (error) {
@@ -770,63 +779,85 @@ app.post("/api/banking/link/initiate", requireAssociation, async (req, res, next
   }
 });
 
-app.post("/api/banking/link/confirm", requireAssociation, async (req, res, next) => {
-  if (!canManageBankLink(req.auth?.role)) {
-    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
-  }
-  const challengeId = String(req.body?.challengeId || "").trim();
-  if (!challengeId) {
-    return res.status(400).json({ error: "Identifiant de validation 2FA/SCA requis." });
-  }
-  try {
-    const now = new Date().toISOString();
-    const result = await pool.query(
-      `UPDATE association_bank_links
-       SET status = 'reliee', challenge_id = NULL, linked_at = COALESCE(linked_at, $2), updated_at = $2
-       WHERE association_id = $1
-         AND status = 'en_attente_2fa'
-         AND challenge_id = $3
-       RETURNING bank_name, reference_masked, currency, linked_at, updated_at`,
-      [req.associationId, now, challengeId],
-    );
-    if (!result.rowCount) {
-      return res.status(409).json({ error: "La validation 2FA/SCA est expirée ou ne correspond pas à cette liaison." });
-    }
-    const row = result.rows[0];
-    return res.json({
-      status: "RELIEE",
-      bankName: row.bank_name,
-      referenceMasked: row.reference_masked,
-      currency: row.currency,
-      linkedAt: row.linked_at,
-      updatedAt: row.updated_at,
-    });
-  } catch (error) {
-    return next(error);
-  }
-});
-
-app.post("/api/banking/link/disconnect", requireAssociation, async (req, res, next) => {
-  if (!canManageBankLink(req.auth?.role)) {
-    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+app.delete("/api/banking/reference", requireAssociation, async (req, res, next) => {
+  if (!canManageBankReference(req.auth?.role)) {
+    return res.status(403).json({ error: "Le compte de référence est réservé au Président ou au Trésorier." });
   }
   try {
     const now = new Date().toISOString();
     await pool.query(
       `UPDATE association_bank_links
-       SET status = 'non_liee', challenge_id = NULL, linked_at = NULL, updated_at = $2
+       SET status = 'inactive', configured_at = NULL, updated_at = $2
        WHERE association_id = $1`,
       [req.associationId, now],
     );
-    return res.json({
-      status: "NON_RELIEE",
-      bankName: "",
-      referenceMasked: "",
-      updatedAt: now,
-      linkedAt: null,
-    });
+    return res.json({ status: "NON_CONFIGURE", bankName: "", referenceMasked: "", updatedAt: now });
   } catch (error) {
     return next(error);
+  }
+});
+
+app.post("/api/banking/import", requireAssociation, async (req, res, next) => {
+  if (!canManageBankReference(req.auth?.role)) {
+    return res.status(403).json({ error: "L'import de relevé est réservé au Président ou au Trésorier." });
+  }
+  const fileName = String(req.body?.fileName || "").trim().slice(0, 255);
+  const content = String(req.body?.content || "");
+  if (!fileName || !content || content.length > 800000) {
+    return res.status(400).json({ error: "Fichier de relevé CSV ou OFX manquant ou trop volumineux." });
+  }
+
+  let transactions;
+  try {
+    transactions = parseBankStatement({ content, fileName });
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const settings = await client.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const currency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    let inserted = 0;
+    for (const transaction of transactions) {
+      if (transaction.currency && transaction.currency !== currency) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: `La devise du relevé doit être ${currency}.` });
+      }
+      const result = await client.query(
+        `INSERT INTO association_bank_statement_lines
+           (association_id, booked_at, description, amount, currency, reference, source_name, fingerprint)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (association_id, fingerprint) DO NOTHING`,
+        [
+          req.associationId,
+          transaction.bookedAt,
+          transaction.description,
+          transaction.amount,
+          currency,
+          transaction.reference,
+          fileName,
+          bankTransactionFingerprint(transaction),
+        ],
+      );
+      inserted += result.rowCount || 0;
+    }
+    await client.query("COMMIT");
+    return res.json({
+      imported: inserted,
+      duplicates: transactions.length - inserted,
+      total: transactions.length,
+      message: "Relevé importé sans frais d'agrégateur bancaire.",
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    return next(error);
+  } finally {
+    client.release();
   }
 });
 

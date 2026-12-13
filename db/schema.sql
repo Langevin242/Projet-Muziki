@@ -111,14 +111,30 @@ CREATE TABLE IF NOT EXISTS association_bank_links (
   bank_name TEXT NOT NULL,
   reference_masked TEXT NOT NULL,
   currency CHAR(3) NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('non_liee', 'en_attente_2fa', 'reliee')),
-  challenge_id TEXT,
-  linked_at TIMESTAMPTZ,
+  status TEXT NOT NULL CHECK (status IN ('inactive', 'active')),
+  configured_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS association_bank_links_status_idx
   ON association_bank_links (status, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS association_bank_statement_lines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
+  booked_at DATE NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  amount NUMERIC(14, 2) NOT NULL,
+  currency CHAR(3) NOT NULL,
+  reference TEXT NOT NULL DEFAULT '',
+  source_name TEXT NOT NULL DEFAULT '',
+  fingerprint CHAR(64) NOT NULL,
+  imported_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (association_id, fingerprint)
+);
+
+CREATE INDEX IF NOT EXISTS association_bank_statement_lines_assoc_date_idx
+  ON association_bank_statement_lines (association_id, booked_at DESC, imported_at DESC);
 
 CREATE INDEX IF NOT EXISTS users_association_idx ON users (association_id);
 CREATE UNIQUE INDEX IF NOT EXISTS users_login_id_ci_idx ON users (LOWER(login_id));

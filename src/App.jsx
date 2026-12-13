@@ -161,8 +161,8 @@ const FAQ_ITEMS = [
     r: 'Definissez VITE_API_URL dans un fichier .env (ex: VITE_API_URL=https://api.votredomaine.com) avant de lancer le build.',
   },
   {
-    q: '8. Comment relier l application a la banque et recevoir des notifications ?',
-    r: 'Dans Tresorier > Banque & Rap., activez la liaison bancaire optionnelle pour suivre les mouvements en temps reel.',
+    q: '8. Comment mettre a jour le suivi bancaire ?',
+    r: 'Dans Tresorier > Banque & Rap., enregistrez le compte de reference puis importez un releve CSV ou OFX. Muziki ne facture aucun agregateur bancaire.',
   },
   {
     q: '9. Comment preparer le rapport financier avant une reunion ?',
@@ -435,7 +435,7 @@ async function apiLogout() {
 }
 
 async function apiBankRequest(path, { method = 'GET', session, body } = {}) {
-  const response = await fetch(`${API}/api/banking/link${path}`, {
+  const response = await fetch(`${API}/api/banking${path}`, {
     method,
     credentials: 'include',
     headers: {
@@ -791,15 +791,16 @@ export default function App() {
   const [optPowerBIRight2, setOptPowerBIRight2] = useState('modele_cotisations');
   const [rechercheMembreCotis, setRechercheMembreCotis] = useState('');
 
-  const [banqueReliee, setBanqueReliee] = useState(false);
+  const [compteBancaireConfigure, setCompteBancaireConfigure] = useState(false);
   const [banqueNom, setBanqueNom] = useState('');
   const [banqueIban, setBanqueIban] = useState('');
-  const [banqueStatut, setBanqueStatut] = useState('NON_RELIEE');
+  const [banqueStatut, setBanqueStatut] = useState('NON_CONFIGURE');
   const [banqueReferenceMasquee, setBanqueReferenceMasquee] = useState('');
   const [banqueMiseAJour, setBanqueMiseAJour] = useState(null);
-  const [banqueChallengeId, setBanqueChallengeId] = useState('');
   const [banqueChargement, setBanqueChargement] = useState(false);
   const [banqueErreur, setBanqueErreur] = useState('');
+  const [importReleveEnCours, setImportReleveEnCours] = useState(false);
+  const [relevesImportes, setRelevesImportes] = useState([]);
   const [notificationsBanque, setNotificationsBanque] = useState([]);
 
   const [titreReunion, setTitreReunion] = useState('');
@@ -1271,14 +1272,14 @@ export default function App() {
 
   useEffect(() => {
     if (!apiSession?.accessToken) {
-      setBanqueStatut('NON_RELIEE');
-      setBanqueReliee(false);
-      setBanqueChallengeId('');
+      setBanqueStatut('NON_CONFIGURE');
+      setCompteBancaireConfigure(false);
       setBanqueReferenceMasquee('');
       setBanqueMiseAJour(null);
+      setRelevesImportes([]);
       return;
     }
-    void chargerEtatLiaisonBancaire();
+    void chargerEtatCompteBancaire();
   }, [apiSession?.accessToken, apiSession?.associationId]);
 
   useEffect(() => {
@@ -1359,11 +1360,6 @@ export default function App() {
     if (!apiSession?.accessToken) return undefined;
     const synchroniser = () => {
       chargerDonnees();
-      if (banqueReliee) {
-        ajouterNotificationBanque(
-          `Synchro ${banqueNom || 'Banque'} : solde et mouvements verifies en temps reel.`
-        );
-      }
     };
     const timer = window.setInterval(synchroniser, 20000);
     const reprendre = () => document.visibilityState === 'visible' && synchroniser();
@@ -1372,7 +1368,7 @@ export default function App() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', reprendre);
     };
-  }, [apiSession?.accessToken, banqueReliee, banqueNom]);
+  }, [apiSession?.accessToken]);
 
   const chargerDonnees = async (sessionActive = apiSession) => {
     if (!sessionActive?.accessToken) {
@@ -1654,7 +1650,7 @@ export default function App() {
     showToast(
       `${membre.nom} : ${moisCode} ${existe ? 'retire' : 'ajoute'} (${misAJour.length} mois)`
     );
-    if (banqueReliee) {
+    if (compteBancaireConfigure) {
       ajouterNotificationBanque(
         `Cotisation ${moisCode} ${existe ? 'annulee' : 'validee'} pour ${membre.nom}.`
       );
@@ -1741,7 +1737,7 @@ export default function App() {
       });
       tracerAudit('PAIEMENT', `${nomMembre} : cotisation validée (${modePaiement})`);
       showToast(`Paiement (${modePaiement}) valide pour ${nomMembre}`);
-      if (banqueReliee) {
+      if (compteBancaireConfigure) {
         ajouterNotificationBanque(
           `Mouvement +${montant.toLocaleString()} ${deviseDefaut} (${modePaiement}) : ${nomMembre}`
         );
@@ -1925,7 +1921,7 @@ export default function App() {
       });
       tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${motifFinal}"`);
       showToast('Depense enregistree');
-      if (banqueReliee) {
+      if (compteBancaireConfigure) {
         ajouterNotificationBanque(
           `Debit / Depense -${Number(mt).toLocaleString()} ${deviseDefaut} (${motifFinal})`
         );
@@ -1963,7 +1959,7 @@ export default function App() {
       });
       tracerAudit('PRET / DETTE', `${pretNom} : ${Number(mt).toLocaleString()} ${deviseDefaut} (${motifFinal})`);
       showToast('Pret / dette enregistre');
-      if (banqueReliee) {
+      if (compteBancaireConfigure) {
         ajouterNotificationBanque(
           `Pret / dette enregistre : ${pretNom} (${Number(mt).toLocaleString()} ${deviseDefaut})`
         );
@@ -2138,36 +2134,31 @@ export default function App() {
     showToast('Archive globale organisée téléchargée');
   };
 
-  const chargerEtatLiaisonBancaire = async ({ notifier = false } = {}) => {
+  const chargerEtatCompteBancaire = async ({ notifier = false } = {}) => {
     if (!apiSession?.accessToken) return;
     setBanqueChargement(true);
     setBanqueErreur('');
     try {
-      const data = await apiBankRequest('', { session: apiSession });
-      const statut = String(data.status || 'NON_RELIEE').toUpperCase();
+      const data = await apiBankRequest('/reference', { session: apiSession });
+      const statut = String(data.status || 'NON_CONFIGURE').toUpperCase();
       setBanqueStatut(statut);
-      setBanqueReliee(statut === 'RELIEE');
+      setCompteBancaireConfigure(statut === 'CONFIGURE');
       setBanqueNom(String(data.bankName || '').trim());
       setBanqueReferenceMasquee(String(data.referenceMasked || '').trim());
-      setBanqueChallengeId(statut === 'EN_ATTENTE_2FA' ? String(data.challengeId || '') : '');
-      setBanqueMiseAJour(data.updatedAt || data.linkedAt || null);
+      setBanqueMiseAJour(data.updatedAt || null);
+      setRelevesImportes(Array.isArray(data.imports) ? data.imports : []);
       if (notifier) {
-        if (statut === 'RELIEE') {
-          ajouterNotificationBanque(`Liaison bancaire active avec ${data.bankName || 'la banque'} (${data.currency || deviseDefaut}).`);
-        } else if (statut === 'EN_ATTENTE_2FA') {
-          ajouterNotificationBanque('Validation 2FA/SCA bancaire en attente.');
-        }
-        showToast(statut === 'RELIEE' ? 'Liaison bancaire vérifiée' : 'Statut bancaire actualisé');
+        showToast('Compte de référence actualisé');
       }
     } catch (error) {
-      setBanqueErreur(error.message || 'Impossible de vérifier la liaison bancaire.');
-      if (!error.muzikiSilent) showToast(error.message || 'Impossible de vérifier la liaison bancaire.');
+      setBanqueErreur(error.message || 'Impossible de charger le compte de référence.');
+      if (!error.muzikiSilent) showToast(error.message || 'Impossible de charger le compte de référence.');
     } finally {
       setBanqueChargement(false);
     }
   };
 
-  const initierLiaisonBancaire = async () => {
+  const enregistrerCompteBancaire = async () => {
     const bankName = banqueNom.trim();
     const reference = banqueIban.replace(/\s+/g, '').toUpperCase();
     if (bankName.length < 2) {
@@ -2181,76 +2172,80 @@ export default function App() {
     setBanqueChargement(true);
     setBanqueErreur('');
     try {
-      const data = await apiBankRequest('/initiate', {
-        method: 'POST',
+      const data = await apiBankRequest('/reference', {
+        method: 'PUT',
         session: apiSession,
         body: { bankName, reference, currency: deviseDefaut },
       });
-      setBanqueStatut('EN_ATTENTE_2FA');
-      setBanqueReliee(false);
-      setBanqueChallengeId(String(data.challengeId || ''));
+      setBanqueStatut('CONFIGURE');
+      setCompteBancaireConfigure(true);
       setBanqueReferenceMasquee(String(data.referenceMasked || '').trim());
       setBanqueMiseAJour(data.updatedAt || null);
-      ajouterNotificationBanque('Validation 2FA/SCA bancaire requise.');
-      tracerAudit('BANQUE', `Validation 2FA/SCA initiée (${bankName})`);
-      showToast('Validation 2FA/SCA requise dans votre banque');
+      setBanqueIban('');
+      ajouterNotificationBanque(`Compte de référence enregistré : ${bankName}.`);
+      tracerAudit('BANQUE', `Compte de référence enregistré (${bankName})`);
+      showToast('Compte de référence enregistré');
     } catch (error) {
-      setBanqueErreur(error.message || 'Impossible d’initier la liaison bancaire.');
-      showToast(error.message || 'Impossible d’initier la liaison bancaire.');
+      setBanqueErreur(error.message || 'Impossible d’enregistrer le compte de référence.');
+      showToast(error.message || 'Impossible d’enregistrer le compte de référence.');
     } finally {
       setBanqueChargement(false);
     }
   };
 
-  const confirmerLiaisonBancaire = async () => {
-    if (!banqueChallengeId) {
-      setBanqueErreur('Identifiant de validation 2FA/SCA indisponible.');
-      return;
-    }
+  const supprimerCompteBancaire = async () => {
     setBanqueChargement(true);
     setBanqueErreur('');
     try {
-      const data = await apiBankRequest('/confirm', {
-        method: 'POST',
-        session: apiSession,
-        body: { challengeId: banqueChallengeId },
-      });
-      setBanqueStatut('RELIEE');
-      setBanqueReliee(true);
-      setBanqueChallengeId('');
-      setBanqueReferenceMasquee(String(data.referenceMasked || '').trim());
-      setBanqueMiseAJour(data.updatedAt || data.linkedAt || null);
-      ajouterNotificationBanque(`Liaison active avec ${data.bankName || banqueNom} (${data.currency || deviseDefaut}).`);
-      tracerAudit('BANQUE', `Liaison 2FA/SCA confirmée (${data.bankName || banqueNom})`);
-      showToast('Liaison bancaire confirmée');
-    } catch (error) {
-      setBanqueErreur(error.message || 'Validation 2FA/SCA non confirmée.');
-      showToast(error.message || 'Validation 2FA/SCA non confirmée.');
-    } finally {
-      setBanqueChargement(false);
-    }
-  };
-
-  const desactiverLiaisonBancaire = async () => {
-    setBanqueChargement(true);
-    setBanqueErreur('');
-    try {
-      const data = await apiBankRequest('/disconnect', { method: 'POST', session: apiSession, body: {} });
-      setBanqueStatut('NON_RELIEE');
-      setBanqueReliee(false);
-      setBanqueChallengeId('');
+      const data = await apiBankRequest('/reference', { method: 'DELETE', session: apiSession });
+      setBanqueStatut('NON_CONFIGURE');
+      setCompteBancaireConfigure(false);
       setBanqueReferenceMasquee('');
       setBanqueNom('');
       setBanqueIban('');
       setBanqueMiseAJour(data.updatedAt || null);
-      ajouterNotificationBanque('Liaison bancaire désactivée.');
-      tracerAudit('BANQUE', 'Liaison bancaire désactivée');
-      showToast('Liaison bancaire désactivée');
+      ajouterNotificationBanque('Compte de référence supprimé.');
+      tracerAudit('BANQUE', 'Compte de référence supprimé');
+      showToast('Compte de référence supprimé');
     } catch (error) {
-      setBanqueErreur(error.message || 'Impossible de désactiver la liaison.');
-      showToast(error.message || 'Impossible de désactiver la liaison.');
+      setBanqueErreur(error.message || 'Impossible de supprimer le compte de référence.');
+      showToast(error.message || 'Impossible de supprimer le compte de référence.');
     } finally {
       setBanqueChargement(false);
+    }
+  };
+
+  const importerReleveBancaire = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!/\.(csv|ofx)$/i.test(file.name)) {
+      setBanqueErreur('Choisissez un fichier de relevé CSV ou OFX.');
+      return;
+    }
+    if (file.size > 800000) {
+      setBanqueErreur('Le relevé est trop volumineux (800 Ko maximum).');
+      return;
+    }
+    setImportReleveEnCours(true);
+    setBanqueErreur('');
+    try {
+      const data = await apiBankRequest('/import', {
+        method: 'POST',
+        session: apiSession,
+        body: { fileName: file.name, content: await file.text() },
+      });
+      ajouterNotificationBanque(
+        `${data.imported} opération(s) importée(s), ${data.duplicates} doublon(s) ignoré(s).`
+      );
+      tracerAudit('BANQUE', `Relevé ${file.name} importé (${data.imported} opération(s))`);
+      showToast(`${data.imported} opération(s) importée(s)`);
+      await chargerEtatCompteBancaire();
+    } catch (error) {
+      setBanqueErreur(error.message || 'Impossible d’importer le relevé.');
+      showToast(error.message || 'Impossible d’importer le relevé.');
+    } finally {
+      setImportReleveEnCours(false);
     }
   };
 
@@ -2456,7 +2451,8 @@ export default function App() {
     return [
       `*RAPPORT FINANCIER - ${titreReunion.toUpperCase()}*`,
       `Date reunion : ${dateReunion || 'Non precisee'}`,
-      `Banque reliee : ${banqueReliee ? `OUI (${banqueNom || 'Compte actif'})` : 'Non'}`,
+      `Compte bancaire de reference : ${compteBancaireConfigure ? `OUI (${banqueNom || 'Compte actif'})` : 'Non configure'}`,
+      `Mise a jour bancaire : import de releve CSV / OFX ou saisie associative, sans frais d agregateur.`,
       '',
       `*SYNTHESE TRESORERIE*`,
       `- Solde du compte : ${activiteFinanciereDisponible ? `${soldeCompte.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
@@ -3290,7 +3286,7 @@ export default function App() {
                 { key: 'governance-documents', label: `Gouvernance · Documents : ${docs.length}`, onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'members-summary', label: `Membres · ${membres.length} inscrits · ${membresAJour.length} à jour · ${membresNonAJour.length} en retard`, onClick: () => naviguer('president', 'dashboard') },
                 { key: 'secretariat-summary', label: `Secrétariat · ${membres.length} membres · ${absences.length} absences suivies`, onClick: () => naviguer('secretaire', 'membres') },
-                { key: 'bank-summary', label: `Banque · ${banqueStatut === 'RELIEE' ? 'reliée' : banqueStatut === 'EN_ATTENTE_2FA' ? 'validation 2FA requise' : 'non reliée'}`, onClick: () => naviguer('tresorier', 'banque_rapport') },
+                { key: 'bank-summary', label: `Banque · ${banqueStatut === 'CONFIGURE' ? 'compte de référence configuré' : 'import manuel disponible'}`, onClick: () => naviguer('tresorier', 'banque_rapport') },
                 { key: 'president-alerts', label: `${unreadMessages.length} alerte(s) / validation(s) en attente`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('president', 'dashboard') },
               ]}
               metrics={[
@@ -3305,7 +3301,7 @@ export default function App() {
                 { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Votes, ordres du jour, procès-verbaux et décisions de réunion.', actionLabel: 'Consulter Ordre du jour et procès-verbal', onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'settings', title: 'Paramètres de l’association', description: 'Logo PNG, configuration de l’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
                 { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, dépenses et situation financière complète.', actionLabel: 'Ouvrir le suivi financier', onClick: () => naviguer('president', 'finance') },
-                { key: 'modules', title: 'Vue globale des modules', description: `Trésorerie : ${formaterMonnaie(soldeCompte, deviseDefaut)} • Secrétariat : ${docs.length} document(s) • Membres : ${membres.length} • Banque : ${banqueStatut === 'RELIEE' ? 'reliée' : banqueStatut === 'EN_ATTENTE_2FA' ? '2FA en attente' : 'non reliée'}.`, actionLabel: 'Ouvrir les cotisations', onClick: () => naviguer('tresorier', 'cotisations') },
+                { key: 'modules', title: 'Vue globale des modules', description: `Trésorerie : ${formaterMonnaie(soldeCompte, deviseDefaut)} • Secrétariat : ${docs.length} document(s) • Membres : ${membres.length} • Banque : ${banqueStatut === 'CONFIGURE' ? 'compte de référence' : 'import manuel'}.`, actionLabel: 'Ouvrir les cotisations', onClick: () => naviguer('tresorier', 'cotisations') },
               ]}
               onOpenSettings={() => naviguer('president', 'parametres')}
               onExport={() => exporterDonneesModule('President')}
@@ -3804,7 +3800,7 @@ export default function App() {
                 { key: 'prets', label: `Prêts actifs : ${prets.length} · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'prets') },
                 { key: 'depenses', label: `Dépenses : ${depenses.length} · ${formaterMonnaie(totalDepensesEnCours, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'prets') },
                 { key: 'reste', label: `Reste net : ${formaterMonnaie(resteNetEstime, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'banque_rapport') },
-                { key: 'bank-status', label: `Banque · ${banqueStatut === 'RELIEE' ? 'reliée' : banqueStatut === 'EN_ATTENTE_2FA' ? '2FA en attente' : 'non reliée'}`, onClick: () => naviguer('tresorier', 'banque_rapport') },
+                { key: 'bank-status', label: `Banque · ${banqueStatut === 'CONFIGURE' ? 'compte de référence configuré' : 'import manuel disponible'}`, onClick: () => naviguer('tresorier', 'banque_rapport') },
                 { key: 'messages', label: `${unreadMessages.length} notification(s)`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('tresorier', 'cotisations') },
               ]}
               metrics={[
@@ -3826,7 +3822,7 @@ export default function App() {
                 {
                   key: 'rapports',
                   title: 'Banque et rapports',
-                  description: 'Liaison bancaire, rapports financiers, exports et archivage.',
+                  description: 'Compte de référence, imports CSV / OFX, rapports financiers et archivage.',
                   actionLabel: 'Ouvrir banque et rapports',
                   onClick: () => naviguer('tresorier', 'banque_rapport'),
                   actions: [
@@ -4036,10 +4032,10 @@ export default function App() {
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                     <div>
                       <p style={{ margin: 0, fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                        Liaison bancaire (optionnelle)
+                        Compte bancaire de référence
                       </p>
                       <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#64748b' }}>
-                        Suivi des mouvements en temps reel et notifications
+                        Mise à jour autonome par import CSV / OFX ou saisie associative, sans frais d’agrégateur
                       </p>
                     </div>
                     <span
@@ -4048,23 +4044,11 @@ export default function App() {
                         borderRadius: '999px',
                         fontSize: '11px',
                         fontWeight: '800',
-                        backgroundColor: banqueStatut === 'RELIEE'
-                          ? '#dcfce7'
-                          : banqueStatut === 'EN_ATTENTE_2FA'
-                            ? '#fffbeb'
-                            : '#f1f5f9',
-                        color: banqueStatut === 'RELIEE'
-                          ? '#047857'
-                          : banqueStatut === 'EN_ATTENTE_2FA'
-                            ? '#92400e'
-                            : '#475569',
+                        backgroundColor: banqueStatut === 'CONFIGURE' ? '#dcfce7' : '#f1f5f9',
+                        color: banqueStatut === 'CONFIGURE' ? '#047857' : '#475569',
                       }}
                     >
-                      {banqueStatut === 'EN_ATTENTE_2FA'
-                        ? 'EN ATTENTE 2FA'
-                        : banqueStatut === 'RELIEE'
-                          ? 'RELIEE'
-                          : 'NON RELIEE'}
+                      {banqueStatut === 'CONFIGURE' ? 'COMPTE CONFIGURÉ · 0 €' : 'NON CONFIGURÉ'}
                     </span>
                   </div>
 
@@ -4072,14 +4056,14 @@ export default function App() {
                     placeholder="Nom de la banque (ex: Rawbank, BCDC, Caisse...)"
                     value={banqueNom}
                     onChange={(e) => setBanqueNom(e.target.value)}
-                    disabled={banqueReliee || banqueStatut === 'EN_ATTENTE_2FA'}
+                    disabled={compteBancaireConfigure}
                     style={inputStyle}
                   />
                   <input
                     placeholder="Référence / IBAN / Numéro de compte"
                     value={banqueIban}
                     onChange={(e) => setBanqueIban(e.target.value)}
-                    disabled={banqueReliee || banqueStatut === 'EN_ATTENTE_2FA'}
+                    disabled={compteBancaireConfigure}
                     style={inputStyle}
                   />
 
@@ -4090,15 +4074,6 @@ export default function App() {
                     </p>
                   )}
 
-                  {banqueStatut === 'EN_ATTENTE_2FA' && (
-                    <div style={{ marginBottom: '10px', padding: '10px', borderRadius: '10px', border: '1px solid #fcd34d', background: '#fffbeb', color: '#92400e', fontSize: '12px', lineHeight: 1.5 }}>
-                      <strong>Validation bancaire requise.</strong>
-                      <br />
-                      Confirmez la demande dans l’application officielle de votre banque ou via sa procédure 2FA/SCA.
-                      Muziki ne demande aucun mot de passe bancaire ni code secret sur cette page.
-                    </div>
-                  )}
-
                   {banqueErreur && (
                     <p role="alert" style={{ margin: '0 0 9px', fontSize: '12px', color: '#b91c1c' }}>
                       {banqueErreur}
@@ -4106,10 +4081,10 @@ export default function App() {
                   )}
 
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    {banqueReliee ? (
+                    {compteBancaireConfigure ? (
                       <button
                         type="button"
-                        onClick={desactiverLiaisonBancaire}
+                        onClick={supprimerCompteBancaire}
                         disabled={banqueChargement}
                         style={{
                           ...btnPrimary('#dc2626'),
@@ -4117,25 +4092,12 @@ export default function App() {
                           marginBottom: 0,
                         }}
                       >
-                        {banqueChargement ? 'Traitement…' : 'Désactiver la liaison'}
-                      </button>
-                    ) : banqueStatut === 'EN_ATTENTE_2FA' ? (
-                      <button
-                        type="button"
-                        onClick={confirmerLiaisonBancaire}
-                        disabled={banqueChargement}
-                        style={{
-                          ...btnPrimary('#d97706'),
-                          flex: 1,
-                          marginBottom: 0,
-                        }}
-                      >
-                        {banqueChargement ? 'Validation…' : 'J’ai terminé la validation 2FA/SCA'}
+                        {banqueChargement ? 'Traitement…' : 'Supprimer le compte de référence'}
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={initierLiaisonBancaire}
+                        onClick={enregistrerCompteBancaire}
                         disabled={banqueChargement}
                         style={{
                           ...btnPrimary('#0369a1'),
@@ -4143,12 +4105,12 @@ export default function App() {
                           marginBottom: 0,
                         }}
                       >
-                        {banqueChargement ? 'Préparation…' : 'Relier à la banque'}
+                        {banqueChargement ? 'Enregistrement…' : 'Enregistrer le compte de référence'}
                       </button>
                     )}
                     <button
                       type="button"
-                      onClick={() => void chargerEtatLiaisonBancaire({ notifier: true })}
+                      onClick={() => void chargerEtatCompteBancaire({ notifier: true })}
                       disabled={banqueChargement}
                       style={{
                         padding: '11px 12px',
@@ -4167,11 +4129,31 @@ export default function App() {
 
                 <div style={cardStyle}>
                   <p style={{ margin: '0 0 8px 0', fontWeight: '800', fontSize: '14px', color: '#1e293b' }}>
-                    Notifications temps reel ({notificationsBanque.length})
+                    Importer un relevé bancaire
                   </p>
-                  {notificationsBanque.map((n) => (
+                  <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#64748b', lineHeight: 1.5 }}>
+                    Importez un fichier CSV ou OFX téléchargé depuis votre espace bancaire. Les doublons sont ignorés automatiquement. Aucun agrégateur externe n’est utilisé.
+                  </p>
+                  <label
+                    style={{
+                      ...btnPrimary('#0369a1'),
+                      display: 'inline-block',
+                      marginBottom: 10,
+                      opacity: importReleveEnCours ? 0.6 : 1,
+                    }}
+                  >
+                    {importReleveEnCours ? 'Import en cours…' : 'Choisir un relevé CSV / OFX'}
+                    <input
+                      type="file"
+                      accept=".csv,.ofx,text/csv"
+                      onChange={importerReleveBancaire}
+                      disabled={importReleveEnCours}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                  {relevesImportes.slice(0, 10).map((ligne) => (
                     <div
-                      key={n.id}
+                      key={ligne.id}
                       style={{
                         padding: '8px 10px',
                         borderRadius: '8px',
@@ -4181,10 +4163,22 @@ export default function App() {
                         fontSize: '12px',
                       }}
                     >
-                      <strong style={{ color: '#0369a1' }}>[{n.heure}]</strong>{' '}
-                      <span style={{ color: '#1e293b' }}>{n.texte}</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                        <strong style={{ color: '#1e293b' }}>{ligne.description || ligne.sourceName}</strong>
+                        <span style={{ color: Number(ligne.amount) >= 0 ? '#047857' : '#b91c1c', fontWeight: 800 }}>
+                          {formaterMonnaie(ligne.amount, ligne.currency)}
+                        </span>
+                      </div>
+                      <small style={{ color: '#64748b' }}>
+                        {ligne.bookedAt} · {ligne.reference || ligne.sourceName}
+                      </small>
                     </div>
                   ))}
+                  {relevesImportes.length === 0 && (
+                    <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>
+                      Aucun relevé importé. Vous pouvez aussi continuer les saisies dans les modules de trésorerie.
+                    </p>
+                  )}
                 </div>
 
                 <div style={cardStyle}>

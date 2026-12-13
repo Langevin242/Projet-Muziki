@@ -11,6 +11,8 @@
 !db/scripts/reset-association-treasury.sql
 !server/
 !server/index.js
+!server/bankStatements.js
+!server/bankStatements.test.js
 !server/package.json
 !server/settings.test.js
 !server/registration.js
