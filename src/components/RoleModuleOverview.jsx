@@ -245,6 +245,11 @@ export default function RoleModuleOverview({
               {isOpen && (
                 <div style={{ padding: 12, color: "#334155", fontSize: 12, lineHeight: 1.55 }}>
                   <div>{menu.description}</div>
+                  {menu.content && (
+                    <div style={{ marginTop: 10 }}>
+                      {menu.content}
+                    </div>
+                  )}
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: menu.actionLabel || menu.actions?.length ? 9 : 0 }}>
                     {menu.actionLabel && menu.onClick && (
                       <button

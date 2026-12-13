@@ -2034,6 +2034,64 @@ app.post("/api/messages", async (req, res) => {
   }
 });
 
+app.post("/api/messages/reminder", async (req, res) => {
+  if (String(req.auth?.role || "").toLowerCase() !== "president") {
+    return res.status(403).json({ error: "La relance de cotisation est réservée au Président." });
+  }
+  const recipientId = String(req.body?.recipientId || "").trim();
+  if (!uuidPattern.test(recipientId)) {
+    return res.status(400).json({ error: "Identifiant membre invalide." });
+  }
+  const amount = Number(req.body?.amount);
+  let currency = String(req.body?.currency || "EUR").trim().toUpperCase();
+  if (!Number.isFinite(amount) || amount < 0 || amount > 999999999999.99) {
+    return res.status(400).json({ error: "Montant de cotisation invalide." });
+  }
+  if (!/^[A-Z]{3}$/.test(currency)) currency = "EUR";
+  try {
+    const actor = await resolveMessageActor(req);
+    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    const recipient = await findMessageRecipient(req.associationId, recipientId);
+    if (!recipient || recipient.role !== "member") {
+      return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+    }
+    const body = amount > 0
+      ? `Rappel interne Muziki : votre cotisation mensuelle de ${amount.toFixed(2)} ${currency} n'est pas à jour. Merci de régulariser votre situation auprès du bureau.`
+      : "Rappel interne Muziki : veuillez vérifier votre situation de cotisation auprès du bureau.";
+    const recent = await pool.query(
+      `SELECT id
+       FROM association_messages
+       WHERE association_id = $1
+         AND channel = 'inter_members'
+         AND recipient_type = 'member'
+         AND recipient_id = $2
+         AND author_id = $3
+         AND body = $4
+         AND created_at >= NOW() - INTERVAL '24 hours'
+       LIMIT 1`,
+      [req.associationId, recipientId, actor.id, body],
+    );
+    if (recent.rowCount) {
+      return res.status(409).json({
+        duplicate: true,
+        error: "Une relance de cotisation a déjà été envoyée à ce membre dans les dernières 24 heures.",
+      });
+    }
+    const result = await pool.query(
+      `INSERT INTO association_messages
+       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, recipient_role, channel, body)
+       VALUES ($1, $2, $3, 'president', 'member', $4, 'member', 'inter_members', $5)
+       RETURNING id, association_id, author_id, author_name, author_role,
+                 recipient_type, recipient_id, recipient_role, channel, body, created_at`,
+      [req.associationId, actor.id, actor.name.slice(0, 120), recipientId, body],
+    );
+    return res.status(201).json(result.rows[0]);
+  } catch (error) {
+    console.error("Could not send contribution reminder:", error.message);
+    return res.status(500).json({ error: "Impossible d'envoyer la relance de cotisation." });
+  }
+});
+
 app.get("/api/messages/unread", async (req, res) => {
   try {
     const actor = await resolveMessageActor(req);

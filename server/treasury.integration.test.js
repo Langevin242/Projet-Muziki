@@ -177,6 +177,53 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     assert.equal(response.status, 201);
     const privateMessage = await response.json();
 
+    response = await fetch(`${baseUrl}/api/messages/reminder`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${presidentToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        recipientId: memberA.rows[0].id,
+        amount: 20,
+        currency: "EUR",
+      }),
+    });
+    assert.equal(response.status, 201);
+    const reminder = await response.json();
+    assert.equal(reminder.channel, "inter_members");
+    assert.equal(reminder.recipient_id, memberA.rows[0].id);
+    assert.match(reminder.body, /Rappel interne Muziki/);
+
+    response = await fetch(`${baseUrl}/api/messages/reminder`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${presidentToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        recipientId: memberA.rows[0].id,
+        amount: 20,
+        currency: "EUR",
+      }),
+    });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).duplicate, true);
+
+    response = await fetch(`${baseUrl}/api/messages/reminder`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        recipientId: memberB.rows[0].id,
+        amount: 20,
+        currency: "EUR",
+      }),
+    });
+    assert.equal(response.status, 403);
+
     response = await fetch(`${baseUrl}/api/messages/unread`, {
       headers: { Authorization: `Bearer ${memberBToken}` },
     });

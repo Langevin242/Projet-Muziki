@@ -26,6 +26,7 @@ import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
 import AssociationMessaging from "./components/AssociationMessaging";
+import PresidentMembersMenu from "./components/PresidentMembersMenu";
 
 const membreSelectionne = null;
 ﻿import { useState, useEffect } from 'react';
@@ -144,7 +145,7 @@ const FAQ_ITEMS = [
   },
   {
     q: '2. Quelles sont les nouveautes dans le menu President ?',
-    r: 'Le menu President se concentre sur le Dashboard et Ordre du jour et procès-verbal avec votes flash de reunion pour un pilotage clair.',
+    r: 'Le menu Président comporte 5 sections : ODJ/PV, paramètres, suivi financier, messagerie et membres paginés avec statuts et actions internes.',
   },
   {
     q: '3. Ou sont conservees les donnees locales ?',
@@ -847,7 +848,7 @@ export default function App() {
 
   const [supportOuvert, setSupportOuvert] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState([]);
-  const [messageAlertTarget, setMessageAlertTarget] = useState({ channel: '', messageId: '' });
+  const [messageAlertTarget, setMessageAlertTarget] = useState({ channel: '', messageId: '', recipientId: '' });
   const [ongletSupport, setOngletSupport] = useState('ia');
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState([
@@ -974,7 +975,13 @@ export default function App() {
   const ouvrirMessagerieAssociation = (message) => {
     const selected = message && typeof message === "object" && message.id ? message : unreadMessages[0];
     axios.post(`${API}/api/messages/read`, { readerId: apiSession?.userId, messageIds: [] }).catch(() => {});
-    setMessageAlertTarget({ channel: selected?.channel || '', messageId: selected?.id || '' });
+    setMessageAlertTarget({
+      channel: selected?.channel || '',
+      messageId: selected?.id || '',
+      recipientId: selected?.channel === 'inter_members'
+        ? String(selected?.recipient_id === apiSession?.userId ? selected?.author_id : selected?.recipient_id || '')
+        : '',
+    });
     setSupportOuvert(false);
     setOngletSupport('association');
     const role = String(apiSession?.role || '').trim().toLowerCase();
@@ -1650,6 +1657,42 @@ export default function App() {
     setMembreAContacter(membre);
   };
 
+  const contacterMembreEnInterne = (membre) => {
+    if (!membre?.id) {
+      showToast('Ce membre doit être enregistré dans l’API.');
+      return;
+    }
+    setMessageAlertTarget({
+      channel: 'inter_members',
+      messageId: '',
+      recipientId: String(membre.id),
+    });
+    naviguer('president', 'messagerie');
+  };
+
+  const rappelerMembreCotisation = async (membre) => {
+    if (!membre?.id) throw new Error('Identifiant membre manquant.');
+    const montant = Number(montantAttenduMensuel) || 0;
+    try {
+      await axios.post(`${API}/api/messages/reminder`, {
+        recipientId: membre.id,
+        amount: montant,
+        currency: deviseDefaut || 'EUR',
+      });
+      tracerAudit('RELANCE COTISATION', `Relance interne envoyée à ${getNomMembreSafe(membre, 0, overridesMembres)}`);
+      showToast(`Relance envoyée à ${getNomMembreSafe(membre, 0, overridesMembres)}`);
+      await chargerDonnees();
+      return { duplicate: false };
+    } catch (error) {
+      if (error?.response?.status === 409 || error?.response?.data?.duplicate) {
+        showToast('Une relance récente existe déjà pour ce membre');
+        return { duplicate: true };
+      }
+      notifierErreurApi(error, 'Impossible d’envoyer la relance', showToast);
+      throw error;
+    }
+  };
+
   const construireMessageContact = (membre) => {
     if (!membre) return '';
     const detteM = getTotalPretsDuMembre(membre.nom);
@@ -2277,12 +2320,12 @@ export default function App() {
     }, 150);
   };
 
-  const membresAJour = membres.filter((m) => {
-    const total = getTotalCotiseMembre(m);
-    return montantAttenduMensuel > 0
-      ? total >= montantAttenduMensuel * (new Date().getMonth() + 1)
-      : total > 0;
-  });
+  const membreEstAJour = (membre, index = 0) => {
+    if (montantAttenduMensuel <= 0) return true;
+    const total = getTotalCotiseMembre(membre, index);
+    return total >= montantAttenduMensuel * (new Date().getMonth() + 1);
+  };
+  const membresAJour = membres.filter((membre, index) => membreEstAJour(membre, index));
   const membresNonAJour = membres.filter((m) => !membresAJour.includes(m));
   const absencesRepetees = calculerAbsencesRepetees(absences);
   const totalPretsEnCours = prets.reduce((acc, p) => acc + (Number(p.montant) || 0), 0);
@@ -3385,7 +3428,7 @@ export default function App() {
                 );
                 const membreConnecte = membres[idx] || sessionMembreActive;
                 const messagingMemberId = String(membreConnecte?.id || apiSession?.userId || '');
-                const isLate = membreConnecte.statut !== 'paye';
+                const isLate = !membreEstAJour(membreConnecte, idx >= 0 ? idx : 0);
                 const months = getMoisMembre(membreConnecte, idx >= 0 ? idx : 0);
                 const memberAbsences = (absences || []).filter((a) => {
                   const name = a?.nom || a?.membreNom || a?.memberName || '';
@@ -3470,15 +3513,11 @@ export default function App() {
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               tickerItems={[
-                { key: 'treasury-balance', label: `Trésorerie · Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'treasury-recovery', label: `Trésorerie · Recouvrement : ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'treasury-expenses', label: `Trésorerie · Dépenses : ${formaterMonnaie(totalDepensesEnCours, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'governance-odj', label: `Gouvernance · ODJ : ${ordresDuJour.length}`, onClick: () => naviguer('president', 'odj_pv') },
-                { key: 'governance-pv', label: `Gouvernance · PV : ${comptesRendus.length}`, onClick: () => naviguer('president', 'odj_pv') },
-                { key: 'governance-documents', label: `Gouvernance · Documents : ${docs.length}`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'treasury-summary', label: `Trésorerie · ${formaterMonnaie(soldeCompte, deviseDefaut)} · recouvrement ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
                 { key: 'members-summary', label: `Membres · ${membres.length} inscrits · ${membresAJour.length} à jour · ${membresNonAJour.length} en retard`, onClick: () => naviguer('president', 'dashboard') },
-                { key: 'secretariat-summary', label: `Secrétariat · ${membres.length} membres · ${absences.length} absences suivies`, onClick: () => naviguer('secretaire', 'membres') },
-                { key: 'president-alerts', label: `${unreadMessages.length} alerte(s) / validation(s) en attente`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('president', 'dashboard') },
+                { key: 'governance-summary', label: `Gouvernance / ODJ & PV · ${ordresDuJour.length} ODJ · ${comptesRendus.length} PV`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'documents-summary', label: `Documents / Validations · ${docs.length} document(s) · ${unreadMessages.length} validation(s)`, onClick: () => naviguer('president', 'odj_pv') },
+                { key: 'messages-summary', label: `Messagerie · ${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: ouvrirMessagerieAssociation },
               ]}
               metrics={[
                 { label: 'Solde du compte', value: formaterMonnaieCompacte(soldeCompte, deviseDefaut), exact: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
@@ -3493,6 +3532,38 @@ export default function App() {
                 { key: 'settings', title: 'Paramètres de l’association', description: 'Logo PNG, configuration de l’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
                 { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, dépenses et situation financière complète.', actionLabel: 'Ouvrir le suivi financier', onClick: () => naviguer('president', 'finance') },
                 { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Coordonner les rôles et échanger avec les membres de cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
+                {
+                  key: 'membres',
+                  title: 'Membres',
+                  description: `${membres.length} membre(s) actif(s) · ${membresAJour.length} à jour · ${membresNonAJour.length} en retard`,
+                  content: (
+                    <PresidentMembersMenu
+                      associationId={apiSession?.associationId}
+                      members={membres}
+                      getMemberName={(member) => getNomMembreSafe(member, membres.findIndex((item) => item.id === member.id), overridesMembres)}
+                      isMemberUpToDate={(member) => membreEstAJour(member, membres.findIndex((item) => item.id === member.id))}
+                      getMemberHistory={(member) => historiqueCotisations
+                        .filter((entry) =>
+                          String(entry?.membreId ?? entry?.memberId ?? entry?.member_id ?? '') === String(member.id || '')
+                          && String(entry?.settlementStatus || '').toLowerCase() !== 'rejected'
+                        )
+                        .sort((left, right) =>
+                          new Date(right?.date || right?.encaissementAt || 0).getTime()
+                          - new Date(left?.date || left?.encaissementAt || 0).getTime()
+                        )}
+                      getMemberRole={(member) =>
+                        member.role
+                        || member.details?.role
+                        || member.details?.statutRole
+                        || 'Membre'
+                      }
+                      getMemberTotal={(member) => getTotalCotiseMembre(member, membres.findIndex((item) => item.id === member.id))}
+                      currency={deviseDefaut || 'EUR'}
+                      onContact={contacterMembreEnInterne}
+                      onReminder={rappelerMembreCotisation}
+                    />
+                  ),
+                },
               ]}
               onOpenSettings={() => naviguer('president', 'parametres')}
               onExport={() => exporterDonneesModule('President')}
@@ -3517,6 +3588,7 @@ export default function App() {
                   members={membres}
                   openChannel={messageAlertTarget.channel}
                   openMessageId={messageAlertTarget.messageId}
+                  openRecipientId={messageAlertTarget.recipientId}
                 />
               </div>
             )}

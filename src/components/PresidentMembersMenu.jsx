@@ -1,0 +1,396 @@
+import React, { useEffect, useMemo, useState } from "react";
+
+const PAGE_SIZE = 10;
+const REMINDER_DELAY_MS = 24 * 60 * 60 * 1000;
+
+export default function PresidentMembersMenu({
+  associationId,
+  members = [],
+  getMemberName,
+  isMemberUpToDate,
+  getMemberHistory = () => [],
+  getMemberRole = () => "Membre",
+  getMemberTotal = () => 0,
+  currency = "EUR",
+  onContact,
+  onReminder,
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [profileMember, setProfileMember] = useState(null);
+  const [reminderStatus, setReminderStatus] = useState({});
+
+  const reminderStorageKey = associationId
+    ? `muziki_member_reminders_${associationId}`
+    : "muziki_member_reminders";
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(reminderStorageKey) || "{}");
+      const now = Date.now();
+      const active = Object.fromEntries(
+        Object.entries(saved).filter(([, value]) =>
+          Number(value?.sentAt) > 0 && now - Number(value.sentAt) < REMINDER_DELAY_MS
+        ),
+      );
+      setReminderStatus(active);
+    } catch {
+      setReminderStatus({});
+    }
+  }, [reminderStorageKey]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, filter, members.length]);
+
+  const filteredMembers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return [...(Array.isArray(members) ? members : [])]
+      .filter((member) => {
+        const name = String(getMemberName(member) || "").toLowerCase();
+        if (query && !name.includes(query)) return false;
+        const upToDate = Boolean(isMemberUpToDate(member));
+        if (filter === "up_to_date") return upToDate;
+        if (filter === "late") return !upToDate;
+        return true;
+      })
+      .sort((left, right) =>
+        String(getMemberName(left) || "").localeCompare(
+          String(getMemberName(right) || ""),
+          "fr",
+          { sensitivity: "base" },
+        ),
+      );
+  }, [members, search, filter, getMemberName, isMemberUpToDate]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredMembers.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const visibleMembers = filteredMembers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const rememberReminder = (memberId) => {
+    setReminderStatus((previous) => {
+      const next = {
+        ...previous,
+        [memberId]: { sentAt: Date.now(), status: "sent" },
+      };
+      try {
+        localStorage.setItem(reminderStorageKey, JSON.stringify(next));
+      } catch {
+        // L'état serveur reste la source de vérité; cet état local évite les relances immédiates sur cet appareil.
+      }
+      return next;
+    });
+  };
+
+  const handleReminder = async (member) => {
+    const memberId = String(member.id || "");
+    if (!memberId) return;
+    if (reminderStatus[memberId]?.status === "sent") {
+      setReminderStatus((previous) => ({
+        ...previous,
+        [memberId]: { ...previous[memberId], status: "duplicate" },
+      }));
+      return;
+    }
+    if (!window.confirm(`Envoyer une relance de cotisation à ${getMemberName(member)} ?`)) return;
+    setReminderStatus((previous) => ({
+      ...previous,
+      [memberId]: { sentAt: previous[memberId]?.sentAt || Date.now(), status: "sending" },
+    }));
+    try {
+      const result = await onReminder(member);
+      if (result?.duplicate) {
+        setReminderStatus((previous) => ({
+          ...previous,
+          [memberId]: { sentAt: Date.now(), status: "duplicate" },
+        }));
+        return;
+      }
+      rememberReminder(memberId);
+    } catch (error) {
+      setReminderStatus((previous) => ({
+        ...previous,
+        [memberId]: { sentAt: previous[memberId]?.sentAt || 0, status: "error" },
+      }));
+    }
+  };
+
+  const formatMoney = (value) =>
+    new Intl.NumberFormat("fr-FR", {
+      style: "currency",
+      currency: ["EUR", "USD", "GBP", "XAF", "CDF"].includes(String(currency).toUpperCase())
+        ? String(currency).toUpperCase()
+        : "EUR",
+      maximumFractionDigits: 2,
+    }).format(Number(value) || 0);
+
+  const formatDate = (value) => {
+    if (!value) return "Date inconnue";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? "Date inconnue"
+      : date.toLocaleString("fr-FR", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+  };
+
+  return (
+    <div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Rechercher par nom..."
+          aria-label="Rechercher un membre"
+          style={{
+            flex: "1 1 220px",
+            minWidth: 180,
+            border: "1px solid #cbd5e1",
+            borderRadius: 8,
+            padding: "8px 10px",
+          }}
+        />
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+          {[
+            ["all", "Tous"],
+            ["up_to_date", "À jour"],
+            ["late", "En retard"],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setFilter(value)}
+              style={{
+                border: `1px solid ${filter === value ? "#2563eb" : "#cbd5e1"}`,
+                borderRadius: 999,
+                background: filter === value ? "#2563eb" : "#fff",
+                color: filter === value ? "#fff" : "#334155",
+                padding: "7px 10px",
+                fontSize: 11,
+                fontWeight: 900,
+                cursor: "pointer",
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div aria-live="polite" style={{ display: "grid", gap: 7 }}>
+        {visibleMembers.length === 0 ? (
+          <div style={{ border: "1px dashed #cbd5e1", borderRadius: 10, padding: 14, textAlign: "center", color: "#64748b" }}>
+            Aucun membre ne correspond à cette recherche.
+          </div>
+        ) : (
+          visibleMembers.map((member) => {
+            const memberId = String(member.id || "");
+            const upToDate = Boolean(isMemberUpToDate(member));
+            const status = reminderStatus[memberId]?.status;
+            const reminderLabel =
+              status === "sending"
+                ? "Envoi..."
+                : status === "sent"
+                  ? "Relancé"
+                  : status === "duplicate"
+                    ? "Déjà relancé"
+                    : status === "error"
+                      ? "Réessayer"
+                      : "Relancer";
+            return (
+              <div
+                key={memberId || getMemberName(member)}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "minmax(170px, 1fr) auto",
+                  alignItems: "center",
+                  gap: 8,
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 10,
+                  padding: "9px 10px",
+                  background: "#fff",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
+                  <span
+                    title={upToDate ? "À jour de cotisation" : "Non à jour de cotisation"}
+                    aria-label={upToDate ? "À jour" : "En retard"}
+                    style={{
+                      width: 12,
+                      height: 12,
+                      flex: "0 0 12px",
+                      borderRadius: "50%",
+                      background: upToDate ? "#2563eb" : "#dc2626",
+                      boxShadow: `0 0 0 3px ${upToDate ? "#dbeafe" : "#fee2e2"}`,
+                    }}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ display: "block", color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {getMemberName(member)}
+                    </strong>
+                    <span style={{ color: upToDate ? "#1d4ed8" : "#b91c1c", fontSize: 11, fontWeight: 800 }}>
+                      {upToDate ? "À jour" : "En retard"} · {formatMoney(getMemberTotal(member))}
+                    </span>
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 5, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                  <button type="button" onClick={() => onContact(member)} style={memberActionStyle("#0f766e", "#ecfdf5", "#a7f3d0")}>
+                    Contact
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleReminder(member)}
+                    disabled={status === "sending" || status === "sent" || status === "duplicate"}
+                    style={memberActionStyle(
+                      status === "sent" || status === "duplicate" ? "#64748b" : "#b45309",
+                      status === "sent" || status === "duplicate" ? "#f1f5f9" : "#fffbeb",
+                      status === "sent" || status === "duplicate" ? "#cbd5e1" : "#fde68a",
+                    )}
+                  >
+                    {reminderLabel}
+                  </button>
+                  <button type="button" onClick={() => setProfileMember(member)} style={memberActionStyle("#1d4ed8", "#eff6ff", "#bfdbfe")}>
+                    Fiche
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 10 }}>
+        <button
+          type="button"
+          onClick={() => setPage((current) => Math.max(1, current - 1))}
+          disabled={safePage <= 1}
+          style={paginationStyle(safePage <= 1)}
+        >
+          Précédent
+        </button>
+        <span style={{ color: "#475569", fontSize: 12, fontWeight: 800 }}>
+          Page {safePage} / {pageCount} · {filteredMembers.length} membre{filteredMembers.length > 1 ? "s" : ""}
+        </span>
+        <button
+          type="button"
+          onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+          disabled={safePage >= pageCount}
+          style={paginationStyle(safePage >= pageCount)}
+        >
+          Suivant
+        </button>
+      </div>
+
+      {profileMember && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Fiche de ${getMemberName(profileMember)}`}
+          onClick={() => setProfileMember(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 80,
+            background: "rgba(15,23,42,.62)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 520,
+              maxHeight: "88vh",
+              overflowY: "auto",
+              borderRadius: 14,
+              background: "#fff",
+              padding: 18,
+              boxSizing: "border-box",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+              <div>
+                <h3 style={{ margin: 0, color: "#0f172a" }}>{getMemberName(profileMember)}</h3>
+                <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 12 }}>
+                  Rôle : {getMemberRole(profileMember)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setProfileMember(null)} aria-label="Fermer la fiche" style={{ border: 0, background: "#f1f5f9", borderRadius: 8, padding: "7px 9px", cursor: "pointer", fontWeight: 900 }}>
+                Fermer
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, marginTop: 12 }}>
+              <ProfileField label="Téléphone" value={profileMember.telephone || profileMember.phone || "Non renseigné"} />
+              <ProfileField label="E-mail" value={profileMember.email || "Non renseigné"} />
+              <ProfileField label="Adresse" value={profileMember.adresse || profileMember.address || "Non renseignée"} />
+              <ProfileField label="Statut" value={Boolean(isMemberUpToDate(profileMember)) ? "À jour" : "En retard"} color={Boolean(isMemberUpToDate(profileMember)) ? "#1d4ed8" : "#b91c1c"} />
+            </div>
+
+            <div style={{ marginTop: 12, border: "1px solid #e2e8f0", borderRadius: 10, padding: 10 }}>
+              <strong style={{ color: "#334155" }}>Historique de cotisation</strong>
+              <p style={{ margin: "5px 0 8px", color: "#64748b", fontSize: 12 }}>
+                Total enregistré : {formatMoney(getMemberTotal(profileMember))}
+              </p>
+              <div style={{ display: "grid", gap: 6 }}>
+                {getMemberHistory(profileMember).length ? (
+                  getMemberHistory(profileMember).slice(0, 10).map((entry, index) => (
+                    <div key={entry.id || index} style={{ display: "flex", justifyContent: "space-between", gap: 8, borderBottom: "1px solid #f1f5f9", paddingBottom: 5, fontSize: 12 }}>
+                      <span>{formatDate(entry.date || entry.encaissementAt || entry.created_at || entry.paid_at)}</span>
+                      <strong>{formatMoney(entry.montant ?? entry.amount)}</strong>
+                    </div>
+                  ))
+                ) : (
+                  <span style={{ color: "#64748b", fontSize: 12 }}>Aucune cotisation enregistrée.</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileField({ label, value, color = "#334155" }) {
+  return (
+    <div style={{ border: "1px solid #e2e8f0", borderRadius: 9, padding: 9 }}>
+      <div style={{ color: "#64748b", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>{label}</div>
+      <div style={{ marginTop: 3, color, fontSize: 12, fontWeight: 800, wordBreak: "break-word" }}>{value}</div>
+    </div>
+  );
+}
+
+function memberActionStyle(color, background, border) {
+  return {
+    border: `1px solid ${border}`,
+    borderRadius: 8,
+    background,
+    color,
+    padding: "7px 9px",
+    fontSize: 11,
+    fontWeight: 900,
+    cursor: "pointer",
+  };
+}
+
+function paginationStyle(disabled) {
+  return {
+    border: "1px solid #cbd5e1",
+    borderRadius: 8,
+    background: disabled ? "#f1f5f9" : "#fff",
+    color: disabled ? "#94a3b8" : "#334155",
+    padding: "8px 10px",
+    fontSize: 12,
+    fontWeight: 800,
+    cursor: disabled ? "not-allowed" : "pointer",
+  };
+}

@@ -10,6 +10,7 @@ export default function AssociationMessaging({
   members = [],
   openChannel = "",
   openMessageId = "",
+  openRecipientId = "",
   memberMode = false,
 }) {
   const [messages, setMessages] = useState([]);
@@ -79,6 +80,13 @@ export default function AssociationMessaging({
       setRecipientRole("");
     }
   }, [openChannel]);
+
+  useEffect(() => {
+    if (!openRecipientId) return;
+    setChannel("inter_members");
+    setRecipientId(openRecipientId);
+    setRecipientRole("");
+  }, [openRecipientId]);
 
   useEffect(() => {
     if (memberMode) setChannel("inter_members");
