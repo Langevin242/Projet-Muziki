@@ -9,4 +9,6 @@ test("les mentions légales Muziki contiennent les informations officielles", ()
   assert.equal(MUZIKI_LEGAL_INFORMATION.contact, "langevincom@gmail.com");
   assert.match(MUZIKI_LEGAL_INFORMATION.hosting, /Render Services, Inc\./);
   assert.match(MUZIKI_LEGAL_INFORMATION.activity, /SaaS/);
+  assert.equal(MUZIKI_LEGAL_INFORMATION.subscriptionAmount, 7.99);
+  assert.equal(MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel, "7,99 € / mois");
 });

@@ -159,6 +159,11 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.equal(state.user.is_active, false);
     assert.equal(state.subscription, 0);
     assert.match(sent[0].html, /alt="Muziki"/);
+    assert.match(sent[0].text, /7,99 € \/ mois/);
+    assert.match(sent[0].text, /30 jours d'essai gratuit/);
+    assert.match(sent[0].text, /J\+1 à J\+7/);
+    assert.match(sent[0].text, /lecture seule/);
+    assert.match(sent[0].text, /modèle autonome reste à 0 €/);
     assert.match(sent[0].text, /Kembela BIHEMI — EI \| SIRET : 133 912 618 00013 \| langevincom@gmail\.com/);
     assert.ok(sent[0].attachments.some((attachment) => attachment.cid === "muziki-logo"));
     const signupNotice = sent[0].attachments.find((attachment) => attachment.filename === "Notice_Utilisation_Muziki.pdf");
@@ -207,6 +212,7 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.match(sent[2].html, /alt="Muziki"/);
     assert.match(sent[2].text, /langevincom\+support@gmail\.com/);
     assert.match(sent[2].text, /langevincom\+relation@gmail\.com/);
+    assert.match(sent[2].text, /7,99 € \/ mois/);
     assert.match(sent[2].text, /Kembela BIHEMI — EI \| SIRET : 133 912 618 00013 \| langevincom@gmail\.com/);
     assert.ok(sent[2].attachments.some((attachment) => attachment.filename === "notice-modules-muziki.txt"));
     assert.ok(sent[2].attachments.some((attachment) =>

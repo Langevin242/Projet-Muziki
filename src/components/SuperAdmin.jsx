@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MUZIKI_LEGAL_INFORMATION } from "../legalInformation";
 
 const agentLabels = { help_desk: "Help Desk", bugs: "Bugs & Correctifs", mails: "Mails", finance: "Finance & Facturation", security: "Sécurité" };
 const statusLabels = { draft: "Brouillon", approved: "Validé", sent: "Envoyé manuellement", discarded: "Sans suite" };
@@ -13,7 +14,7 @@ const badge = (color, solid = false) => ({ display: "inline-flex", alignItems: "
 const chip = (color, active) => ({ ...badge(color, active), cursor: "pointer", font: "inherit", fontSize: 12, fontWeight: 700 });
 const cellStyle = { padding: "10px 12px", borderBottom: "1px solid var(--muziki-super-border, var(--muziki-border, #1F2A44))", textAlign: "left", verticalAlign: "middle", color: "var(--muziki-super-text, var(--muziki-text, #DCE6F5))" };
 const formatTime = (value) => new Date(value).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const PRICE = 9.99;
+const PRICE = MUZIKI_LEGAL_INFORMATION.subscriptionAmount;
 const DAY = 86400000;
 const healthColors = { ok: "#16a34a", warn: "#d97706", error: "#dc2626" };
 const healthStates = { ok: "OK", warn: "Attention / Non configuré", error: "Erreur" };
@@ -441,7 +442,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
     { key: "active", label: "Associations actives", value: activeCount, color: "#16a34a", series: dailySeries(byStatus("active"), true), onClick: () => openTab("associations", "active") },
     { key: "trial", label: "Essais (trialing)", value: subCount("trialing"), color: "#d97706", series: dailySeries(byStatus("trialing"), true), onClick: () => openTab("associations", "trialing") },
     { key: "alerts", label: "Alertes", value: alertCount, color: "#dc2626", series: dailySeries(alertDates, false), onClick: () => openTab("alerts") },
-    { key: "mrr", label: "MRR estimé (actives × 9,99 €)", value: mrr, color: "#18C9A8", series: dailySeries(byStatus("active"), true).map((value) => value * PRICE), onClick: () => openTab("associations", "active") },
+    { key: "mrr", label: `MRR estimé (actives × ${MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel})`, value: mrr, color: "#18C9A8", series: dailySeries(byStatus("active"), true).map((value) => value * PRICE), onClick: () => openTab("associations", "active") },
   ];
   const tabs = [
     { key: "messages", label: "Supervision Messages", badge: count("draft") },
@@ -640,7 +641,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
       </>}
 
       {tab === "associations" && <section style={panel("#16a34a")}>
-        <h3 style={{ marginTop: 0 }}>Associations et abonnements · 9,99 € / mois</h3>
+        <h3 style={{ marginTop: 0 }}>Associations et abonnements · {MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel}</h3>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
           <input type="search" aria-label="Rechercher une association" placeholder="Rechercher (nom, e-mail, identifiant, rôle, ID)…" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: "1 1 240px", padding: 8, boxSizing: "border-box" }} />
           {[["", "Toutes"], ["active", "Actif"], ["trialing", "Essai"], ["grace", "Grâce"], ["read_only", "Lecture seule"], ["unconfirmed", "Stripe : non confirmé"], ["email_unverified", "E-mail non validé"]].map(([value, label]) => <button key={value || "all"} type="button" aria-pressed={subFilter === value} onClick={() => setSubFilter(value)} style={chip(value === "email_unverified" || value === "unconfirmed" ? "#FBBF24" : "#18C9A8", subFilter === value)}>{label}</button>)}

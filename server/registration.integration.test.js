@@ -6,6 +6,11 @@ import { PGlite } from "@electric-sql/pglite";
 import express from "express";
 import { createRegistration } from "./registration.js";
 import { app as api, pool as apiPool } from "./index.js";
+import {
+  SUBSCRIPTION_AMOUNT_CENTS,
+  SUBSCRIPTION_CURRENCY,
+  SUBSCRIPTION_INTERVAL,
+} from "./utils/noticePdf.js";
 
 test("migrations PostgreSQL et activation des inscriptions démo et payante", async () => {
   process.env.JWT_SECRET = "test-only";
@@ -77,6 +82,12 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     assert.match(noticeResponse.headers.get("content-disposition") || "", /Notice_Utilisation_Muziki\.pdf/);
     const noticeBuffer = Buffer.from(await noticeResponse.arrayBuffer());
     assert.equal(noticeBuffer.subarray(0, 5).toString(), "%PDF-");
+    const pricingResponse = await fetch(`http://127.0.0.1:${apiServer.address().port}/api/stripe/pricing`);
+    assert.equal(pricingResponse.status, 401);
+    assert.deepEqual(
+      { amountCents: SUBSCRIPTION_AMOUNT_CENTS, currency: SUBSCRIPTION_CURRENCY, interval: SUBSCRIPTION_INTERVAL },
+      { amountCents: 799, currency: "eur", interval: "month" },
+    );
 
     for (const demo of [true, false]) {
       const email = `${demo ? "demo" : "payant"}@example.org`;

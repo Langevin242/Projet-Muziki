@@ -10,7 +10,13 @@ import { createRegistration, mailConfig } from "./registration.js";
 import { createPasswordReset } from "./passwordReset.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
 import { recordLoginEvent } from './loginHistory.js';
-import { generateNoticePdf, NOTICE_PDF_FILENAME } from "./utils/noticePdf.js";
+import {
+  SUBSCRIPTION_AMOUNT_CENTS,
+  SUBSCRIPTION_CURRENCY,
+  SUBSCRIPTION_INTERVAL,
+  generateNoticePdf,
+  NOTICE_PDF_FILENAME,
+} from "./utils/noticePdf.js";
 
 const { Pool } = pg;
 const app = express();
@@ -1171,12 +1177,12 @@ app.put(["/api/members/:id", "/api/membres/:id"], async (req, res) => {
     return res.status(500).json({ error: "Impossible de modifier le membre." });
   }
 });
-// Source de vÃƒÂ©ritÃƒÂ© du tarif : jamais lu depuis le client.
-const SUBSCRIPTION_AMOUNT_CENTS = 999;
-const SUBSCRIPTION_CURRENCY = "eur";
-
 app.get("/api/stripe/pricing", (_req, res) => {
-  res.json({ amountCents: SUBSCRIPTION_AMOUNT_CENTS, currency: SUBSCRIPTION_CURRENCY, interval: "month" });
+  res.json({
+    amountCents: SUBSCRIPTION_AMOUNT_CENTS,
+    currency: SUBSCRIPTION_CURRENCY,
+    interval: SUBSCRIPTION_INTERVAL,
+  });
 });
 
 app.post("/api/stripe/checkout-session", requirePresident, async (req, res) => {
@@ -1196,7 +1202,7 @@ app.post("/api/stripe/checkout-session", requirePresident, async (req, res) => {
         price_data: {
           currency: SUBSCRIPTION_CURRENCY,
           unit_amount: SUBSCRIPTION_AMOUNT_CENTS,
-          recurring: { interval: "month" },
+          recurring: { interval: SUBSCRIPTION_INTERVAL },
           product_data: { name: "Abonnement Muziki" },
         },
       }],

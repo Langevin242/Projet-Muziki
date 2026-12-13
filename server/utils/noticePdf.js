@@ -1,6 +1,10 @@
 import PDFDocument from "pdfkit";
 
 export const NOTICE_PDF_FILENAME = "Notice_Utilisation_Muziki.pdf";
+export const SUBSCRIPTION_AMOUNT_CENTS = 799;
+export const SUBSCRIPTION_CURRENCY = "eur";
+export const SUBSCRIPTION_INTERVAL = "month";
+export const SUBSCRIPTION_PRICE_LABEL = "7,99 € / mois";
 
 export function generateNoticePdf() {
   return new Promise((resolve, reject) => {
@@ -68,8 +72,10 @@ export function generateNoticePdf() {
     doc.font("Helvetica").fontSize(10.5).fillColor("#334155");
     [
       "- 30 jours d'essai gratuit après l'activation du compte.",
+      `- Tarif de référence après l'essai : ${SUBSCRIPTION_PRICE_LABEL}.`,
       "- Du jour J+1 au jour J+7 : période de grâce permettant de régulariser l'abonnement.",
       "- Au-delà du jour J+7 : mode consultation uniquement. Les modifications d'écriture restent bloquées jusqu'à régularisation.",
+      "- Le modèle autonome de l'application reste disponible à 0 €.",
     ].forEach((line) => doc.text(line));
 
     doc.moveDown(0.8);

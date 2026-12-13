@@ -126,7 +126,8 @@ export default function MentionsConfidentialiteModal({ isOpen, onClose }) {
           <section style={sectionStyle}>
             <h3 style={{ margin: "0 0 8px", fontSize: "15px" }}>Abonnement et tarification</h3>
             <p style={{ margin: "0 0 6px" }}>
-              Chaque association bénéficie de <strong>30 jours d&apos;essai gratuit</strong>. La période de grâce couvre les jours J+1 à J+7.
+              Le tarif de référence est de <strong>{MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel}</strong>. Chaque association bénéficie de{" "}
+              <strong>30 jours d&apos;essai gratuit</strong>. La période de grâce couvre les jours J+1 à J+7.
               Au-delà du jour J+7, l&apos;espace passe en mode consultation jusqu&apos;à régularisation.
             </p>
             <p style={{ margin: 0 }}>
