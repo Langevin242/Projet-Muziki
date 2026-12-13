@@ -348,8 +348,8 @@ export function CoucheInstallationMuziki() {
               maxWidth: "560px",
               maxHeight: "90vh",
               overflowY: "auto",
-              background: "#ffffff",
-              color: "#0f172a",
+              background: "var(--muziki-surface, #ffffff)",
+              color: "var(--muziki-text, #0f172a)",
               borderRadius: "14px",
               padding: "20px 22px",
               boxShadow: "0 20px 50px rgba(0, 0, 0, 0.35)",
@@ -368,9 +368,9 @@ export function CoucheInstallationMuziki() {
                 width: "34px",
                 height: "34px",
                 borderRadius: "999px",
-                border: "1px solid #cbd5e1",
-                background: "#f8fafc",
-                color: "#0f172a",
+                border: "1px solid var(--muziki-border, #cbd5e1)",
+                background: "var(--muziki-surface-alt, #f8fafc)",
+                color: "var(--muziki-text, #0f172a)",
                 fontSize: "18px",
                 fontWeight: "700",
                 lineHeight: 1,
@@ -381,10 +381,10 @@ export function CoucheInstallationMuziki() {
             </button>
 
             <div style={{ paddingRight: "40px", marginBottom: "14px" }}>
-              <div style={{ fontSize: "18px", fontWeight: "800", color: "#0f172a" }}>
+              <div style={{ fontSize: "18px", fontWeight: "800", color: "var(--muziki-text, #0f172a)" }}>
                 Installation &amp; Configuration — Muziki
               </div>
-              <div style={{ fontSize: "12.5px", color: "#475569", marginTop: "3px" }}>
+              <div style={{ fontSize: "12.5px", color: "var(--muziki-muted, #475569)", marginTop: "3px" }}>
                 Configurez les informations de votre association et son thème.
               </div>
             </div>
@@ -466,9 +466,9 @@ export function CoucheInstallationMuziki() {
                 </select>
               </label>
 
-              <div style={{ padding: "11px", borderRadius: "10px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", boxSizing: "border-box" }}>
+              <div style={{ padding: "11px", borderRadius: "10px", border: "1px solid var(--muziki-border, #cbd5e1)", backgroundColor: "var(--muziki-surface-alt, #f8fafc)", boxSizing: "border-box" }}>
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "6px", marginBottom: "6px" }}>
-                  <div style={{ fontWeight: "800", color: "#0f172a", fontSize: "13.5px" }}>
+                  <div style={{ fontWeight: "800", color: "var(--muziki-text, #0f172a)", fontSize: "13.5px" }}>
                     Paiement sécurisé par Stripe
                   </div>
                   <span style={{ fontSize: "11px", fontWeight: "700", color: "#065f46", background: "#d1fae5", padding: "2px 8px", borderRadius: "999px" }}>
@@ -509,7 +509,7 @@ export function CoucheInstallationMuziki() {
               <button
                 type="button"
                 onClick={fermerModalInstall}
-                style={{ padding: "8px 13px", borderRadius: "8px", border: "1px solid #cbd5e1", backgroundColor: "#f8fafc", color: "#0f172a", fontWeight: "700", fontSize: "12px", cursor: "pointer" }}
+                style={{ padding: "8px 13px", borderRadius: "8px", border: "1px solid var(--muziki-border, #cbd5e1)", backgroundColor: "var(--muziki-surface-alt, #f8fafc)", color: "var(--muziki-text, #0f172a)", fontWeight: "700", fontSize: "12px", cursor: "pointer" }}
               >
                 Fermer
               </button>

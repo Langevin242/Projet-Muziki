@@ -175,11 +175,12 @@ export default function TresorerieModule({
   ]);
 
   const cardStyleLocal = {
-    backgroundColor: "#ffffff",
+    backgroundColor: "var(--muziki-surface, #ffffff)",
     borderRadius: "12px",
     padding: "14px",
-    border: "1px solid #e2e8f0",
+    border: "1px solid var(--muziki-border, #e2e8f0)",
     boxShadow: "0 2px 8px rgba(15, 23, 42, 0.05)",
+    color: "var(--muziki-text, #0f172a)",
   };
 
   const tabs = [
@@ -189,12 +190,12 @@ export default function TresorerieModule({
   ];
 
   const renderSituation = () => {
-    const th = { padding: "7px 8px", borderBottom: "1px solid #cbd5e1", whiteSpace: "nowrap" };
+    const th = { padding: "7px 8px", borderBottom: "1px solid var(--muziki-border, #cbd5e1)", whiteSpace: "nowrap", color: "var(--muziki-text, #0f172a)" };
     const thR = { ...th, textAlign: "right" };
     const td = { padding: "7px 8px" };
     const tdR = { ...td, textAlign: "right" };
     const somme = (cle) => lignesAffichees.reduce((s, l) => s + l[cle], 0);
-    const champ = { padding: "7px 8px", borderRadius: "8px", border: "1px solid #cbd5e1", fontSize: "12px" };
+    const champ = { padding: "7px 8px", borderRadius: "8px", border: "1px solid var(--muziki-border, #cbd5e1)", fontSize: "12px", background: "var(--muziki-surface, #ffffff)", color: "var(--muziki-text, #0f172a)" };
     return (
       <div style={{ width: "100%" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "10px" }}>
@@ -217,13 +218,13 @@ export default function TresorerieModule({
             style={{ ...champ, flex: "1 1 160px" }}
           />
         </div>
-        <p style={{ margin: "0 0 8px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
+        <p style={{ margin: "0 0 8px 0", fontWeight: "800", fontSize: "14px", color: "var(--muziki-text, #1e293b)" }}>
           Situation individuelle des membres
         </p>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
             <thead>
-              <tr style={{ backgroundColor: "#f1f5f9", color: "#334155", textAlign: "left" }}>
+              <tr style={{ backgroundColor: "var(--muziki-surface-alt, #f1f5f9)", color: "var(--muziki-text, #334155)", textAlign: "left" }}>
                 <th style={th}>Membre</th>
                 <th style={thR}>Solde à date</th>
                 <th style={th}>Statut</th>
@@ -239,12 +240,12 @@ export default function TresorerieModule({
             <tbody>
               {lignesAffichees.length === 0 && (
                 <tr>
-                  <td colSpan={10} style={{ ...td, color: "#64748b" }}>Aucun membre.</td>
+                  <td colSpan={10} style={{ ...td, color: "var(--muziki-muted, #64748b)" }}>Aucun membre.</td>
                 </tr>
               )}
               {lignesPage.map((l) => (
-                <tr key={l.key} style={{ borderBottom: "1px solid #e2e8f0" }}>
-                  <td style={{ ...td, fontWeight: "700", color: "#1e293b" }}>{l.nom}</td>
+                <tr key={l.key} style={{ borderBottom: "1px solid var(--muziki-border, #e2e8f0)" }}>
+                  <td style={{ ...td, fontWeight: "700", color: "var(--muziki-text, #1e293b)" }}>{l.nom}</td>
                   <td style={{ ...tdR, fontWeight: "700", color: l.solde >= 0 ? "#047857" : "#c2410c" }}>{fmt(l.solde)}</td>
                   <td style={td}>
                     <span
@@ -270,7 +271,7 @@ export default function TresorerieModule({
               ))}
             </tbody>
             <tfoot>
-              <tr style={{ backgroundColor: "#f1f5f9", fontWeight: "800", color: "#1e293b" }}>
+              <tr style={{ backgroundColor: "var(--muziki-surface-alt, #f1f5f9)", fontWeight: "800", color: "var(--muziki-text, #1e293b)" }}>
                 <td style={td}>Total ({lignesAffichees.length})</td>
                 <td style={tdR}>{fmt(somme("solde"))}</td>
                 <td style={td}></td>
@@ -296,13 +297,13 @@ export default function TresorerieModule({
     if (blocId === "cotisations") {
       return (
         <>
-          <p style={{ margin: "0 0 8px 0", fontWeight: "800", fontSize: "14px", color: "#1e293b" }}>
+          <p style={{ margin: "0 0 8px 0", fontWeight: "800", fontSize: "14px", color: "var(--muziki-text, #1e293b)" }}>
             Tableau dynamique des cotisations
           </p>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
               <thead>
-                <tr style={{ backgroundColor: "#f1f5f9", color: "#334155", textAlign: "left" }}>
+                <tr style={{ backgroundColor: "var(--muziki-surface-alt, #f1f5f9)", color: "var(--muziki-text, #334155)", textAlign: "left" }}>
                   <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1" }}>Membre</th>
                   <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1" }}>Mois cotises</th>
                   <th style={{ padding: "7px 8px", borderBottom: "1px solid #cbd5e1", textAlign: "right" }}>Total</th>
@@ -317,14 +318,14 @@ export default function TresorerieModule({
                     <tr
                       key={m?.id ?? idx}
                       style={{
-                        backgroundColor: estAJour ? "#f0fdf4" : "#fff7ed",
-                        borderBottom: "1px solid #e2e8f0",
+                        backgroundColor: estAJour ? "var(--muziki-success-soft, var(--muziki-surface-alt, #f0fdf4))" : "var(--muziki-warning-soft, var(--muziki-surface-alt, #fff7ed))",
+                        borderBottom: "1px solid var(--muziki-border, #e2e8f0)",
                       }}
                     >
-                      <td style={{ padding: "7px 8px", fontWeight: "700", color: "#1e293b" }}>
+                      <td style={{ padding: "7px 8px", fontWeight: "700", color: "var(--muziki-text, #1e293b)" }}>
                         {getNomMembreSafe(m, idx, overridesMembres)}
                       </td>
-                      <td style={{ padding: "7px 8px", color: "#334155" }}>
+                      <td style={{ padding: "7px 8px", color: "var(--muziki-muted, #334155)" }}>
                         {moisMembre.length > 0 ? `${moisMembre.length} (${moisMembre.join(", ")})` : "0 mois"}
                       </td>
                       <td

@@ -1,0 +1,229 @@
+:root,
+[data-theme],
+[data-muziki-theme] {
+  --muziki-app-bg: #f8fafc;
+  --muziki-surface: #ffffff;
+  --muziki-surface-alt: #f1f5f9;
+  --muziki-header-bg: #ffffff;
+  --muziki-border: #cbd5e1;
+  --muziki-text: #0f172a;
+  --muziki-muted: #475569;
+  --muziki-accent: #2563eb;
+  --muziki-accent-strong: #1d4ed8;
+  --muziki-ticker-bg: #0f172a;
+  --muziki-ticker-text: #f8fafc;
+  --muziki-success: #059669;
+  --muziki-danger: #dc2626;
+  --muziki-warning: #d97706;
+  --muziki-info: #2563eb;
+  --muziki-on-accent: #ffffff;
+  --muziki-super-bg: #f8fafc;
+  --muziki-super-surface: #ffffff;
+  --muziki-super-surface-alt: #f1f5f9;
+  --muziki-super-border: #cbd5e1;
+  --muziki-super-text: #0f172a;
+  --muziki-super-muted: #475569;
+}
+
+:root[data-theme="clair-classique"],
+[data-theme="clair-classique"] {
+  --muziki-app-bg: #f8fafc;
+  --muziki-surface: #ffffff;
+  --muziki-surface-alt: #f1f5f9;
+  --muziki-header-bg: #ffffff;
+  --muziki-border: #cbd5e1;
+  --muziki-text: #0f172a;
+  --muziki-muted: #475569;
+  --muziki-accent: #2563eb;
+  --muziki-accent-strong: #1d4ed8;
+  --muziki-ticker-bg: #0f172a;
+  --muziki-ticker-text: #f8fafc;
+  --muziki-success: #059669;
+  --muziki-danger: #dc2626;
+  --muziki-warning: #d97706;
+  --muziki-info: #2563eb;
+  --muziki-on-accent: #ffffff;
+}
+
+:root[data-theme="sombre-nuit"],
+[data-theme="sombre-nuit"] {
+  --muziki-app-bg: #0b1220;
+  --muziki-surface: #172033;
+  --muziki-surface-alt: #22304a;
+  --muziki-header-bg: #111827;
+  --muziki-border: #475569;
+  --muziki-text: #f1f5f9;
+  --muziki-muted: #cbd5e1;
+  --muziki-accent: #60a5fa;
+  --muziki-accent-strong: #93c5fd;
+  --muziki-ticker-bg: #020617;
+  --muziki-ticker-text: #e2e8f0;
+  --muziki-success: #34d399;
+  --muziki-danger: #f87171;
+  --muziki-warning: #fbbf24;
+  --muziki-info: #93c5fd;
+  --muziki-on-accent: #0b1220;
+  --muziki-super-bg: #070b14;
+  --muziki-super-surface: #0d1424;
+  --muziki-super-surface-alt: #111b2e;
+  --muziki-super-border: #263553;
+  --muziki-super-text: #e6edf7;
+  --muziki-super-muted: #aebdce;
+}
+
+:root[data-theme="sable-terre"],
+[data-theme="sable-terre"] {
+  --muziki-app-bg: #f5efe3;
+  --muziki-surface: #fffaf0;
+  --muziki-surface-alt: #eee3cf;
+  --muziki-header-bg: #fffaf0;
+  --muziki-border: #d2c0a1;
+  --muziki-text: #3f3528;
+  --muziki-muted: #685943;
+  --muziki-accent: #2563eb;
+  --muziki-accent-strong: #1d4ed8;
+  --muziki-ticker-bg: #3f3528;
+  --muziki-ticker-text: #fffaf0;
+  --muziki-success: #047857;
+  --muziki-danger: #b91c1c;
+  --muziki-warning: #b45309;
+  --muziki-info: #1d4ed8;
+  --muziki-on-accent: #ffffff;
+  --muziki-super-bg: #eee3cf;
+  --muziki-super-surface: #fffaf0;
+  --muziki-super-surface-alt: #f5efe3;
+  --muziki-super-border: #d2c0a1;
+  --muziki-super-text: #3f3528;
+  --muziki-super-muted: #685943;
+}
+
+:root[data-theme="ocean-ardoise"],
+[data-theme="ocean-ardoise"] {
+  --muziki-app-bg: #eaf1f5;
+  --muziki-surface: #f8fbfc;
+  --muziki-surface-alt: #dde8ef;
+  --muziki-header-bg: #f8fbfc;
+  --muziki-border: #b8cad7;
+  --muziki-text: #143044;
+  --muziki-muted: #4d6677;
+  --muziki-accent: #2563eb;
+  --muziki-accent-strong: #1d4ed8;
+  --muziki-ticker-bg: #143044;
+  --muziki-ticker-text: #f8fbfc;
+  --muziki-success: #047857;
+  --muziki-danger: #b91c1c;
+  --muziki-warning: #a16207;
+  --muziki-info: #1d4ed8;
+  --muziki-on-accent: #ffffff;
+  --muziki-super-bg: #dde8ef;
+  --muziki-super-surface: #f8fbfc;
+  --muziki-super-surface-alt: #eaf1f5;
+  --muziki-super-border: #b8cad7;
+  --muziki-super-text: #143044;
+  --muziki-super-muted: #4d6677;
+}
+
+:root[data-theme="sauge-douce"],
+[data-theme="sauge-douce"] {
+  --muziki-app-bg: #edf3eb;
+  --muziki-surface: #f7faf5;
+  --muziki-surface-alt: #dde8d7;
+  --muziki-header-bg: #f7faf5;
+  --muziki-border: #b7c9b0;
+  --muziki-text: #263629;
+  --muziki-muted: #566454;
+  --muziki-accent: #2563eb;
+  --muziki-accent-strong: #1d4ed8;
+  --muziki-ticker-bg: #263629;
+  --muziki-ticker-text: #f7faf5;
+  --muziki-success: #047857;
+  --muziki-danger: #b91c1c;
+  --muziki-warning: #9a6700;
+  --muziki-info: #1d4ed8;
+  --muziki-on-accent: #ffffff;
+  --muziki-super-bg: #dde8d7;
+  --muziki-super-surface: #f7faf5;
+  --muziki-super-surface-alt: #edf3eb;
+  --muziki-super-border: #b7c9b0;
+  --muziki-super-text: #263629;
+  --muziki-super-muted: #566454;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body:has([data-theme]),
+body:has([data-muziki-theme]) {
+  background: var(--muziki-app-bg);
+  color: var(--muziki-text);
+}
+
+[data-theme] input,
+[data-theme] select,
+[data-theme] textarea,
+[data-muziki-theme] input,
+[data-muziki-theme] select,
+[data-muziki-theme] textarea {
+  background: var(--muziki-surface) !important;
+  color: var(--muziki-text) !important;
+  border-color: var(--muziki-border) !important;
+}
+
+[data-theme] table,
+[data-muziki-theme] table {
+  color: var(--muziki-text);
+}
+
+[data-theme] .muziki-module-overview,
+[data-muziki-theme] .muziki-module-overview {
+  color: var(--muziki-text);
+}
+
+[data-theme] .muziki-kpi-card,
+[data-muziki-theme] .muziki-kpi-card {
+  background: var(--muziki-surface) !important;
+  border-color: var(--muziki-border) !important;
+}
+
+[data-theme] .muziki-kpi-value,
+[data-muziki-theme] .muziki-kpi-value {
+  color: var(--muziki-text) !important;
+}
+
+.sa-root {
+  background: var(--muziki-super-bg) !important;
+  color: var(--muziki-super-text) !important;
+}
+
+.sa-root header,
+.sa-root .sa-scrollbar,
+.sa-root aside {
+  background: var(--muziki-super-surface) !important;
+  color: var(--muziki-super-text) !important;
+  border-color: var(--muziki-super-border) !important;
+}
+
+.sa-root section,
+.sa-root table,
+.sa-root tbody,
+.sa-root thead,
+.sa-root article {
+  color: var(--muziki-super-text);
+  border-color: var(--muziki-super-border);
+}
+
+.sa-root input,
+.sa-root select,
+.sa-root textarea {
+  background: var(--muziki-super-surface-alt) !important;
+  color: var(--muziki-super-text) !important;
+  border-color: var(--muziki-super-border) !important;
+}
+
+.sa-root thead,
+.sa-root thead tr {
+  background: var(--muziki-super-surface-alt) !important;
+}

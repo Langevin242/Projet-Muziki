@@ -28,14 +28,14 @@ import TreasuryExcelTable from "./components/TreasuryExcelTable";
 import AssociationMessaging from "./components/AssociationMessaging";
 import PresidentMembersMenu from "./components/PresidentMembersMenu";
 import {
+  applyMuzikiTheme,
   MUZIKI_APP_THEMES,
-  getMuzikiThemeStorageKey,
   normalizeMuzikiTheme,
   readMuzikiTheme,
 } from "./muzikiThemes";
 
 const membreSelectionne = null;
-﻿import { useState, useEffect } from 'react';
+﻿import { useState, useEffect, useLayoutEffect } from 'react';
 import axios from 'axios';
 
 const API_CONFIG =
@@ -1378,13 +1378,16 @@ export default function App() {
     };
   }, [apiSession?.accessToken, apiSession?.associationId]);
 
-  useEffect(() => {
-    try {
-      const normalized = normalizeMuzikiTheme(themeSelectionne);
-      const scopedKey = getMuzikiThemeStorageKey(apiSession?.associationId);
-      localStorage.setItem(scopedKey, normalized);
-    } catch {}
-    document.documentElement.dataset.muzikiTheme = normalizeMuzikiTheme(themeSelectionne);
+  useLayoutEffect(() => {
+    const normalized = applyMuzikiTheme(
+      themeSelectionne,
+      apiSession?.associationId,
+      typeof localStorage !== 'undefined' ? localStorage : null,
+      document.documentElement,
+    );
+    setThemeSelectionne((current) => (
+      normalizeMuzikiTheme(current) === normalized ? current : normalized
+    ));
   }, [themeSelectionne, apiSession?.associationId]);
 
   useEffect(() => {
@@ -2521,12 +2524,13 @@ export default function App() {
     width: '100%',
     padding: '10px 12px',
     borderRadius: '8px',
-    border: '1px solid #cbd5e1',
+    border: '1px solid var(--muziki-border, #cbd5e1)',
     marginBottom: '10px',
     boxSizing: 'border-box',
     fontSize: '14px',
     outline: 'none',
-    backgroundColor: '#ffffff',
+    backgroundColor: 'var(--muziki-surface, #ffffff)',
+    color: 'var(--muziki-text, #0f172a)',
   };
   const btnPrimary = (color) => ({
     width: '100%',
@@ -2597,91 +2601,12 @@ export default function App() {
   const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
 
   return (
-    <div style={containerStyle} data-muziki-theme={themeSelectionne}>
+    <div
+      style={containerStyle}
+      data-theme={normalizeMuzikiTheme(themeSelectionne)}
+      data-muziki-theme={normalizeMuzikiTheme(themeSelectionne)}
+    >
       <style>{`
-        :root,
-        [data-muziki-theme] {
-          --muziki-app-bg: #f8fafc;
-          --muziki-surface: #ffffff;
-          --muziki-surface-alt: #f1f5f9;
-          --muziki-header-bg: #ffffff;
-          --muziki-border: #cbd5e1;
-          --muziki-text: #0f172a;
-          --muziki-muted: #475569;
-          --muziki-accent: #2563eb;
-          --muziki-accent-strong: #1d4ed8;
-          --muziki-ticker-bg: #0f172a;
-          --muziki-ticker-text: #f8fafc;
-          --muziki-success: #059669;
-          --muziki-danger: #dc2626;
-        }
-        [data-muziki-theme="clair-classique"] {
-          --muziki-app-bg: #f8fafc;
-          --muziki-surface: #ffffff;
-          --muziki-surface-alt: #f1f5f9;
-          --muziki-header-bg: #ffffff;
-          --muziki-border: #cbd5e1;
-          --muziki-text: #0f172a;
-          --muziki-muted: #475569;
-          --muziki-accent: #2563eb;
-          --muziki-accent-strong: #1d4ed8;
-          --muziki-ticker-bg: #0f172a;
-          --muziki-ticker-text: #f8fafc;
-        }
-        [data-muziki-theme="sombre-nuit"] {
-          --muziki-app-bg: #0b1220;
-          --muziki-surface: #172033;
-          --muziki-surface-alt: #22304a;
-          --muziki-header-bg: #111827;
-          --muziki-border: #475569;
-          --muziki-text: #f1f5f9;
-          --muziki-muted: #cbd5e1;
-          --muziki-accent: #60a5fa;
-          --muziki-accent-strong: #93c5fd;
-          --muziki-ticker-bg: #020617;
-          --muziki-ticker-text: #e2e8f0;
-          --muziki-success: #34d399;
-          --muziki-danger: #f87171;
-        }
-        [data-muziki-theme="sable-terre"] {
-          --muziki-app-bg: #f5efe3;
-          --muziki-surface: #fffaf0;
-          --muziki-surface-alt: #eee3cf;
-          --muziki-header-bg: #fffaf0;
-          --muziki-border: #d2c0a1;
-          --muziki-text: #3f3528;
-          --muziki-muted: #685943;
-          --muziki-accent: #2563eb;
-          --muziki-accent-strong: #1d4ed8;
-          --muziki-ticker-bg: #3f3528;
-          --muziki-ticker-text: #fffaf0;
-        }
-        [data-muziki-theme="ocean-ardoise"] {
-          --muziki-app-bg: #eaf1f5;
-          --muziki-surface: #f8fbfc;
-          --muziki-surface-alt: #dde8ef;
-          --muziki-header-bg: #f8fbfc;
-          --muziki-border: #b8cad7;
-          --muziki-text: #143044;
-          --muziki-muted: #4d6677;
-          --muziki-accent: #2563eb;
-          --muziki-accent-strong: #1d4ed8;
-          --muziki-ticker-bg: #143044;
-          --muziki-ticker-text: #f8fbfc;
-        }
-        [data-muziki-theme="sauge-douce"] {
-          --muziki-app-bg: #edf3eb;
-          --muziki-surface: #f7faf5;
-          --muziki-surface-alt: #dde8d7;
-          --muziki-header-bg: #f7faf5;
-          --muziki-border: #b7c9b0;
-          --muziki-text: #263629;
-          --muziki-muted: #566454;
-          --muziki-accent: #2563eb;
-          --muziki-accent-strong: #1d4ed8;
-          --muziki-ticker-bg: #263629;
-          --muziki-ticker-text: #f7faf5;
-        }
         body:has([data-muziki-theme]) { background: var(--muziki-app-bg); color: var(--muziki-text); }
         [data-muziki-theme] input,
         [data-muziki-theme] select,

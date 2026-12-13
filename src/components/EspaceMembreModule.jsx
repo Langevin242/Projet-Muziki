@@ -427,18 +427,18 @@ export default function EspaceMembreModule({
   // Écran de connexion Membre
   if (!membreActif) {
     return (
-      <div style={{ maxWidth: "460px", margin: "24px auto", padding: "20px", borderRadius: "14px", border: "1px solid #cbd5e1", backgroundColor: "#ffffff" }}>
+      <div style={{ maxWidth: "460px", margin: "24px auto", padding: "20px", borderRadius: "14px", border: "1px solid var(--muziki-border, #cbd5e1)", backgroundColor: "var(--muziki-surface, #ffffff)", color: "var(--muziki-text, #0f172a)" }}>
         <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: "999px", backgroundColor: "#EFF6FF", color: "#2563EB", fontWeight: "700", fontSize: "12px" }}>
           ESPACE MEMBRE MUZIKI
         </span>
-        <h2 style={{ margin: "10px 0 6px", fontSize: "20px", color: "#0f172a" }}>Connexion Membre</h2>
-        <p style={{ margin: "0 0 16px", fontSize: "13px", color: "#475569" }}>
+        <h2 style={{ margin: "10px 0 6px", fontSize: "20px", color: "var(--muziki-text, #0f172a)" }}>Connexion Membre</h2>
+        <p style={{ margin: "0 0 16px", fontSize: "13px", color: "var(--muziki-muted, #475569)" }}>
           Identifiant : <strong>nom de famille + initiale du prénom</strong> (ex. <code>mbakar</code>). Mot de passe initial fourni par le Président.
         </p>
 
         <form onSubmit={handleConnexion} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
           <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "4px", color: "#1e293b" }}>
+            <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "4px", color: "var(--muziki-text, #1e293b)" }}>
               Identifiant membre
             </label>
             <input
@@ -451,7 +451,7 @@ export default function EspaceMembreModule({
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "4px", color: "#1e293b" }}>
+            <label style={{ display: "block", fontSize: "12px", fontWeight: "700", marginBottom: "4px", color: "var(--muziki-text, #1e293b)" }}>
               Mot de passe
             </label>
             <input
@@ -492,11 +492,11 @@ export default function EspaceMembreModule({
   // Blocage 1re connexion : changement de mot de passe obligatoire
   if (doitChangerMdpActif) {
     return (
-      <div style={{ maxWidth: "460px", margin: "24px auto", padding: "20px", borderRadius: "14px", border: "2px solid #D97706", backgroundColor: "#FFFBEB" }}>
+      <div style={{ maxWidth: "460px", margin: "24px auto", padding: "20px", borderRadius: "14px", border: "2px solid var(--muziki-warning, #D97706)", backgroundColor: "var(--muziki-surface-alt, #FFFBEB)", color: "var(--muziki-text, #0f172a)" }}>
         <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: "999px", backgroundColor: "#D97706", color: "#ffffff", fontWeight: "700", fontSize: "12px" }}>
           PREMIÈRE CONNEXION — ACTION REQUISE
         </span>
-        <h2 style={{ margin: "10px 0 6px", fontSize: "19px", color: "#0f172a" }}>
+        <h2 style={{ margin: "10px 0 6px", fontSize: "19px", color: "var(--muziki-text, #0f172a)" }}>
           Définis ton mot de passe personnel
         </h2>
         <p style={{ margin: "0 0 14px", fontSize: "13px", color: "#334155" }}>
@@ -566,8 +566,8 @@ export default function EspaceMembreModule({
           gap: "12px",
           padding: "14px 16px",
           borderRadius: "14px",
-          backgroundColor: "#0f172a",
-          color: "#ffffff",
+          backgroundColor: "var(--muziki-ticker-bg, #0f172a)",
+          color: "var(--muziki-ticker-text, #ffffff)",
           marginBottom: "14px",
         }}
       >
@@ -676,14 +676,15 @@ export default function EspaceMembreModule({
           padding: "16px",
           borderRadius: "14px",
           border: `2px solid ${ongletCourantObj.color}`,
-          backgroundColor: "#ffffff",
+          backgroundColor: "var(--muziki-surface, #ffffff)",
+          color: "var(--muziki-text, #0f172a)",
         }}
       >
         {ongletActif === "accueil" && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px" }}>
             <div style={{ padding: "14px", borderRadius: "10px", backgroundColor: "#EFF6FF", border: "1px solid #BFDBFE" }}>
               <div style={{ fontSize: "11px", fontWeight: "800", color: "#2563EB" }}>PROCHAINE RÉUNION</div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "#0f172a", marginTop: "4px" }}>
+              <div style={{ fontSize: "16px", fontWeight: "800", color: "var(--muziki-text, #0f172a)", marginTop: "4px" }}>
                 {prochaineReunion ? prochaineReunion.titre : "Aucune réunion planifiée"}
               </div>
               <div style={{ fontSize: "13px", color: "#334155", marginTop: "4px" }}>
@@ -693,7 +694,7 @@ export default function EspaceMembreModule({
 
             <div style={{ padding: "14px", borderRadius: "10px", backgroundColor: "#ECFDF5", border: "1px solid #A7F3D0" }}>
               <div style={{ fontSize: "11px", fontWeight: "800", color: "#059669" }}>MA SITUATION COTISATION</div>
-              <div style={{ fontSize: "16px", fontWeight: "800", color: "#0f172a", marginTop: "4px" }}>
+              <div style={{ fontSize: "16px", fontWeight: "800", color: "var(--muziki-text, #0f172a)", marginTop: "4px" }}>
                 {situationCotisation.estAJour
                   ? "À jour"
                   : `ALERTE !!! Reste ${formatDevise(situationCotisation.soldeRestant)}`}
@@ -722,7 +723,7 @@ export default function EspaceMembreModule({
 
             <div style={{ padding: "14px", borderRadius: "10px", backgroundColor: "#FFF1F2", border: "1px solid #FECDD3" }}>
               <div style={{ fontSize: "11px", fontWeight: "800", color: "#E11D48" }}>DERNIER COMPTE RENDU</div>
-              <div style={{ fontSize: "15px", fontWeight: "800", color: "#0f172a", marginTop: "4px" }}>
+              <div style={{ fontSize: "15px", fontWeight: "800", color: "var(--muziki-text, #0f172a)", marginTop: "4px" }}>
                 {dernierCompteRendu?.titre || dernierCompteRendu?.title || "Aucun compte rendu publié"}
               </div>
               <div style={{ fontSize: "12px", color: "#334155", marginTop: "4px" }}>
@@ -783,7 +784,7 @@ export default function EspaceMembreModule({
               </div>
             )}
 
-            <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "8px", color: "#0f172a" }}>
+            <div style={{ fontSize: "13px", fontWeight: "700", marginBottom: "8px", color: "var(--muziki-text, #0f172a)" }}>
               Déclarations en attente de validation Trésorier ({situationCotisation.enAttente.length}) & Versements enregistrés ({situationCotisation.versementsValides.length})
             </div>
 
@@ -867,7 +868,7 @@ export default function EspaceMembreModule({
                           RAPPEL J-2
                         </span>
                       )}
-                      <strong style={{ color: "#0f172a" }}>{item.titre}</strong>
+                      <strong style={{ color: "var(--muziki-text, #0f172a)" }}>{item.titre}</strong>
                       <div style={{ fontSize: "12px", color: "#475569", marginTop: "3px" }}>
                         {formaterDateFr(item.date)} • {item.lieu}
                       </div>
@@ -912,7 +913,7 @@ export default function EspaceMembreModule({
                 {comptesRendus.map((cr, idx) => (
                   <div key={cr?.id || idx} style={{ padding: "12px", borderRadius: "10px", backgroundColor: "#FFF1F2", border: "1px solid #FECDD3" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                      <strong style={{ color: "#0f172a" }}>{cr?.titre || cr?.title || `Compte rendu #${idx + 1}`}</strong>
+                      <strong style={{ color: "var(--muziki-text, #0f172a)" }}>{cr?.titre || cr?.title || `Compte rendu #${idx + 1}`}</strong>
                       <span style={{ fontSize: "12px", color: "#881337" }}>{formaterDateFr(cr?.date)}</span>
                     </div>
                     <p style={{ margin: "6px 0 0", fontSize: "13px", color: "#334155", whiteSpace: "pre-line" }}>

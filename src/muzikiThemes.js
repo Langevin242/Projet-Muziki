@@ -42,3 +42,16 @@ export function readMuzikiTheme(storage, associationId) {
     storage.getItem(scopedKey) || "clair-classique",
   );
 }
+
+export function applyMuzikiTheme(themeId, associationId, storage, root) {
+  const normalized = normalizeMuzikiTheme(themeId);
+  try {
+    storage?.setItem(getMuzikiThemeStorageKey(associationId), normalized);
+  } catch {}
+
+  if (root?.dataset) {
+    root.dataset.theme = normalized;
+    root.dataset.muzikiTheme = normalized;
+  }
+  return normalized;
+}

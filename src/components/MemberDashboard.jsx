@@ -64,7 +64,7 @@ export default function MemberDashboard({ member, token, devise }) {
 
   return (
     <div style={{ padding: '16px', fontFamily: 'system-ui, sans-serif' }}>
-      <h2 style={{ fontSize: '20px', color: '#1e293b', marginBottom: '16px' }}>Bonjour {member?.nom || 'Membre'} 👋</h2>
+      <h2 style={{ fontSize: '20px', color: 'var(--muziki-text, #1e293b)', marginBottom: '16px' }}>Bonjour {member?.nom || 'Membre'} 👋</h2>
 
       {/* MA COTISATION */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px', marginBottom: '20px' }}>
@@ -77,8 +77,8 @@ export default function MemberDashboard({ member, token, devise }) {
       </div>
 
       {/* CONTACT BUREAU */}
-      <div style={{ backgroundColor: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
-        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: '#1e293b' }}>📩 Envoyer un message au bureau</h3>
+      <div style={{ backgroundColor: 'var(--muziki-surface, #ffffff)', padding: '16px', borderRadius: '12px', border: '1px solid var(--muziki-border, #e2e8f0)', marginBottom: '20px', color: 'var(--muziki-text, #1e293b)' }}>
+        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--muziki-text, #1e293b)' }}>📩 Envoyer un message au bureau</h3>
         <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#64748b' }}>
           Une question ? Un imprévu ? Contactez directement le responsable concerné.
         </p>
@@ -115,8 +115,8 @@ export default function MemberDashboard({ member, token, devise }) {
       </div>
 
       {/* PROCHAINE REUNION */}
-      <div style={{ backgroundColor: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
-        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: '#1e293b' }}>📅 Prochaine Réunion</h3>
+      <div style={{ backgroundColor: 'var(--muziki-surface, #ffffff)', padding: '16px', borderRadius: '12px', border: '1px solid var(--muziki-border, #e2e8f0)', marginBottom: '20px', color: 'var(--muziki-text, #1e293b)' }}>
+        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--muziki-text, #1e293b)' }}>📅 Prochaine Réunion</h3>
         {stats.prochaineReunion ? (
           <div>
             <p style={{ margin: '0 0 4px 0', fontWeight: 'bold', color: '#1e293b' }}>{stats.prochaineReunion.titre}</p>
@@ -130,8 +130,8 @@ export default function MemberDashboard({ member, token, devise }) {
       </div>
 
       {/* DERNIER COMPTE RENDU */}
-      <div style={{ backgroundColor: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: '#1e293b' }}>📄 Dernier compte rendu</h3>
+      <div style={{ backgroundColor: 'var(--muziki-surface, #ffffff)', padding: '16px', borderRadius: '12px', border: '1px solid var(--muziki-border, #e2e8f0)', color: 'var(--muziki-text, #1e293b)' }}>
+        <h3 style={{ margin: '0 0 10px 0', fontSize: '15px', color: 'var(--muziki-text, #1e293b)' }}>📄 Dernier compte rendu</h3>
         {stats.dernierDoc ? (
           <div>
             <p style={{ margin: '0 0 4px 0', fontWeight: 'bold', color: '#1e293b' }}>{stats.dernierDoc.titre}</p>

@@ -48,7 +48,7 @@ export default function RoleModuleOverview({
         .muziki-kpi-value {
           min-width: 0;
           margin-top: 3px;
-          color: #0f172a;
+          color: var(--muziki-text, #0f172a);
           font-size: 15px !important;
           line-height: 1.2;
           font-weight: 900;
@@ -149,7 +149,7 @@ export default function RoleModuleOverview({
           <div style={{ color: accent, fontSize: 11, fontWeight: 900, letterSpacing: ".08em" }}>
             MODULE {role.toUpperCase()}
           </div>
-          <h2 style={{ margin: "3px 0 0", color: "#0f172a", fontSize: 20 }}>{title}</h2>
+          <h2 style={{ margin: "3px 0 0", color: "var(--muziki-text, #0f172a)", fontSize: 20 }}>{title}</h2>
         </div>
         {onOpenSettings && (
           <button
@@ -190,7 +190,7 @@ export default function RoleModuleOverview({
             className="muziki-kpi-card"
             title={metric.title || metric.exact || String(metric.value)}
             style={{
-              background: metric.background || "#fff",
+              background: metric.background || "var(--muziki-surface, #fff)",
               border: `1px solid ${metric.color || accent}44`,
             }}
           >
@@ -243,7 +243,7 @@ export default function RoleModuleOverview({
                 {isOpen ? "▼" : "▶"} {menu.title}
               </button>
               {isOpen && (
-                <div style={{ padding: 12, color: "#334155", fontSize: 12, lineHeight: 1.55 }}>
+                <div style={{ padding: 12, color: "var(--muziki-muted, #334155)", fontSize: 12, lineHeight: 1.55 }}>
                   <div>{menu.description}</div>
                   {menu.content && (
                     <div style={{ marginTop: 10 }}>

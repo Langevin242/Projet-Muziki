@@ -225,9 +225,9 @@ export default function MemberPortalV2({
 
   if (mustChangePwd) {
     return (
-      <div style={{ maxWidth: 460, margin: "40px auto", padding: 24, borderRadius: 12, border: "1px solid #e5e7eb", background: "#ffffff" }}>
-        <h2 style={{ marginTop: 0, color: "#111827" }}>Première connexion - Changement de mot de passe obligatoire</h2>
-        <p style={{ color: "#4b5563", fontSize: 14 }}>
+      <div style={{ maxWidth: 460, margin: "40px auto", padding: 24, borderRadius: 12, border: "1px solid var(--muziki-border, #e5e7eb)", background: "var(--muziki-surface, #ffffff)", color: "var(--muziki-text, #111827)" }}>
+        <h2 style={{ marginTop: 0, color: "var(--muziki-text, #111827)" }}>Première connexion - Changement de mot de passe obligatoire</h2>
+        <p style={{ color: "var(--muziki-muted, #4b5563)", fontSize: 14 }}>
           Pour sécuriser votre accès membre ({member?.member_login || member?.email || "compte membre"}), définissez votre mot de passe personnel avant d'accéder à l'espace.
         </p>
         <form onSubmit={handleFirstLoginPasswordSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -266,7 +266,7 @@ export default function MemberPortalV2({
               <button
                 type="button"
                 onClick={onLogout}
-                style={{ padding: "10px 14px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#334155", cursor: "pointer" }}
+                style={{ padding: "10px 14px", borderRadius: 8, border: "1px solid #cbd5e1",                 background: "var(--muziki-surface-alt, #f8fafc)", color: "#334155", cursor: "pointer" }}
               >
                 Déconnexion
               </button>
@@ -300,16 +300,16 @@ export default function MemberPortalV2({
           gap: 12,
           padding: 16,
           borderRadius: 12,
-          background: "#ffffff",
-          border: "1px solid #e2e8f0",
+          background: "var(--muziki-surface, #ffffff)",
+          border: "1px solid var(--muziki-border, #e2e8f0)",
           marginBottom: 14,
         }}
       >
         <div>
-          <div style={{ fontSize: 18, fontWeight: 700, color: "#0f172a" }}>
+          <div style={{ fontSize: 18, fontWeight: 700, color: "var(--muziki-text, #0f172a)" }}>
             Espace Membre - {member?.first_name || ""} {member?.last_name || ""}
           </div>
-          <div style={{ fontSize: 12, color: "#64748b" }}>
+          <div style={{ fontSize: 12, color: "var(--muziki-muted, #64748b)" }}>
             Identifiant : <strong>{member?.member_login || member?.email || "Membre"}</strong>
           </div>
         </div>
@@ -417,8 +417,10 @@ export default function MemberPortalV2({
         style={{
           padding: 20,
           borderRadius: 12,
-          background: "#ffffff",
+          background: "var(--muziki-surface, #ffffff)",
           border: `1px solid ${currentTabMeta.color}40`,
+          background: "var(--muziki-surface, #ffffff)",
+          color: "var(--muziki-text, #0f172a)",
         }}
       >
         {activeTab === "accueil" && (

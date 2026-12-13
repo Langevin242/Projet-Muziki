@@ -8,10 +8,10 @@ const aliasLabels = { support: "Support", relation: "Relation" };
 const eventLabels = { received: "Message reçu", security_signal: "Alerte sécurité", edited: "Brouillon modifié", approved: "Réponse validée", sent: "Marqué envoyé", discarded: "Classé sans suite" };
 const REFRESH_MS = 30000;
 
-const panel = (accent) => ({ background: "#0D1424", border: "1px solid #1F2A44", borderLeft: `4px solid ${accent}`, borderRadius: 12, padding: 16, boxShadow: "0 12px 32px rgba(0,0,0,.18)", color: "#E6EDF7" });
-const badge = (color, solid = false) => ({ display: "inline-flex", alignItems: "center", justifyContent: "center", border: `1px solid ${color}`, background: solid ? color : "rgba(7,11,20,.72)", color: solid ? "#07101F" : color, borderRadius: 999, height: 22, padding: "0 8px", fontSize: 11, lineHeight: 1, fontWeight: 800, whiteSpace: "nowrap", width: "fit-content", minWidth: 0, verticalAlign: "middle" });
+const panel = (accent) => ({ background: "var(--muziki-super-surface, var(--muziki-surface, #0D1424))", border: "1px solid var(--muziki-super-border, var(--muziki-border, #1F2A44))", borderLeft: `4px solid ${accent}`, borderRadius: 12, padding: 16, boxShadow: "0 12px 32px rgba(0,0,0,.18)", color: "var(--muziki-super-text, var(--muziki-text, #E6EDF7))" });
+const badge = (color, solid = false) => ({ display: "inline-flex", alignItems: "center", justifyContent: "center", border: `1px solid ${color}`, background: solid ? color : "var(--muziki-super-surface-alt, rgba(7,11,20,.72))", color: solid ? "var(--muziki-on-accent, #07101F)" : color, borderRadius: 999, height: 22, padding: "0 8px", fontSize: 11, lineHeight: 1, fontWeight: 800, whiteSpace: "nowrap", width: "fit-content", minWidth: 0, verticalAlign: "middle" });
 const chip = (color, active) => ({ ...badge(color, active), cursor: "pointer", font: "inherit", fontSize: 12, fontWeight: 700 });
-const cellStyle = { padding: "10px 12px", borderBottom: "1px solid #1F2A44", textAlign: "left", verticalAlign: "middle", color: "#DCE6F5" };
+const cellStyle = { padding: "10px 12px", borderBottom: "1px solid var(--muziki-super-border, var(--muziki-border, #1F2A44))", textAlign: "left", verticalAlign: "middle", color: "var(--muziki-super-text, var(--muziki-text, #DCE6F5))" };
 const formatTime = (value) => new Date(value).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const PRICE = 9.99;
 const DAY = 86400000;
@@ -74,7 +74,7 @@ function AgentsTab({ tickets, overview, alertCount }) {
   };
   return <section style={panel("#7c3aed")}>
     <h3 style={{ marginTop: 0 }}>Équipe Super-Agent &amp; 5 Agents</h3>
-    <p style={{ margin: "0 0 10px", fontSize: 13, color: "#475569" }}>Lancement manuel uniquement : aucune boucle automatique, aucun envoi sans validation humaine.</p>
+    <p style={{ margin: "0 0 10px", fontSize: 13, color: "var(--muziki-super-muted, var(--muziki-muted, #475569))" }}>Lancement manuel uniquement : aucune boucle automatique, aucun envoi sans validation humaine.</p>
     {AGENT_TEAM.map((agent) => {
       const open = openId === agent.id;
       const info = details(agent);
@@ -450,7 +450,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
     { key: "agents", label: "Agents", badge: 6 },
   ];
 
-  return <div className="sa-root" role="dialog" aria-modal="true" aria-label="Console Super-Admin" style={{ position: "fixed", inset: 0, zIndex: 100000, background: "#070B14", overflow: "auto", color: "#E6EDF7" }}>
+  return <div className="sa-root" role="dialog" aria-modal="true" aria-label="Console Super-Admin" style={{ position: "fixed", inset: 0, zIndex: 100000, background: "var(--muziki-super-bg, var(--muziki-app-bg, #070B14))", overflow: "auto", color: "var(--muziki-super-text, var(--muziki-text, #E6EDF7))" }}>
     <style>{`
       @keyframes sa-pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.7); } 70% { box-shadow: 0 0 0 8px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
       @keyframes sa-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -468,15 +468,15 @@ export default function SuperAdmin({ api, headers, onClose }) {
       .sa-scrollbar { scrollbar-width: thin; scrollbar-color: #263553 #070B14; }
       @media (prefers-reduced-motion: reduce) { .sa-ticker-track { animation: none; } .sa-dot { animation: none !important; } }
     `}</style>
-    <header style={{ position: "sticky", top: 0, zIndex: 2, background: "#0D1424", color: "#F8FAFC", borderBottom: "1px solid #1F2A44", boxShadow: "0 8px 24px rgba(0,0,0,.28)" }}>
+    <header style={{ position: "sticky", top: 0, zIndex: 2, background: "var(--muziki-super-surface, var(--muziki-surface, #0D1424))", color: "var(--muziki-super-text, var(--muziki-text, #F8FAFC))", borderBottom: "1px solid var(--muziki-super-border, var(--muziki-border, #1F2A44))", boxShadow: "0 8px 24px rgba(0,0,0,.28)" }}>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, maxWidth: 1400, margin: "0 auto", padding: "14px 20px" }}>
-        <div><h2 style={{ margin: 0, color: "#f8fafc" }}>Console Super-Admin</h2><p style={{ margin: "6px 0 0", color: "#cbd5e1" }}>Super-Agent · file de supervision — aucun envoi automatique</p></div>
+        <div><h2 style={{ margin: 0, color: "var(--muziki-super-text, var(--muziki-text, #f8fafc))" }}>Console Super-Admin</h2><p style={{ margin: "6px 0 0", color: "var(--muziki-super-muted, var(--muziki-muted, #cbd5e1))" }}>Super-Agent · file de supervision — aucun envoi automatique</p></div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
           <div style={{ position: "relative" }}>
             <input ref={searchRef} type="search" aria-label="Recherche globale" placeholder="Recherche globale (Ctrl + K)" value={globalQuery}
               onChange={(e) => setGlobalQuery(e.target.value)} onFocus={() => setSearchFocus(true)} onBlur={() => setTimeout(() => setSearchFocus(false), 150)}
               style={{ width: 240, padding: "6px 10px", borderRadius: 8, border: "1px solid #475569", background: "#1e293b", color: "#f8fafc", boxSizing: "border-box" }} />
-            {searchFocus && results && <div role="listbox" aria-label="Résultats" style={{ position: "absolute", right: 0, top: "110%", width: 340, maxHeight: 420, overflow: "auto", background: "#fff", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,.3)", padding: 8, zIndex: 5 }}>
+            {searchFocus && results && <div role="listbox" aria-label="Résultats" style={{ position: "absolute", right: 0, top: "110%", width: 340, maxHeight: 420, overflow: "auto", background: "var(--muziki-super-surface, var(--muziki-surface, #fff))", color: "var(--muziki-super-text, var(--muziki-text, #0f172a))", border: "1px solid var(--muziki-super-border, var(--muziki-border, #cbd5e1))", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,.3)", padding: 8, zIndex: 5 }}>
               {[["Associations", "association", results.associations, (item) => item.name?.trim() || `Association sans nom · ${String(item.id).slice(0, 8)}`],
                 ["Comptes", "account", results.accounts, (item) => `${item.email || item.login_id} · ${item.role} · ${item.associationName}`],
                 ["Messages", "message", results.messages, (item) => `${item.subject} · ${item.sender}`]].map(([title, kind, items, label]) => items.length > 0 && <div key={kind}>
@@ -494,7 +494,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
           <button type="button" onClick={onClose}>Fermer</button>
         </div>
       </div>
-      <div className="sa-ticker" aria-label="Derniers événements" style={{ overflow: "hidden", background: "#1e293b", borderTop: "1px solid #334155", fontSize: 12, lineHeight: "26px" }}>
+      <div className="sa-ticker" aria-label="Derniers événements" style={{ overflow: "hidden", background: "var(--muziki-super-surface-alt, var(--muziki-surface-alt, #1e293b))", borderTop: "1px solid var(--muziki-super-border, var(--muziki-border, #334155))", fontSize: 12, lineHeight: "26px" }}>
         {tickerItems.length === 0
           ? <div style={{ maxWidth: 1400, margin: "0 auto", padding: "0 20px", color: "#94a3b8" }}>Aucun événement récent.</div>
           : <div className="sa-ticker-track" style={{ "--sa-duration": `${Math.max(24, tickerItems.length * 6)}s` }}>
@@ -505,7 +505,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
       </div>
     </header>
     <main style={{ display: "grid", gap: 16, maxWidth: 1400, margin: "0 auto", padding: 20 }}>
-      <section aria-label="Santé des services" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "#0D1424", border: "1px solid #1F2A44", borderRadius: 12, padding: "8px 12px" }}>
+      <section aria-label="Santé des services" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", background: "var(--muziki-super-surface, var(--muziki-surface, #0D1424))", border: "1px solid var(--muziki-super-border, var(--muziki-border, #1F2A44))", borderRadius: 12, padding: "8px 12px" }}>
         <strong style={{ fontSize: 13 }}>Santé</strong>
         {Object.keys(healthNames).map((key) => {
           const item = health?.[key];
@@ -714,8 +714,8 @@ export default function SuperAdmin({ api, headers, onClose }) {
 
       {drawerAssociationId && <>
         <div onMouseDown={() => { setDrawerAssociationId(null); setDrawerData(null); }} style={{ position: "fixed", inset: 0, zIndex: 100100, background: "rgba(2,6,23,.72)", backdropFilter: "blur(3px)" }} />
-        <aside role="dialog" aria-label="Inspection de l'association" className="sa-scrollbar" style={{ position: "fixed", top: 0, right: 0, bottom: 0, zIndex: 100110, width: "min(560px, 94vw)", overflowY: "auto", background: "#0D1424", borderLeft: "1px solid #263553", boxShadow: "-20px 0 60px rgba(0,0,0,.45)", padding: 18, boxSizing: "border-box" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, position: "sticky", top: -18, zIndex: 3, background: "#0D1424", borderBottom: "1px solid #1F2A44", padding: "10px 0 14px" }}>
+        <aside role="dialog" aria-label="Inspection de l'association" className="sa-scrollbar" style={{ position: "fixed", top: 0, right: 0, bottom: 0, zIndex: 100110, width: "min(560px, 94vw)", overflowY: "auto", background: "var(--muziki-super-surface, var(--muziki-surface, #0D1424))", borderLeft: "1px solid var(--muziki-super-border, var(--muziki-border, #263553))", boxShadow: "-20px 0 60px rgba(0,0,0,.45)", padding: 18, boxSizing: "border-box" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, position: "sticky", top: -18, zIndex: 3, background: "var(--muziki-super-surface, var(--muziki-surface, #0D1424))", borderBottom: "1px solid var(--muziki-super-border, var(--muziki-border, #1F2A44))", padding: "10px 0 14px" }}>
             <div>
               <p style={{ margin: 0, color: "#18C9A8", fontSize: 11, fontWeight: 900, letterSpacing: "0.08em", textTransform: "uppercase" }}>Inspection chronologique</p>
               <h3 style={{ margin: "4px 0 0", color: "#F8FAFC" }}>{drawerData?.association?.name || "Chargement…"}</h3>

@@ -45,6 +45,7 @@ Check-MuzikiBankLink.ps1
 !src/components/SuperAdmin.jsx
 !src/components/MemberPortalV2.jsx
 !src/components/RoleModuleOverview.jsx
+!src/muzikiThemes.css
 
 dist/
 .muziki_backups/

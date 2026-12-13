@@ -3,6 +3,17 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
 import { CoucheInstallationMuziki } from "./muzikiFeatures.jsx";
+import "./muzikiThemes.css";
+import { applyMuzikiTheme, readMuzikiTheme } from "./muzikiThemes";
+import { readApiSession } from "./auth/sessionPersistence";
+
+const initialApiSession = readApiSession();
+applyMuzikiTheme(
+  readMuzikiTheme(localStorage, initialApiSession?.associationId),
+  initialApiSession?.associationId,
+  localStorage,
+  document.documentElement,
+);
 
 class AppErrorBoundary extends React.Component {
   constructor(props) {
