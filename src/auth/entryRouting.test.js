@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  getAuthenticatedDashboardRoute,
   getRoleRoute,
   normalizeEntryRole,
   parseAppEntryParams,
+  stripAuthEntryParams,
 } from "./entryRouting.js";
 
 test("parse les paramètres de connexion et d'inscription depuis query ou hash", () => {
@@ -69,5 +71,40 @@ test("cible tous les rôles et conserve l'accueil sans paramètre", () => {
   assert.deepEqual(
     parseAppEntryParams({ search: "", hash: "" }),
     { mode: null, role: null },
+  );
+});
+
+test("retourne le tableau de bord du rôle actif pour une session restaurée", () => {
+  assert.deepEqual(
+    getAuthenticatedDashboardRoute({ accessToken: "token", role: "president" }),
+    ["president", "dashboard"],
+  );
+  assert.deepEqual(
+    getAuthenticatedDashboardRoute({ accessToken: "token", role: "treasurer" }),
+    ["tresorier", "dashboard_tresorier"],
+  );
+  assert.deepEqual(
+    getAuthenticatedDashboardRoute({ accessToken: "token", role: "super_admin" }),
+    ["president", "dashboard"],
+  );
+  assert.equal(getAuthenticatedDashboardRoute(null), null);
+});
+
+test("retire les paramètres d'authentification sans supprimer les autres paramètres", () => {
+  assert.equal(
+    stripAuthEntryParams({
+      href: "https://app.muziki.fr/?view=login&role=president&billing=success",
+      search: "?view=login&role=president&billing=success",
+      hash: "",
+    }),
+    "/?billing=success",
+  );
+  assert.equal(
+    stripAuthEntryParams({
+      href: "https://app.muziki.fr/#auth=signup&role=secretaire&demo=true",
+      search: "",
+      hash: "#auth=signup&role=secretaire&demo=true",
+    }),
+    "/#demo=true",
   );
 });

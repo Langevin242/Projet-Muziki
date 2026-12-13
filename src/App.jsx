@@ -6,7 +6,12 @@ import LangevincomButton from "./components/LangevincomButton";
 import { CoucheInstallationMuziki } from "./muzikiFeatures";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import { PasswordInput } from "./auth/PasswordInput";
-import { getRoleRoute, parseAppEntryParams } from "./auth/entryRouting";
+import {
+  getAuthenticatedDashboardRoute,
+  getRoleRoute,
+  parseAppEntryParams,
+  stripAuthEntryParams,
+} from "./auth/entryRouting";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig";
 import { readSignupResponse } from "./auth/signupResponse";
 import {
@@ -313,6 +318,15 @@ function effacerSessionApi() {
   delete axios.defaults.headers.common['X-Association-ID'];
   window.MUZIKI_AUTH_CONTEXT = null;
   window.dispatchEvent(new Event('muziki:api-auth-changed'));
+}
+
+function nettoyerParametresEntreeAuth() {
+  if (typeof window === 'undefined') return;
+  const cleanUrl = stripAuthEntryParams(window.location);
+  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (cleanUrl !== currentUrl) {
+    window.history.replaceState(window.history.state, '', cleanUrl);
+  }
 }
 
 const sessionInitialeApi = lireSessionApi();
@@ -770,17 +784,24 @@ export default function App() {
   const [rapportApercu, setRapportApercu] = useState(false);
 
   const [historique, setHistorique] = useState(() => {
+    const currentSession = lireSessionApi();
+    if (currentSession?.accessToken) {
+      if (initialEntryIntent.mode === 'login' || initialEntryIntent.mode === 'signup' || initialEntryIntent.mode === 'role') {
+        const roleRoute = getAuthenticatedDashboardRoute(currentSession);
+        if (roleRoute) return [{ vue: roleRoute[0], sousPage: roleRoute[1] }];
+      }
+      const activeModule = readActiveModule(currentSession);
+      if (activeModule && activeModule.vue !== 'hub' && canOpenApiModule(currentSession, activeModule.vue)) {
+        return [activeModule];
+      }
+      const roleRoute = getAuthenticatedDashboardRoute(currentSession);
+      if (roleRoute) return [{ vue: roleRoute[0], sousPage: roleRoute[1] }];
+    }
     if (initialEntryIntent.mode === 'role') {
-      const currentSession = lireSessionApi();
       if (currentSession?.accessToken && canOpenApiModule(currentSession, initialEntryIntent.role)) {
         const route = getRoleRoute(initialEntryIntent.role);
         if (route) return [{ vue: route[0], sousPage: route[1] }];
       }
-    }
-    const currentSession = lireSessionApi();
-    const activeModule = readActiveModule(currentSession);
-    if (currentSession?.accessToken && activeModule && canOpenApiModule(currentSession, activeModule.vue)) {
-      return [activeModule];
     }
     return [{ vue: 'hub', sousPage: 'dashboard' }];
   });
@@ -1007,8 +1028,14 @@ export default function App() {
 
       if (intent.mode === 'signup') {
         if (lireSessionApi()?.accessToken) {
+          nettoyerParametresEntreeAuth();
           setDestinationConnexion(null);
           setModalAcces(null);
+          const authenticatedRoute = getAuthenticatedDashboardRoute(lireSessionApi());
+          if (authenticatedRoute) {
+            setHistorique([{ vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }]);
+            setIndexHist(0);
+          }
           return;
         }
         if (intent.role) setSignupRole(intent.role);
@@ -1021,8 +1048,14 @@ export default function App() {
 
       if (intent.mode === 'login') {
         if (lireSessionApi()?.accessToken) {
+          nettoyerParametresEntreeAuth();
           setDestinationConnexion(null);
           setModalAcces(null);
+          const authenticatedRoute = getAuthenticatedDashboardRoute(lireSessionApi());
+          if (authenticatedRoute) {
+            setHistorique([{ vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }]);
+            setIndexHist(0);
+          }
           return;
         }
         setDestinationConnexion(intent.role ? [intent.role] : null);
@@ -1044,6 +1077,17 @@ export default function App() {
           setMembreSelectionne(null);
           return;
         }
+        if (currentSession?.accessToken) {
+          const authenticatedRoute = getAuthenticatedDashboardRoute(currentSession);
+          setDestinationConnexion(null);
+          setModalAcces(null);
+          if (authenticatedRoute) {
+            setHistorique([{ vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }]);
+            setIndexHist(0);
+          }
+          setMembreSelectionne(null);
+          return;
+        }
         setDestinationConnexion([intent.role]);
         setSignupRole(intent.role);
         setModeAcces('connexion');
@@ -1057,10 +1101,16 @@ export default function App() {
       const restoredSession = lireSessionApi();
       const restoredModule = readActiveModule(restoredSession);
       if (restoredSession?.accessToken && restoredModule && canOpenApiModule(restoredSession, restoredModule.vue)) {
-        setHistorique([restoredModule]);
+        setHistorique([restoredModule.vue === 'hub' ? {
+          vue: getAuthenticatedDashboardRoute(restoredSession)?.[0] || 'hub',
+          sousPage: getAuthenticatedDashboardRoute(restoredSession)?.[1] || 'dashboard',
+        } : restoredModule]);
         setIndexHist(0);
       } else {
-        setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
+        const authenticatedRoute = getAuthenticatedDashboardRoute(restoredSession);
+        setHistorique([authenticatedRoute
+          ? { vue: authenticatedRoute[0], sousPage: authenticatedRoute[1] }
+          : { vue: 'hub', sousPage: 'dashboard' }]);
         setIndexHist(0);
       }
       setMembreSelectionne(null);
@@ -3187,12 +3237,21 @@ export default function App() {
               { key: 'membre', label: 'Membre', description: 'Suit les cotisations, présences et activités personnelles.', color: colors.membre, target: ['membre', 'dashboard_membre'] },
             ].map((role) => {
               const autorise = canOpenApiModule(apiSession, role.key);
+              const descriptionCarte = !apiSession
+                ? 'Connexion requise pour accéder à ce module'
+                : autorise
+                  ? role.description
+                  : `Accès réservé au rôle ${role.label}`;
               return (
                 <button
                   key={role.key}
                   type="button"
                   aria-label={autorise ? `Ouvrir le module ${role.label}` : `Module ${role.label}`}
-                  title={autorise ? `Ouvrir le module ${role.label}` : `Connexion requise pour ${role.label}`}
+                  title={autorise
+                    ? `Ouvrir le module ${role.label}`
+                    : apiSession
+                      ? `Accès réservé au rôle ${role.label}`
+                      : `Connexion requise pour ${role.label}`}
                   onClick={() => {
                     if (!apiSession || !autorise) {
                       ouvrirAccesCentral([role.key], 'connexion');
@@ -3235,7 +3294,7 @@ export default function App() {
                 >
                   <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
                   <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
-                    {autorise ? role.description : 'Connexion requise - cliquer pour se connecter'}
+                    {descriptionCarte}
                   </p>
                 </button>
               );
@@ -4941,6 +5000,7 @@ export default function App() {
                         setMembreSelectionne(null);
                       }
                       setModalAcces(null);
+                      nettoyerParametresEntreeAuth();
                       showToast(normalizedSession.associationName ? `Compte créé et connecté à ${normalizedSession.associationName}` : 'Compte créé. Session ouverte.');
                       return;
                     }
@@ -5041,6 +5101,7 @@ export default function App() {
                       setIndexHist(0);
                       setMembreSelectionne(null);
                     }
+                    nettoyerParametresEntreeAuth();
                     setDestinationConnexion(null);
                     setModalAcces(null);
                     showToast(normalizedSession.associationName ? `Connecté à ${normalizedSession.associationName}` : 'Connexion réussie.');

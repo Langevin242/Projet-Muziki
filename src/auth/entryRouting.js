@@ -52,3 +52,33 @@ export function getRoleRoute(role) {
   const normalized = normalizeEntryRole(role);
   return normalized ? ROLE_ROUTES[normalized] : null;
 }
+
+export function getAuthenticatedDashboardRoute(session) {
+  if (!session?.accessToken) return null;
+  const role = String(session.role || session.activeRole || "").trim().toLowerCase();
+  if (role === "super_admin" || role === "superadmin") {
+    return ROLE_ROUTES.president;
+  }
+  return getRoleRoute(role);
+}
+
+export function stripAuthEntryParams(locationLike) {
+  if (!locationLike) return "";
+  const fallback = `http://localhost${locationLike.search || ""}${locationLike.hash || ""}`;
+  const url = new URL(locationLike.href || fallback);
+  for (const name of ["view", "auth", "role"]) {
+    url.searchParams.delete(name);
+  }
+
+  const hashText = String(url.hash || "").replace(/^#/, "");
+  if (hashText) {
+    const hashParams = new URLSearchParams(hashText);
+    for (const name of ["view", "auth", "role"]) {
+      hashParams.delete(name);
+    }
+    const cleanedHash = hashParams.toString();
+    url.hash = cleanedHash ? `#${cleanedHash}` : "";
+  }
+
+  return `${url.pathname}${url.search}${url.hash}`;
+}
