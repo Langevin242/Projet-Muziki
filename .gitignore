@@ -36,6 +36,8 @@
 !src/auth/apiConfig.test.js
 !src/auth/sessionPersistence.js
 !src/auth/sessionPersistence.test.js
+Check-MuzikiSession.ps1
+Check-MuzikiBankLink.ps1
 !src/components/
 !src/components/AssociationSettings.jsx
 !src/components/SuperAdmin.jsx

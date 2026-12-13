@@ -225,6 +225,18 @@ async function verifyPassword(password, encodedHash) {
 function validSignupPassword(password) {
   return evaluatePasswordRules(password).isValid;
 }
+function maskBankReference(value) {
+  const normalized = String(value || "").replace(/\s+/g, "").toUpperCase();
+  if (!normalized) return "";
+  if (normalized.length <= 4) return `${"*".repeat(normalized.length)}`;
+  return `${"*".repeat(Math.max(4, normalized.length - 4))}${normalized.slice(-4)}`;
+}
+
+function canManageBankLink(role) {
+  return ["president", "treasurer", "tresorier", "super_admin", "superadmin"].includes(
+    String(role || "").trim().toLowerCase(),
+  );
+}
 async function requireAssociation(req, res, next) {
   const authorization = req.get("authorization") || "";
   let token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
@@ -655,6 +667,167 @@ app.get("/api/auth/me", requireAssociation, (req, res) => {
 app.post("/api/auth/logout", (req, res) => {
   clearAuthCookie(res);
   return res.json({ ok: true });
+});
+
+app.get("/api/banking/link", requireAssociation, async (req, res, next) => {
+  if (!canManageBankLink(req.auth?.role)) {
+    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+  }
+  try {
+    const [result, settings] = await Promise.all([
+      pool.query(
+      `SELECT bank_name, reference_masked, currency, status, challenge_id, linked_at, updated_at
+       FROM association_bank_links
+       WHERE association_id = $1`,
+        [req.associationId],
+      ),
+      pool.query(
+        "SELECT settings FROM associations WHERE id = $1",
+        [req.associationId],
+      ),
+    ]);
+    const associationCurrency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    const currency = /^[A-Z]{3}$/.test(associationCurrency) ? associationCurrency : "EUR";
+    const row = result.rows[0];
+    if (!row) {
+      return res.json({
+        status: "NON_RELIEE",
+        bankName: "",
+        referenceMasked: "",
+        currency,
+        updatedAt: null,
+        linkedAt: null,
+      });
+    }
+    return res.json({
+      status: row.status === "en_attente_2fa"
+        ? "EN_ATTENTE_2FA"
+        : row.status === "reliee"
+          ? "RELIEE"
+          : "NON_RELIEE",
+      bankName: row.bank_name,
+      referenceMasked: row.reference_masked,
+      currency: row.currency,
+      challengeId: row.status === "en_attente_2fa" ? row.challenge_id : null,
+      linkedAt: row.linked_at,
+      updatedAt: row.updated_at,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/banking/link/initiate", requireAssociation, async (req, res, next) => {
+  if (!canManageBankLink(req.auth?.role)) {
+    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+  }
+  const bankName = String(req.body?.bankName || "").trim();
+  const reference = String(req.body?.reference || req.body?.iban || "").replace(/\s+/g, "").toUpperCase();
+  if (bankName.length < 2 || bankName.length > 120) {
+    return res.status(400).json({ error: "Le nom de la banque est requis." });
+  }
+  if (reference.length < 4 || reference.length > 34) {
+    return res.status(400).json({ error: "La référence ou l'IBAN bancaire est requis." });
+  }
+  try {
+    const settings = await pool.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    const associationCurrency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    const currency = /^[A-Z]{3}$/.test(associationCurrency) ? associationCurrency : "EUR";
+    if (req.body?.currency && String(req.body.currency).trim().toUpperCase() !== currency) {
+      return res.status(409).json({ error: `La devise de la liaison doit être ${currency}.` });
+    }
+    const challengeId = crypto.randomBytes(18).toString("base64url");
+    const now = new Date().toISOString();
+    await pool.query(
+      `INSERT INTO association_bank_links
+         (association_id, bank_name, reference_masked, currency, status, challenge_id, linked_at, updated_at)
+       VALUES ($1, $2, $3, $4, 'en_attente_2fa', $5, NULL, $6)
+       ON CONFLICT (association_id) DO UPDATE SET
+         bank_name = EXCLUDED.bank_name,
+         reference_masked = EXCLUDED.reference_masked,
+         currency = EXCLUDED.currency,
+         status = 'en_attente_2fa',
+         challenge_id = EXCLUDED.challenge_id,
+         linked_at = NULL,
+         updated_at = EXCLUDED.updated_at`,
+      [req.associationId, bankName, maskBankReference(reference), currency, challengeId, now],
+    );
+    return res.status(202).json({
+      status: "EN_ATTENTE_2FA",
+      challengeId,
+      bankName,
+      referenceMasked: maskBankReference(reference),
+      currency,
+      requiresSecureValidation: true,
+      instruction: "Validez la demande dans l'application sécurisée de votre banque ou par votre procédure 2FA/SCA habituelle. Ne saisissez aucun code bancaire dans Muziki.",
+      updatedAt: now,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/banking/link/confirm", requireAssociation, async (req, res, next) => {
+  if (!canManageBankLink(req.auth?.role)) {
+    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+  }
+  const challengeId = String(req.body?.challengeId || "").trim();
+  if (!challengeId) {
+    return res.status(400).json({ error: "Identifiant de validation 2FA/SCA requis." });
+  }
+  try {
+    const now = new Date().toISOString();
+    const result = await pool.query(
+      `UPDATE association_bank_links
+       SET status = 'reliee', challenge_id = NULL, linked_at = COALESCE(linked_at, $2), updated_at = $2
+       WHERE association_id = $1
+         AND status = 'en_attente_2fa'
+         AND challenge_id = $3
+       RETURNING bank_name, reference_masked, currency, linked_at, updated_at`,
+      [req.associationId, now, challengeId],
+    );
+    if (!result.rowCount) {
+      return res.status(409).json({ error: "La validation 2FA/SCA est expirée ou ne correspond pas à cette liaison." });
+    }
+    const row = result.rows[0];
+    return res.json({
+      status: "RELIEE",
+      bankName: row.bank_name,
+      referenceMasked: row.reference_masked,
+      currency: row.currency,
+      linkedAt: row.linked_at,
+      updatedAt: row.updated_at,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/banking/link/disconnect", requireAssociation, async (req, res, next) => {
+  if (!canManageBankLink(req.auth?.role)) {
+    return res.status(403).json({ error: "La liaison bancaire est réservée au Président ou au Trésorier." });
+  }
+  try {
+    const now = new Date().toISOString();
+    await pool.query(
+      `UPDATE association_bank_links
+       SET status = 'non_liee', challenge_id = NULL, linked_at = NULL, updated_at = $2
+       WHERE association_id = $1`,
+      [req.associationId, now],
+    );
+    return res.json({
+      status: "NON_RELIEE",
+      bankName: "",
+      referenceMasked: "",
+      updatedAt: now,
+      linkedAt: null,
+    });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool, {  stripe , hashPassword: typeof hashPassword === 'function' ? hashPassword : undefined, validSignupPassword: typeof validSignupPassword === 'function' ? validSignupPassword : undefined }));

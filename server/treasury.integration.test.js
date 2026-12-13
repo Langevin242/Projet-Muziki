@@ -37,6 +37,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "016_encaissement_context.sql",
     "017_member_messaging.sql",
     "018_message_recipients.sql",
+    "019_association_bank_links.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -126,7 +127,70 @@ test("treasury is association-scoped and corrections stay atomic with notificati
   const secretaryToken = accessToken(secretary.rows[0].id, associationId, "secretaire");
 
   try {
-    let response = await fetch(`${baseUrl}/api/dashboard`, {
+    let response = await fetch(`${baseUrl}/api/banking/link`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).status, "NON_RELIEE");
+
+    response = await fetch(`${baseUrl}/api/banking/link/initiate`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        bankName: "Banque Test",
+        reference: "BE68 5390 0754 7034",
+        currency: "EUR",
+      }),
+    });
+    assert.equal(response.status, 202);
+    const pending = await response.json();
+    assert.equal(pending.status, "EN_ATTENTE_2FA");
+    assert.equal(pending.requiresSecureValidation, true);
+    assert.match(pending.referenceMasked, /\*+7034$/);
+    assert.equal(pending.challengeId.length > 20, true);
+    assert.equal(JSON.stringify(pending).includes("539007547034"), false);
+
+    response = await fetch(`${baseUrl}/api/banking/link/confirm`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ challengeId: "challenge-invalide" }),
+    });
+    assert.equal(response.status, 409);
+
+    response = await fetch(`${baseUrl}/api/banking/link/confirm`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ challengeId: pending.challengeId }),
+    });
+    assert.equal(response.status, 200);
+    const linked = await response.json();
+    assert.equal(linked.status, "RELIEE");
+    assert.match(linked.referenceMasked, /\*+7034$/);
+    assert.equal(linked.currency, "EUR");
+
+    response = await fetch(`${baseUrl}/api/banking/link`, {
+      headers: { Authorization: `Bearer ${memberAToken}` },
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/banking/link`, {
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "X-Association-ID": otherAssociationId,
+      },
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/dashboard`, {
       headers: { Authorization: `Bearer ${treasurerToken}` },
     });
     assert.equal(response.status, 200);
