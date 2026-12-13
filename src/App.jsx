@@ -27,6 +27,7 @@ import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
 import AssociationMessaging from "./components/AssociationMessaging";
 import PresidentMembersMenu from "./components/PresidentMembersMenu";
+import MentionsConfidentialiteModal from "./components/MentionsConfidentialiteModal";
 import {
   applyMuzikiTheme,
   MUZIKI_APP_THEMES,
@@ -854,6 +855,7 @@ export default function App() {
   const [docApercuImpression, setDocApercuImpression] = useState(null);
 
   const [supportOuvert, setSupportOuvert] = useState(false);
+  const [mentionsLegalesOuvertes, setMentionsLegalesOuvertes] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState([]);
   const [messageAlertTarget, setMessageAlertTarget] = useState({ channel: '', messageId: '', recipientId: '' });
   const [ongletSupport, setOngletSupport] = useState('ia');
@@ -2678,8 +2680,8 @@ export default function App() {
           }
         }
         @media (max-width: 520px) {
-          .muziki-footer { grid-template-columns: minmax(0, 1fr) auto !important; padding-inline: 10px !important; gap: 6px !important; }
-          .muziki-footer-spacer { display: none !important; }
+          .muziki-footer { grid-template-columns: auto minmax(0, 1fr) auto !important; padding-inline: 10px !important; gap: 6px !important; }
+          .muziki-footer-legal { min-width: 0; padding: 4px 6px !important; font-size: 9px !important; }
           .muziki-footer-support { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 8px !important; font-size: 10px !important; }
           .muziki-footer-admin { padding: 4px 2px !important; font-size: 8px !important; }
         }
@@ -2720,6 +2722,11 @@ export default function App() {
           {toast.message}
         </div>
       )}
+
+      <MentionsConfidentialiteModal
+        isOpen={mentionsLegalesOuvertes}
+        onClose={() => setMentionsLegalesOuvertes(false)}
+      />
 
       {afficherVitrine && (
         <section
@@ -2951,6 +2958,38 @@ export default function App() {
               </div>
             </section>
           </main>
+          <footer
+            style={{
+              width: "100%",
+              minHeight: "48px",
+              boxSizing: "border-box",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              borderTop: "1px solid var(--muziki-border)",
+              background: "var(--muziki-surface)",
+              marginTop: "36px",
+              padding: "8px 16px",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setMentionsLegalesOuvertes(true)}
+              style={{
+                border: "none",
+                background: "transparent",
+                color: "var(--muziki-muted)",
+                padding: "4px 8px",
+                fontSize: "11px",
+                textDecoration: "underline",
+                textUnderlineOffset: "3px",
+                cursor: "pointer",
+                fontWeight: "700",
+              }}
+            >
+              Mentions légales
+            </button>
+          </footer>
         </section>
       )}
 
@@ -6314,7 +6353,25 @@ export default function App() {
           zIndex: 20,
         }}
       >
-        <span className="muziki-footer-spacer" aria-hidden="true" />
+        <button
+          type="button"
+          className="muziki-footer-legal"
+          onClick={() => setMentionsLegalesOuvertes(true)}
+          style={{
+            justifySelf: "start",
+            border: "none",
+            background: "transparent",
+            color: "var(--muziki-muted)",
+            padding: "4px 6px",
+            fontSize: "10px",
+            textDecoration: "underline",
+            textUnderlineOffset: "3px",
+            cursor: "pointer",
+            fontWeight: "700",
+          }}
+        >
+          Mentions légales
+        </button>
         <button
           type="button"
           className="muziki-footer-support"

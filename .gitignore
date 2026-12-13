@@ -44,9 +44,13 @@ Check-MuzikiSession.ps1
 Check-MuzikiBankLink.ps1
 !src/components/
 !src/components/AssociationSettings.jsx
+!src/components/AcceptationLegaleCheckbox.jsx
+!src/components/MentionsConfidentialiteModal.jsx
 !src/components/SuperAdmin.jsx
 !src/components/MemberPortalV2.jsx
 !src/components/RoleModuleOverview.jsx
+!src/legalInformation.js
+!src/legalInformation.test.js
 !src/muzikiThemes.css
 
 dist/
