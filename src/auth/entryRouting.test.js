@@ -44,6 +44,10 @@ test("inscription reste prioritaire lorsque view contient signup", () => {
     parseAppEntryParams({ search: "?auth=signup&role=secretaire", hash: "" }),
     { mode: "signup", role: "secretaire" },
   );
+  assert.deepEqual(
+    parseAppEntryParams({ search: "?view=register", hash: "" }),
+    { mode: "signup", role: null },
+  );
 });
 
 test("cible tous les rôles et conserve l'accueil sans paramètre", () => {

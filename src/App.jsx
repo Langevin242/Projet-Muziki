@@ -1020,6 +1020,41 @@ export default function App() {
     setModalAcces('accueil');
   };
 
+  const fermerModalAcces = () => {
+    setModalAcces(null);
+  };
+
+  useEffect(() => {
+    if (!modalAcces) return undefined;
+
+    const fermerAvecEchap = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        fermerModalAcces();
+      }
+    };
+
+    window.addEventListener('keydown', fermerAvecEchap);
+    return () => window.removeEventListener('keydown', fermerAvecEchap);
+  }, [modalAcces]);
+
+  useEffect(() => {
+    const ouvrirDepuisEvenement = (event) => {
+      ouvrirAccesCentral(null, event?.detail?.mode === 'inscription' ? 'inscription' : 'connexion');
+    };
+
+    window.MUZIKI_OUVRIR_CONNEXION = () => ouvrirAccesCentral(null, 'connexion');
+    window.MUZIKI_OUVRIR_INSCRIPTION = () => ouvrirAccesCentral(null, 'inscription');
+    window.MUZIKI_OUVRIR_MUZIKI = () => ouvrirAccesCentral(null, 'connexion');
+    window.addEventListener('muziki:open-auth', ouvrirDepuisEvenement);
+    return () => {
+      window.removeEventListener('muziki:open-auth', ouvrirDepuisEvenement);
+      delete window.MUZIKI_OUVRIR_CONNEXION;
+      delete window.MUZIKI_OUVRIR_INSCRIPTION;
+      delete window.MUZIKI_OUVRIR_MUZIKI;
+    };
+  }, []);
+
   useEffect(() => {
     const appliquerEntreeUrl = () => {
       const intent = typeof window !== 'undefined'
@@ -1027,6 +1062,11 @@ export default function App() {
         : { mode: null, role: null };
 
       if (intent.mode === 'signup') {
+        if (lireSessionApi()?.accessToken) {
+          setDestinationConnexion(null);
+          setModalAcces(null);
+          return;
+        }
         if (intent.role) setSignupRole(intent.role);
         setDestinationConnexion(intent.role ? [intent.role] : null);
         setModeAcces('inscription');
@@ -1218,7 +1258,7 @@ export default function App() {
           effacerSessionApi();
           setModeAcces('connexion');
           setDestinationConnexion(null);
-          setModalAcces('accueil');
+          setModalAcces(null);
           return;
         }
         if (!response.ok) return;
@@ -1290,7 +1330,7 @@ export default function App() {
         setMemberSession(null);
         setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
         setIndexHist(0);
-        setModalAcces('accueil');
+        setModalAcces(null);
       }
     };
     window.addEventListener('muziki:api-auth-changed', synchroniserSession);
@@ -2596,6 +2636,7 @@ export default function App() {
     Boolean(rapportApercu) ||
     supportOuvert;
   const peutAllerAvant = indexHist < historique.length - 1;
+  const afficherVitrine = !apiSession && !memberSession;
 
   const texteNonAJour = membres.length === 0
     ? 'Aucun membre inscrit pour le moment'
@@ -2735,11 +2776,248 @@ export default function App() {
         </div>
       )}
 
+      {afficherVitrine && (
+        <section
+          data-testid="muziki-vitrine"
+          aria-label="Page d'accueil Muziki"
+          style={{
+            width: '100%',
+            minHeight: '100vh',
+            background: 'linear-gradient(180deg, #f8fafc 0%, #eff6ff 58%, #ecfdf5 100%)',
+            boxSizing: 'border-box',
+            paddingBottom: '48px',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              background: '#0f172a',
+              color: '#e2e8f0',
+              textAlign: 'center',
+              padding: '7px 12px',
+              fontSize: '11px',
+              fontWeight: '700',
+              letterSpacing: '0.04em',
+              boxSizing: 'border-box',
+            }}
+          >
+            Cotisations · Trésorerie · Réunions · Messagerie associative
+          </div>
+
+          <header
+            style={{
+              width: '100%',
+              maxWidth: '1040px',
+              margin: '0 auto',
+              minHeight: '76px',
+              padding: '12px 16px',
+              boxSizing: 'border-box',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              borderBottom: '1px solid #e2e8f0',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+              <img
+                src="/logo-m.svg"
+                alt="Logo Muziki"
+                style={{ width: '46px', height: '46px', objectFit: 'cover', borderRadius: '11px', marginRight: '10px' }}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '20px', lineHeight: 1.05, fontWeight: '900', color: '#0f172a' }}>Muziki</div>
+                <div style={{ marginTop: '4px', fontSize: '11px', color: '#64748b' }}>Pilotage associatif transparent</div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                aria-label="Ouvrir Muziki"
+                onClick={() => ouvrirAccesCentral(null, 'connexion')}
+                style={{
+                  border: '1px solid #0f766e',
+                  background: '#ffffff',
+                  color: '#0f766e',
+                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  fontSize: '12px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                }}
+              >
+                Connexion
+              </button>
+              <button
+                type="button"
+                aria-label="Tester l'application Muziki"
+                onClick={() => ouvrirAccesCentral(null, 'inscription')}
+                style={{
+                  border: '1px solid #0f766e',
+                  background: '#0f766e',
+                  color: '#ffffff',
+                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  fontSize: '12px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                  boxShadow: '0 8px 18px rgba(15,118,110,0.18)',
+                }}
+              >
+                Essayer / Créer un compte
+              </button>
+            </div>
+          </header>
+
+          <main
+            style={{
+              width: '100%',
+              maxWidth: '1040px',
+              margin: '0 auto',
+              boxSizing: 'border-box',
+              padding: '36px 16px 0',
+            }}
+          >
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: '24px',
+                alignItems: 'center',
+              }}
+            >
+              <div>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    border: '1px solid #bae6fd',
+                    borderRadius: '999px',
+                    background: '#eff6ff',
+                    color: '#1d4ed8',
+                    padding: '6px 10px',
+                    fontSize: '11px',
+                    fontWeight: '800',
+                  }}
+                >
+                  Une application, quatre rôles
+                </span>
+                <h1 style={{ margin: '14px 0 10px', maxWidth: '620px', fontSize: 'clamp(32px, 5vw, 54px)', lineHeight: 1.02, letterSpacing: '-0.035em', color: '#0f172a' }}>
+                  Gérer votre association avec clarté.
+                </h1>
+                <p style={{ margin: '0 0 18px', maxWidth: '620px', fontSize: '16px', lineHeight: 1.65, color: '#475569' }}>
+                  Muziki centralise les cotisations, la trésorerie, les réunions, les documents et les échanges des membres dans un espace partagé et transparent.
+                </p>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => ouvrirAccesCentral(null, 'connexion')}
+                    style={{
+                      border: '1px solid #0f766e',
+                      borderRadius: '10px',
+                      background: '#0f766e',
+                      color: '#ffffff',
+                      padding: '12px 16px',
+                      fontSize: '13px',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Connexion
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ouvrirAccesCentral(null, 'inscription')}
+                    style={{
+                      border: '1px solid #94a3b8',
+                      borderRadius: '10px',
+                      background: '#ffffff',
+                      color: '#334155',
+                      padding: '12px 16px',
+                      fontSize: '13px',
+                      fontWeight: '800',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Essayer / Créer un compte
+                  </button>
+                </div>
+              </div>
+
+              <div
+                aria-label="Aperçu des quatre rôles Muziki"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: '10px',
+                }}
+              >
+                {[
+                  { role: 'Trésorier', text: 'Cotisations, dépenses, prêts et rapports', color: '#047857', background: '#ecfdf5' },
+                  { role: 'Président', text: 'Pilotage, décisions et vision globale', color: '#b45309', background: '#fffbeb' },
+                  { role: 'Secrétaire', text: 'Membres, réunions, documents et PV', color: '#4338ca', background: '#eef2ff' },
+                  { role: 'Membre', text: 'Cotisations, présences et activités', color: '#be185d', background: '#fdf2f8' },
+                ].map((item) => (
+                  <button
+                    type="button"
+                    key={item.role}
+                    onClick={() => ouvrirAccesCentral([item.role === 'Trésorier' ? 'tresorier' : item.role === 'Président' ? 'president' : item.role === 'Secrétaire' ? 'secretaire' : 'membre'], 'connexion')}
+                    style={{
+                      minHeight: '138px',
+                      border: `1px solid ${item.color}55`,
+                      borderTop: `5px solid ${item.color}`,
+                      borderRadius: '14px',
+                      background: item.background,
+                      color: '#0f172a',
+                      padding: '16px',
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      boxShadow: '0 10px 24px rgba(15,23,42,0.06)',
+                    }}
+                  >
+                    <strong style={{ display: 'block', fontSize: '16px', color: item.color }}>{item.role}</strong>
+                    <span style={{ display: 'block', marginTop: '8px', fontSize: '12px', lineHeight: 1.45, color: '#475569' }}>{item.text}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <section
+              aria-labelledby="muziki-before-after"
+              style={{
+                marginTop: '38px',
+                border: '1px solid #cbd5e1',
+                borderRadius: '18px',
+                background: 'rgba(255,255,255,0.88)',
+                padding: '22px',
+                boxShadow: '0 18px 45px rgba(15,23,42,0.07)',
+              }}
+            >
+              <h2 id="muziki-before-after" style={{ margin: '0 0 14px', fontSize: '20px', color: '#0f172a' }}>Avant / Après Muziki</h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                <div style={{ borderRadius: '12px', border: '1px solid #fecaca', background: '#fef2f2', padding: '14px' }}>
+                  <strong style={{ color: '#991b1b', fontSize: '13px' }}>Avant</strong>
+                  <p style={{ margin: '8px 0 0', color: '#7f1d1d', fontSize: '12px', lineHeight: 1.55 }}>
+                    Suivis dispersés, fichiers difficiles à comparer et informations comptables peu accessibles.
+                  </p>
+                </div>
+                <div style={{ borderRadius: '12px', border: '1px solid #a7f3d0', background: '#ecfdf5', padding: '14px' }}>
+                  <strong style={{ color: '#047857', fontSize: '13px' }}>Après</strong>
+                  <p style={{ margin: '8px 0 0', color: '#065f46', fontSize: '12px', lineHeight: 1.55 }}>
+                    Un espace unique pour piloter les rôles, suivre la caisse et partager les décisions.
+                  </p>
+                </div>
+              </div>
+            </section>
+          </main>
+        </section>
+      )}
+
+      {!afficherVitrine && (
       <header style={headerStyle}>
         <div
           style={{
             width: '100%',
-            maxWidth: '460px',
+            maxWidth: '920px',
             minWidth: 0,
             margin: '0 auto 8px',
             display: 'flex',
@@ -2777,6 +3055,30 @@ export default function App() {
               </span>
             )}
           </div>
+          {apiSession && (
+            <div
+              style={{
+                minWidth: 0,
+                flex: 1,
+                display: 'flex',
+                justifyContent: 'center',
+                gap: '6px',
+                flexWrap: 'wrap',
+                textAlign: 'center',
+              }}
+            >
+              {apiSession.associationName && (
+                <span style={{ maxWidth: '260px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: '11px', color: '#334155', fontWeight: '800' }}>
+                  {apiSession.associationName}
+                </span>
+              )}
+              {libelleRoleSession && (
+                <span style={{ border: '1px solid #a7f3d0', borderRadius: '999px', background: '#ecfdf5', color: '#047857', padding: '3px 8px', fontSize: '10px', fontWeight: '900' }}>
+                  {libelleRoleSession}
+                </span>
+              )}
+            </div>
+          )}
           <select
             value={themeSelectionne}
             onChange={(e) => setThemeSelectionne(e.target.value)}
@@ -2864,22 +3166,44 @@ export default function App() {
             >
               Accueil
             </button>
-            <button
-              type="button"
-              onClick={() => ouvrirAccesCentral()}
-              style={{
-                background: '#0f766e',
-                border: '1px solid #0f766e',
-                borderRadius: '8px',
-                fontSize: '12px',
-                cursor: 'pointer',
-                color: '#ffffff',
-                padding: '5px 9px',
-                fontWeight: '700',
-              }}
-            >
-              Connexion - Inscription
-            </button>
+            {!apiSession && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => ouvrirAccesCentral(null, 'connexion')}
+                  aria-label="Ouvrir Muziki"
+                  style={{
+                    background: '#0f766e',
+                    border: '1px solid #0f766e',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    color: '#ffffff',
+                    padding: '5px 9px',
+                    fontWeight: '700',
+                  }}
+                >
+                  Connexion
+                </button>
+                <button
+                  type="button"
+                  onClick={() => ouvrirAccesCentral(null, 'inscription')}
+                  aria-label="Tester l'application Muziki"
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #0f766e',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    cursor: 'pointer',
+                    color: '#0f766e',
+                    padding: '5px 9px',
+                    fontWeight: '700',
+                  }}
+                >
+                  Essayer
+                </button>
+              </>
+            )}
             {essaiGratuitActif && (
               <button
                 type="button"
@@ -2988,7 +3312,9 @@ export default function App() {
             )}
         </div>
       </header>
+      )}
 
+      {!afficherVitrine && (
       <main style={mainStyle}>
         {vue === 'hub' && (
           <>
@@ -4759,6 +5085,7 @@ export default function App() {
           </>
         )}
       </main>
+      )}
 
       {superAdminOuvert && String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
         <SuperAdmin
@@ -4876,7 +5203,8 @@ export default function App() {
 
       {modalAcces && (
         <div
-          onClick={(e) => e.target === e.currentTarget && setModalAcces(null)}
+          role="presentation"
+          onClick={(e) => e.target === e.currentTarget && fermerModalAcces()}
           style={{
             position: 'fixed',
             inset: 0,
@@ -4888,14 +5216,30 @@ export default function App() {
             padding: '16px',
           }}
         >
-          <div style={{ ...cardStyle, width: '100%', maxWidth: '420px', maxHeight: '86vh', overflowY: 'auto', margin: 0 }}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="muziki-auth-title"
+            style={{ ...cardStyle, width: '100%', maxWidth: '420px', maxHeight: '86vh', overflowY: 'auto', margin: 0 }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <h2 style={{ margin: 0, fontSize: '18px' }}>
+              <h2 id="muziki-auth-title" style={{ margin: 0, fontSize: '18px' }}>
                 {modeAcces === 'oubli' ? 'Connexion - Inscription · Mot de passe oublié' : 'Connexion - Inscription'}
               </h2>
-              <button type="button" onClick={() => setModalAcces(null)} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', padding: '5px 9px', cursor: 'pointer' }}>
-                Fermer
-              </button>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={fermerModalAcces}
+                  aria-label="Fermer"
+                  title="Fermer"
+                  style={{ width: '32px', height: '32px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', padding: 0, cursor: 'pointer', fontSize: '18px', lineHeight: 1 }}
+                >
+                  ×
+                </button>
+                <button type="button" onClick={fermerModalAcces} style={{ border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc', padding: '5px 9px', cursor: 'pointer' }}>
+                  Fermer
+                </button>
+              </div>
             </div>
             {destinationConnexion && (
               <p style={{ margin: '0 0 10px', padding: '8px 10px', borderRadius: 8, background: '#eff6ff', color: '#1e3a8a', fontSize: 12, fontWeight: 700 }}>
@@ -4958,9 +5302,30 @@ export default function App() {
                       role: signupRole,
                       associationName: signupAssociation.trim(),
                     });
-                    setLoginFeedback(result.accessToken
-                      ? 'Compte créé. Session ouverte, vous pouvez continuer.'
-                      : 'Inscription créée. Vérifiez votre e-mail si une validation est demandée.');
+                    if (result.accessToken) {
+                      const normalizedSession = { ...result, loginId: email, role: result.role || signupRole };
+                      setApiSession(normalizedSession);
+                      setLoginPassword('');
+                      setSignupPassword('');
+                      setDestinationConnexion(null);
+                      const routesParRole = {
+                        president: ['president', 'dashboard'],
+                        tresorier: ['tresorier', 'dashboard_tresorier'],
+                        secretaire: ['secretaire', 'odj_pv'],
+                        membre: ['membre', 'dashboard_membre'],
+                      };
+                      const destination = routesParRole[String(normalizedSession.role || '').toLowerCase()];
+                      await chargerDonnees(normalizedSession);
+                      if (destination) {
+                        setHistorique([{ vue: destination[0], sousPage: destination[1] }]);
+                        setIndexHist(0);
+                        setMembreSelectionne(null);
+                      }
+                      setModalAcces(null);
+                      showToast(normalizedSession.associationName ? `Compte créé et connecté à ${normalizedSession.associationName}` : 'Compte créé. Session ouverte.');
+                      return;
+                    }
+                    setLoginFeedback('Inscription créée. Vérifiez votre e-mail si une validation est demandée.');
                     setModeAcces('connexion');
                     setLoginId(email);
                     setLoginPassword(signupPassword);
@@ -6013,6 +6378,7 @@ export default function App() {
         </div>
       )}
 
+      {!afficherVitrine && (
       <footer
         className="muziki-footer"
         style={{
@@ -6070,6 +6436,7 @@ export default function App() {
           Administration
         </button>
       </footer>
+      )}
 
       {correctionModal && (
         <div

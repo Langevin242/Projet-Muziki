@@ -36,7 +36,7 @@ export function parseAppEntryParams(locationLike) {
   const auth = String(read("auth")).trim().toLowerCase();
   const role = normalizeEntryRole(read("role"));
 
-  if (view === "signup" || (view !== "login" && auth === "signup")) {
+  if (view === "signup" || view === "register" || (view !== "login" && (auth === "signup" || auth === "register"))) {
     return { mode: "signup", role };
   }
   if (view === "login" || auth === "login") {
