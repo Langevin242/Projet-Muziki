@@ -2035,12 +2035,27 @@ app.post("/api/messages", async (req, res) => {
 });
 
 app.post("/api/messages/reminder", async (req, res) => {
-  if (String(req.auth?.role || "").toLowerCase() !== "president") {
-    return res.status(403).json({ error: "La relance de cotisation est réservée au Président." });
+  const role = String(req.auth?.role || "").toLowerCase();
+  if (!["president", "treasurer", "tresorier", "secretaire"].includes(role)) {
+    return res.status(403).json({ error: "La relance est réservée aux rôles autorisés du bureau." });
   }
   const recipientId = String(req.body?.recipientId || "").trim();
   if (!uuidPattern.test(recipientId)) {
     return res.status(400).json({ error: "Identifiant membre invalide." });
+  }
+  const reasonLabels = {
+    cotisation_retard: "Cotisation en retard",
+    rappel_echeance: "Rappel d'échéance",
+    absence_reunion: "Absence aux réunions",
+    retard_seances: "Retard aux séances",
+    confirmation_presence: "Confirmation de présence (réunion / AG)",
+    document_manquant: "Document manquant",
+    engagement_attente: "Engagement / tâche en attente",
+    reprise_contact: "Reprise de contact (membre inactif)",
+  };
+  const reasonCode = String(req.body?.reasonCode || "cotisation_retard").trim();
+  if (!reasonLabels[reasonCode]) {
+    return res.status(400).json({ error: "Motif de relance invalide." });
   }
   const amount = Number(req.body?.amount);
   let currency = String(req.body?.currency || "EUR").trim().toUpperCase();
@@ -2048,6 +2063,7 @@ app.post("/api/messages/reminder", async (req, res) => {
     return res.status(400).json({ error: "Montant de cotisation invalide." });
   }
   if (!/^[A-Z]{3}$/.test(currency)) currency = "EUR";
+  let body = String(req.body?.body || "").trim().slice(0, 5000);
   try {
     const actor = await resolveMessageActor(req);
     if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
@@ -2055,40 +2071,123 @@ app.post("/api/messages/reminder", async (req, res) => {
     if (!recipient || recipient.role !== "member") {
       return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
     }
-    const body = amount > 0
-      ? `Rappel interne Muziki : votre cotisation mensuelle de ${amount.toFixed(2)} ${currency} n'est pas à jour. Merci de régulariser votre situation auprès du bureau.`
-      : "Rappel interne Muziki : veuillez vérifier votre situation de cotisation auprès du bureau.";
-    const recent = await pool.query(
-      `SELECT id
-       FROM association_messages
-       WHERE association_id = $1
-         AND channel = 'inter_members'
-         AND recipient_type = 'member'
-         AND recipient_id = $2
-         AND author_id = $3
-         AND body = $4
-         AND created_at >= NOW() - INTERVAL '24 hours'
-       LIMIT 1`,
-      [req.associationId, recipientId, actor.id, body],
-    );
-    if (recent.rowCount) {
-      return res.status(409).json({
-        duplicate: true,
-        error: "Une relance de cotisation a déjà été envoyée à ce membre dans les dernières 24 heures.",
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const memberResult = await client.query(
+        `SELECT first_name, last_name
+         FROM members
+         WHERE id = $1 AND association_id = $2 AND archived_at IS NULL
+         LIMIT 1`,
+        [recipientId, req.associationId],
+      );
+      if (!memberResult.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+      }
+      const associationResult = await client.query(
+        "SELECT name FROM associations WHERE id = $1",
+        [req.associationId],
+      );
+      const memberName = [memberResult.rows[0].first_name, memberResult.rows[0].last_name]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      const firstName = String(memberName || recipient.name || "cher membre").split(/\s+/)[0];
+      const associationName = String(associationResult.rows[0]?.name || "votre association").trim();
+      if (!body) {
+        body = reasonCode === "cotisation_retard" && amount > 0
+          ? `Bonjour ${firstName},\n\nConcernant « Cotisation en retard », le bureau de ${associationName} souhaite vous rappeler que votre cotisation mensuelle de ${amount.toFixed(2)} ${currency} n'est pas à jour. Merci de régulariser cette situation dans les meilleurs délais.\n\nBien cordialement,\nLe bureau de ${associationName}`
+          : `Bonjour ${firstName},\n\nConcernant « ${reasonLabels[reasonCode]} », le bureau de ${associationName} souhaite prendre des nouvelles avec vous et vous inviter à intervenir dans les meilleurs délais.\n\nBien cordialement,\nLe bureau de ${associationName}`;
+      }
+      if (body.length < 10) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "Le message de relance est trop court." });
+      }
+      const recent = await client.query(
+        `SELECT id
+         FROM member_reminder_events
+         WHERE association_id = $1
+           AND recipient_id = $2
+           AND author_id = $3
+           AND reason_code = $4
+           AND sent_at >= NOW() - INTERVAL '24 hours'
+         LIMIT 1`,
+        [req.associationId, recipientId, actor.id, reasonCode],
+      );
+      if (recent.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({
+          duplicate: true,
+          error: "Une relance avec ce motif existe déjà pour ce membre dans les dernières 24 heures.",
+        });
+      }
+      const result = await client.query(
+        `INSERT INTO association_messages
+         (association_id, author_id, author_name, author_role, recipient_type, recipient_id, recipient_role, channel, body)
+         VALUES ($1, $2, $3, $4, 'member', $5, 'member', 'inter_members', $6)
+         RETURNING id, association_id, author_id, author_name, author_role,
+                   recipient_type, recipient_id, recipient_role, channel, body, created_at`,
+        [req.associationId, actor.id, actor.name.slice(0, 120), role === "treasurer" ? "tresorier" : role, recipientId, body],
+      );
+      const event = await client.query(
+        `INSERT INTO member_reminder_events
+         (association_id, recipient_id, author_id, reason_code, body)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, association_id, recipient_id, author_id, reason_code, body, sent_at`,
+        [req.associationId, recipientId, actor.id, reasonCode, body],
+      );
+      await client.query("COMMIT");
+      return res.status(201).json({
+        ...result.rows[0],
+        reminder: { ...event.rows[0], reason_label: reasonLabels[reasonCode] },
       });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
     }
-    const result = await pool.query(
-      `INSERT INTO association_messages
-       (association_id, author_id, author_name, author_role, recipient_type, recipient_id, recipient_role, channel, body)
-       VALUES ($1, $2, $3, 'president', 'member', $4, 'member', 'inter_members', $5)
-       RETURNING id, association_id, author_id, author_name, author_role,
-                 recipient_type, recipient_id, recipient_role, channel, body, created_at`,
-      [req.associationId, actor.id, actor.name.slice(0, 120), recipientId, body],
-    );
-    return res.status(201).json(result.rows[0]);
   } catch (error) {
     console.error("Could not send contribution reminder:", error.message);
     return res.status(500).json({ error: "Impossible d'envoyer la relance de cotisation." });
+  }
+});
+
+app.get("/api/messages/reminders", async (req, res) => {
+  const role = String(req.auth?.role || "").toLowerCase();
+  if (!["president", "treasurer", "tresorier", "secretaire"].includes(role)) {
+    return res.status(403).json({ error: "Lecture réservée aux rôles autorisés du bureau." });
+  }
+  const recipientId = String(req.query.recipientId || "").trim();
+  if (recipientId && !uuidPattern.test(recipientId)) {
+    return res.status(400).json({ error: "Identifiant membre invalide." });
+  }
+  try {
+    const result = await pool.query(
+      recipientId
+        ? `SELECT e.id, e.association_id, e.recipient_id, e.author_id,
+                  e.reason_code, e.body, e.sent_at,
+                  u.login_id AS author_name
+           FROM member_reminder_events e
+           LEFT JOIN users u ON u.id = e.author_id AND u.association_id = e.association_id
+           WHERE e.association_id = $1 AND e.recipient_id = $2
+           ORDER BY e.sent_at DESC
+           LIMIT 100`
+        : `SELECT e.id, e.association_id, e.recipient_id, e.author_id,
+                  e.reason_code, e.body, e.sent_at,
+                  u.login_id AS author_name
+           FROM member_reminder_events e
+           LEFT JOIN users u ON u.id = e.author_id AND u.association_id = e.association_id
+           WHERE e.association_id = $1
+           ORDER BY e.sent_at DESC
+           LIMIT 500`,
+      recipientId ? [req.associationId, recipientId] : [req.associationId],
+    );
+    return res.json(result.rows);
+  } catch (error) {
+    console.error("Could not load member reminders:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les relances." });
   }
 });
 

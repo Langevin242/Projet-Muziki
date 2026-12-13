@@ -1670,7 +1670,7 @@ export default function App() {
     naviguer('president', 'messagerie');
   };
 
-  const rappelerMembreCotisation = async (membre) => {
+  const rappelerMembreCotisation = async (membre, reasonCode = 'cotisation_retard', customBody = '') => {
     if (!membre?.id) throw new Error('Identifiant membre manquant.');
     const montant = Number(montantAttenduMensuel) || 0;
     try {
@@ -1678,8 +1678,10 @@ export default function App() {
         recipientId: membre.id,
         amount: montant,
         currency: deviseDefaut || 'EUR',
+        reasonCode,
+        body: customBody,
       });
-      tracerAudit('RELANCE COTISATION', `Relance interne envoyée à ${getNomMembreSafe(membre, 0, overridesMembres)}`);
+      tracerAudit('RELANCE COTISATION', `Relance « ${reasonCode} » envoyée à ${getNomMembreSafe(membre, 0, overridesMembres)}`);
       showToast(`Relance envoyée à ${getNomMembreSafe(membre, 0, overridesMembres)}`);
       await chargerDonnees();
       return { duplicate: false };
@@ -3538,7 +3540,9 @@ export default function App() {
                   description: `${membres.length} membre(s) actif(s) · ${membresAJour.length} à jour · ${membresNonAJour.length} en retard`,
                   content: (
                     <PresidentMembersMenu
+                      apiUrl={API}
                       associationId={apiSession?.associationId}
+                      associationName={apiSession?.associationName}
                       members={membres}
                       getMemberName={(member) => getNomMembreSafe(member, membres.findIndex((item) => item.id === member.id), overridesMembres)}
                       isMemberUpToDate={(member) => membreEstAJour(member, membres.findIndex((item) => item.id === member.id))}

@@ -38,6 +38,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "017_member_messaging.sql",
     "018_message_recipients.sql",
     "021_remove_bank_statement_imports.sql",
+    "022_member_reminders.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -187,12 +188,15 @@ test("treasury is association-scoped and corrections stay atomic with notificati
         recipientId: memberA.rows[0].id,
         amount: 20,
         currency: "EUR",
+        reasonCode: "cotisation_retard",
+        body: "Rappel interne Muziki pour Membre,\n\nVotre cotisation est en retard.",
       }),
     });
     assert.equal(response.status, 201);
     const reminder = await response.json();
     assert.equal(reminder.channel, "inter_members");
     assert.equal(reminder.recipient_id, memberA.rows[0].id);
+    assert.equal(reminder.reminder.reason_code, "cotisation_retard");
     assert.match(reminder.body, /Rappel interne Muziki/);
 
     response = await fetch(`${baseUrl}/api/messages/reminder`, {
@@ -205,10 +209,25 @@ test("treasury is association-scoped and corrections stay atomic with notificati
         recipientId: memberA.rows[0].id,
         amount: 20,
         currency: "EUR",
+        reasonCode: "cotisation_retard",
       }),
     });
     assert.equal(response.status, 409);
     assert.equal((await response.json()).duplicate, true);
+
+    response = await fetch(`${baseUrl}/api/messages/reminders?recipientId=${memberA.rows[0].id}`, {
+      headers: { Authorization: `Bearer ${presidentToken}` },
+    });
+    assert.equal(response.status, 200);
+    const reminderHistory = await response.json();
+    assert.equal(reminderHistory.length, 1);
+    assert.equal(reminderHistory[0].recipient_id, memberA.rows[0].id);
+    assert.equal(reminderHistory[0].reason_code, "cotisation_retard");
+
+    response = await fetch(`${baseUrl}/api/messages/reminders?recipientId=${memberA.rows[0].id}`, {
+      headers: { Authorization: `Bearer ${memberAToken}` },
+    });
+    assert.equal(response.status, 403);
 
     response = await fetch(`${baseUrl}/api/messages/reminder`, {
       method: "POST",
@@ -220,6 +239,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
         recipientId: memberB.rows[0].id,
         amount: 20,
         currency: "EUR",
+        reasonCode: "rappel_echeance",
       }),
     });
     assert.equal(response.status, 403);

@@ -1,10 +1,25 @@
 import React, { useEffect, useMemo, useState } from "react";
+import axios from "axios";
 
 const PAGE_SIZE = 10;
 const REMINDER_DELAY_MS = 24 * 60 * 60 * 1000;
+const REMINDER_REASONS = [
+  { code: "cotisation_retard", label: "Cotisation en retard" },
+  { code: "rappel_echeance", label: "Rappel d'échéance" },
+  { code: "absence_reunion", label: "Absence aux réunions" },
+  { code: "retard_seances", label: "Retard aux séances" },
+  { code: "confirmation_presence", label: "Confirmation de présence (réunion / AG)" },
+  { code: "document_manquant", label: "Document manquant" },
+  { code: "engagement_attente", label: "Engagement / tâche en attente" },
+  { code: "reprise_contact", label: "Reprise de contact (membre inactif)" },
+];
+
+export { REMINDER_REASONS };
 
 export default function PresidentMembersMenu({
+  apiUrl,
   associationId,
+  associationName,
   members = [],
   getMemberName,
   isMemberUpToDate,
@@ -20,6 +35,9 @@ export default function PresidentMembersMenu({
   const [page, setPage] = useState(1);
   const [profileMember, setProfileMember] = useState(null);
   const [reminderStatus, setReminderStatus] = useState({});
+  const [reminderHistory, setReminderHistory] = useState({});
+  const [reminderModal, setReminderModal] = useState(null);
+  const [confirmationMessage, setConfirmationMessage] = useState("");
 
   const reminderStorageKey = associationId
     ? `muziki_member_reminders_${associationId}`
@@ -39,6 +57,38 @@ export default function PresidentMembersMenu({
       setReminderStatus({});
     }
   }, [reminderStorageKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!associationId || !apiUrl) return undefined;
+    axios.get(`${apiUrl}/api/messages/reminders`)
+      .then((response) => {
+        if (cancelled) return;
+        const events = Array.isArray(response.data) ? response.data : [];
+        const history = {};
+        const active = {};
+        const now = Date.now();
+        events.forEach((event) => {
+          const memberId = String(event.recipient_id || "");
+          if (!memberId) return;
+          if (!history[memberId] || new Date(event.sent_at).getTime() > new Date(history[memberId].sent_at).getTime()) {
+            history[memberId] = event;
+          }
+          const sentAt = new Date(event.sent_at).getTime();
+          if (Number.isFinite(sentAt) && now - sentAt < REMINDER_DELAY_MS) {
+            active[memberId] = {
+              sentAt,
+              reasonCode: event.reason_code,
+              status: "sent",
+            };
+          }
+        });
+        setReminderHistory(history);
+        setReminderStatus((previous) => ({ ...active, ...previous }));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [apiUrl, associationId]);
 
   useEffect(() => {
     setPage(1);
@@ -68,11 +118,11 @@ export default function PresidentMembersMenu({
   const safePage = Math.min(page, pageCount);
   const visibleMembers = filteredMembers.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  const rememberReminder = (memberId) => {
+  const rememberReminder = (memberId, reasonCode) => {
     setReminderStatus((previous) => {
       const next = {
         ...previous,
-        [memberId]: { sentAt: Date.now(), status: "sent" },
+        [memberId]: { sentAt: Date.now(), reasonCode, status: "sent" },
       };
       try {
         localStorage.setItem(reminderStorageKey, JSON.stringify(next));
@@ -83,7 +133,16 @@ export default function PresidentMembersMenu({
     });
   };
 
-  const handleReminder = async (member) => {
+  const buildReminderDraft = (member, reasonCode) => {
+    const name = String(getMemberName(member) || "").trim();
+    const firstName = name.split(/\s+/)[0] || "cher membre";
+    const association = String(associationName || "").trim() || "votre association";
+    const reason = REMINDER_REASONS.find((item) => item.code === reasonCode);
+    const reasonLabel = reason?.label || "Relance";
+    return `Bonjour ${firstName},\n\nConcernant « ${reasonLabel} », le bureau de ${association} souhaite prendre des nouvelles avec vous et vous inviter à régulariser cette situation dans les meilleurs délais.\n\nMerci pour votre attention et votre collaboration.\n\nBien cordialement,\nLe bureau de ${association}`;
+  };
+
+  const openReminderSelector = (member) => {
     const memberId = String(member.id || "");
     if (!memberId) return;
     if (reminderStatus[memberId]?.status === "sent") {
@@ -93,26 +152,64 @@ export default function PresidentMembersMenu({
       }));
       return;
     }
-    if (!window.confirm(`Envoyer une relance de cotisation à ${getMemberName(member)} ?`)) return;
+    setConfirmationMessage("");
+    setReminderModal({
+      member,
+      reasonCode: "cotisation_retard",
+      message: buildReminderDraft(member, "cotisation_retard"),
+    });
+  };
+
+  const updateReminderReason = (reasonCode) => {
+    setReminderModal((previous) => previous
+      ? { ...previous, reasonCode, message: buildReminderDraft(previous.member, reasonCode) }
+      : previous);
+  };
+
+  const sendReminder = async () => {
+    if (!reminderModal) return;
+    const member = reminderModal.member;
+    const memberId = String(member.id || "");
+    if (!memberId) return;
     setReminderStatus((previous) => ({
       ...previous,
       [memberId]: { sentAt: previous[memberId]?.sentAt || Date.now(), status: "sending" },
     }));
     try {
-      const result = await onReminder(member);
+      const result = await onReminder(member, reminderModal.reasonCode, reminderModal.message);
       if (result?.duplicate) {
         setReminderStatus((previous) => ({
           ...previous,
           [memberId]: { sentAt: Date.now(), status: "duplicate" },
         }));
+        setConfirmationMessage("Une relance identique existe déjà pour ce membre.");
         return;
       }
-      rememberReminder(memberId);
+      rememberReminder(memberId, reminderModal.reasonCode);
+      setReminderHistory((previous) => ({
+        ...previous,
+        [memberId]: {
+          recipient_id: memberId,
+          reason_code: reminderModal.reasonCode,
+          sent_at: new Date().toISOString(),
+        },
+      }));
+      setReminderStatus((previous) => ({
+        ...previous,
+        [memberId]: {
+          sentAt: Date.now(),
+          reasonCode: reminderModal.reasonCode,
+          status: "sent",
+        },
+      }));
+      setConfirmationMessage(`Relance envoyée à ${getMemberName(member)}.`);
+      setReminderModal(null);
     } catch (error) {
       setReminderStatus((previous) => ({
         ...previous,
         [memberId]: { sentAt: previous[memberId]?.sentAt || 0, status: "error" },
       }));
+      setConfirmationMessage("L'envoi de la relance a échoué.");
     }
   };
 
@@ -141,6 +238,23 @@ export default function PresidentMembersMenu({
 
   return (
     <div>
+      {confirmationMessage && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 8,
+            border: "1px solid #a7f3d0",
+            borderRadius: 8,
+            background: "#ecfdf5",
+            color: "#047857",
+            padding: "7px 9px",
+            fontWeight: 800,
+            fontSize: 12,
+          }}
+        >
+          {confirmationMessage}
+        </div>
+      )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
         <input
           value={search}
@@ -244,8 +358,8 @@ export default function PresidentMembersMenu({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReminder(member)}
-                    disabled={status === "sending" || status === "sent" || status === "duplicate"}
+                    onClick={() => openReminderSelector(member)}
+                    disabled={status === "sending"}
                     style={memberActionStyle(
                       status === "sent" || status === "duplicate" ? "#64748b" : "#b45309",
                       status === "sent" || status === "duplicate" ? "#f1f5f9" : "#fffbeb",
@@ -285,6 +399,109 @@ export default function PresidentMembersMenu({
           Suivant
         </button>
       </div>
+
+      {reminderModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Relancer ${getMemberName(reminderModal.member)}`}
+          onClick={() => setReminderModal(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 82,
+            background: "rgba(15,23,42,.62)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 560,
+              borderRadius: 14,
+              background: "#fff",
+              padding: 18,
+              boxSizing: "border-box",
+            }}
+          >
+            <h3 style={{ margin: "0 0 4px", color: "#0f172a" }}>
+              Relancer {getMemberName(reminderModal.member)}
+            </h3>
+            <p style={{ margin: "0 0 12px", color: "#64748b", fontSize: 12 }}>
+              Choisissez un motif puis personnalisez le message avant l'envoi interne.
+            </p>
+
+            <label style={{ display: "block", color: "#334155", fontSize: 12, fontWeight: 800, marginBottom: 5 }}>
+              Motif de relance
+            </label>
+            <select
+              value={reminderModal.reasonCode}
+              onChange={(event) => updateReminderReason(event.target.value)}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                border: "1px solid #cbd5e1",
+                borderRadius: 8,
+                padding: "9px 10px",
+                marginBottom: 10,
+                background: "#fff",
+              }}
+            >
+              {REMINDER_REASONS.map((reason) => (
+                <option key={reason.code} value={reason.code}>{reason.label}</option>
+              ))}
+            </select>
+
+            <label style={{ display: "block", color: "#334155", fontSize: 12, fontWeight: 800, marginBottom: 5 }}>
+              Message interne
+            </label>
+            <textarea
+              value={reminderModal.message}
+              onChange={(event) => setReminderModal((previous) =>
+                previous ? { ...previous, message: event.target.value } : previous
+              )}
+              maxLength={5000}
+              rows={8}
+              style={{
+                width: "100%",
+                boxSizing: "border-box",
+                resize: "vertical",
+                border: "1px solid #cbd5e1",
+                borderRadius: 8,
+                padding: "9px 10px",
+                fontFamily: "inherit",
+                lineHeight: 1.45,
+              }}
+            />
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+              <button
+                type="button"
+                onClick={() => setReminderModal(null)}
+                style={memberActionStyle("#334155", "#f1f5f9", "#cbd5e1")}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={sendReminder}
+                disabled={!reminderModal.message.trim() || reminderStatus[String(reminderModal.member.id || "")]?.status === "sending"}
+                style={memberActionStyle(
+                  reminderModal.message.trim() ? "#fff" : "#94a3b8",
+                  reminderModal.message.trim() ? "#b45309" : "#f1f5f9",
+                  reminderModal.message.trim() ? "#b45309" : "#cbd5e1",
+                )}
+              >
+                Envoyer la relance
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {profileMember && (
         <div
@@ -334,6 +551,17 @@ export default function PresidentMembersMenu({
               <ProfileField label="Adresse" value={profileMember.adresse || profileMember.address || "Non renseignée"} />
               <ProfileField label="Statut" value={Boolean(isMemberUpToDate(profileMember)) ? "À jour" : "En retard"} color={Boolean(isMemberUpToDate(profileMember)) ? "#1d4ed8" : "#b91c1c"} />
             </div>
+
+            {reminderHistory[String(profileMember.id || "")] && (
+              <div style={{ marginTop: 10, border: "1px solid #fde68a", borderRadius: 9, background: "#fffbeb", padding: 9 }}>
+                <strong style={{ color: "#92400e", fontSize: 12 }}>Dernière relance</strong>
+                <div style={{ marginTop: 4, color: "#78350f", fontSize: 12 }}>
+                  {REMINDER_REASONS.find((reason) =>
+                    reason.code === reminderHistory[String(profileMember.id || "")]?.reason_code
+                  )?.label || "Relance"} · {formatDate(reminderHistory[String(profileMember.id || "")]?.sent_at)}
+                </div>
+              </div>
+            )}
 
             <div style={{ marginTop: 12, border: "1px solid #e2e8f0", borderRadius: 10, padding: 10 }}>
               <strong style={{ color: "#334155" }}>Historique de cotisation</strong>
