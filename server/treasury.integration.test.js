@@ -37,8 +37,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "016_encaissement_context.sql",
     "017_member_messaging.sql",
     "018_message_recipients.sql",
-    "019_association_bank_links.sql",
-    "020_bank_statement_imports.sql",
+    "021_remove_bank_statement_imports.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -128,115 +127,22 @@ test("treasury is association-scoped and corrections stay atomic with notificati
   const secretaryToken = accessToken(secretary.rows[0].id, associationId, "secretaire");
 
   try {
-    let response = await fetch(`${baseUrl}/api/banking/reference`, {
-      headers: { Authorization: `Bearer ${treasurerToken}` },
-    });
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).status, "NON_CONFIGURE");
-
-    response = await fetch(`${baseUrl}/api/banking/reference`, {
-      method: "PUT",
-      headers: {
-        Authorization: `Bearer ${treasurerToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        bankName: "Banque Test",
-        reference: "BE68 5390 0754 7034",
-        currency: "EUR",
-      }),
-    });
-    assert.equal(response.status, 200);
-    const configured = await response.json();
-    assert.equal(configured.status, "CONFIGURE");
-    assert.match(configured.referenceMasked, /\*+7034$/);
-    assert.equal(configured.currency, "EUR");
-    assert.equal(JSON.stringify(configured).includes("539007547034"), false);
-
-    await db.exec(await fs.readFile(new URL("migrations/020_bank_statement_imports.sql", root), "utf8"));
-    response = await fetch(`${baseUrl}/api/banking/reference`, {
-      headers: { Authorization: `Bearer ${treasurerToken}` },
-    });
-    assert.equal((await response.json()).status, "CONFIGURE");
-
-    response = await fetch(`${baseUrl}/api/banking/reference`, {
-      headers: { Authorization: `Bearer ${memberAToken}` },
-    });
-    assert.equal(response.status, 403);
-
-    response = await fetch(`${baseUrl}/api/banking/import`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${memberAToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ fileName: "releve.csv", content: "Date;Montant\n2026-01-10;5,00" }),
-    });
-    assert.equal(response.status, 403);
-
-    response = await fetch(`${baseUrl}/api/banking/reference`, {
-      headers: {
-        Authorization: `Bearer ${treasurerToken}`,
-        "X-Association-ID": otherAssociationId,
-      },
-    });
-    assert.equal(response.status, 403);
-
-    response = await fetch(`${baseUrl}/api/banking/import`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${treasurerToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        fileName: "releve.csv",
-        content: "Date;Libellé;Débit;Crédit;Référence\n2026-01-10;Cotisation A;;25,00;COT-1\n2026-01-11;Fournitures;12,50;;ACH-2",
-      }),
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), {
-      imported: 2,
-      duplicates: 0,
-      total: 2,
-      message: "Relevé importé sans frais d'agrégateur bancaire.",
-    });
-
-    response = await fetch(`${baseUrl}/api/banking/import`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${treasurerToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        fileName: "releve.csv",
-        content: "Date;Libellé;Débit;Crédit;Référence\n2026-01-10;Cotisation A;;25,00;COT-1\n2026-01-11;Fournitures;12,50;;ACH-2",
-      }),
-    });
-    assert.equal(response.status, 200);
-    const duplicateImport = await response.json();
-    assert.equal(duplicateImport.imported, 0);
-    assert.equal(duplicateImport.duplicates, 2);
-
-    response = await fetch(`${baseUrl}/api/banking/import`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${treasurerToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        fileName: "releve.ofx",
-        content: "<OFX><BANKTRANLIST><STMTTRN><DTPOSTED>20260112<TRNAMT>-9.90<FITID>OFX-1<NAME>Banque\n</STMTTRN></BANKTRANLIST></OFX>",
-      }),
-    });
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).imported, 1);
-
-    response = await fetch(`${baseUrl}/api/banking/reference`, {
-      headers: { Authorization: `Bearer ${treasurerToken}` },
-    });
-    const referenceWithImports = await response.json();
-    assert.equal(referenceWithImports.imports.length, 3);
-    assert.equal(referenceWithImports.imports.some((line) => line.amount === -9.9), true);
+    let response;
+    for (const [method, path] of [
+      ["GET", "/api/banking/reference"],
+      ["PUT", "/api/banking/reference"],
+      ["DELETE", "/api/banking/reference"],
+      ["POST", "/api/banking/import"],
+    ]) {
+      response = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${treasurerToken}`,
+          "Content-Type": "application/json",
+        },
+      });
+      assert.equal(response.status, 404);
+    }
 
     response = await fetch(`${baseUrl}/api/dashboard`, {
       headers: { Authorization: `Bearer ${treasurerToken}` },
