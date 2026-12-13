@@ -1039,23 +1039,6 @@ export default function App() {
   }, [modalAcces]);
 
   useEffect(() => {
-    const ouvrirDepuisEvenement = (event) => {
-      ouvrirAccesCentral(null, event?.detail?.mode === 'inscription' ? 'inscription' : 'connexion');
-    };
-
-    window.MUZIKI_OUVRIR_CONNEXION = () => ouvrirAccesCentral(null, 'connexion');
-    window.MUZIKI_OUVRIR_INSCRIPTION = () => ouvrirAccesCentral(null, 'inscription');
-    window.MUZIKI_OUVRIR_MUZIKI = () => ouvrirAccesCentral(null, 'connexion');
-    window.addEventListener('muziki:open-auth', ouvrirDepuisEvenement);
-    return () => {
-      window.removeEventListener('muziki:open-auth', ouvrirDepuisEvenement);
-      delete window.MUZIKI_OUVRIR_CONNEXION;
-      delete window.MUZIKI_OUVRIR_INSCRIPTION;
-      delete window.MUZIKI_OUVRIR_MUZIKI;
-    };
-  }, []);
-
-  useEffect(() => {
     const appliquerEntreeUrl = () => {
       const intent = typeof window !== 'undefined'
         ? parseAppEntryParams(window.location)
@@ -2957,10 +2940,8 @@ export default function App() {
                   { role: 'Secrétaire', text: 'Membres, réunions, documents et PV', color: '#4338ca', background: '#eef2ff' },
                   { role: 'Membre', text: 'Cotisations, présences et activités', color: '#be185d', background: '#fdf2f8' },
                 ].map((item) => (
-                  <button
-                    type="button"
+                  <article
                     key={item.role}
-                    onClick={() => ouvrirAccesCentral([item.role === 'Trésorier' ? 'tresorier' : item.role === 'Président' ? 'president' : item.role === 'Secrétaire' ? 'secretaire' : 'membre'], 'connexion')}
                     style={{
                       minHeight: '138px',
                       border: `1px solid ${item.color}55`,
@@ -2970,13 +2951,12 @@ export default function App() {
                       color: '#0f172a',
                       padding: '16px',
                       textAlign: 'left',
-                      cursor: 'pointer',
                       boxShadow: '0 10px 24px rgba(15,23,42,0.06)',
                     }}
                   >
                     <strong style={{ display: 'block', fontSize: '16px', color: item.color }}>{item.role}</strong>
                     <span style={{ display: 'block', marginTop: '8px', fontSize: '12px', lineHeight: 1.45, color: '#475569' }}>{item.text}</span>
-                  </button>
+                  </article>
                 ))}
               </div>
             </div>
