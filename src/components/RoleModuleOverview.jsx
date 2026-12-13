@@ -71,8 +71,8 @@ export default function RoleModuleOverview({
           maxWidth: "100%",
           boxSizing: "border-box",
           overflow: "hidden",
-          background: "#0f172a",
-          color: "#f8fafc",
+          background: "var(--muziki-ticker-bg, #0f172a)",
+          color: "var(--muziki-ticker-text, #f8fafc)",
           border: `1px solid ${accent}66`,
           borderRadius: 12,
           marginBottom: 12,
@@ -163,7 +163,7 @@ export default function RoleModuleOverview({
               flex: "0 0 34px",
               borderRadius: "50%",
               border: `1px solid ${accent}66`,
-              background: "#fff",
+              background: "var(--muziki-surface, #fff)",
               color: accent,
               cursor: "pointer",
               fontSize: 19,
@@ -222,7 +222,7 @@ export default function RoleModuleOverview({
                 borderLeft: `6px solid ${color}`,
                 borderRadius: 12,
                 overflow: "hidden",
-                background: "#fff",
+                background: "var(--muziki-surface, #fff)",
               }}
             >
               <button
@@ -312,7 +312,7 @@ function actionButtonStyle(accent) {
   return {
     border: `1px solid ${accent}55`,
     borderRadius: 8,
-    background: "#fff",
+    background: "var(--muziki-surface, #fff)",
     color: accent,
     padding: "8px 10px",
     fontSize: 12,
@@ -323,8 +323,8 @@ function actionButtonStyle(accent) {
 
 function panelStyle(accent) {
   return {
-    background: "#fff",
-    border: `1px solid ${accent}44`,
+    background: "var(--muziki-surface, #fff)",
+    border: `1px solid var(--muziki-border, ${accent}44)`,
     borderRadius: 14,
     padding: 13,
     boxShadow: "0 2px 8px rgba(15,23,42,.05)",

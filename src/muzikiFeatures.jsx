@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig.js";
+import { MUZIKI_APP_THEMES, normalizeMuzikiTheme } from "./muzikiThemes";
 
 const API_CONFIG = resolveRuntimeApiConfig(
   import.meta.env?.VITE_API_URL,
@@ -14,18 +15,21 @@ const getApiAuthHeaders = () => {
   };
 };
 
-export const MUZIKI_THEMES_10 = [
-  { id: "nantes-ardoise", nom: "Ardoise & Emeraude", bg: "linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%)", accent: "#0f766e", text: "#0f172a" },
-  { id: "sapologie-or", nom: "Sapologie Or & Nuit", bg: "linear-gradient(135deg, #0f172a 0%, #1e293b 100%)", accent: "#d97706", text: "#f8fafc" },
-  { id: "brazza-savane", nom: "Savane & Terracotta", bg: "linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%)", accent: "#c2410c", text: "#431407" },
-  { id: "fleuve-bleu", nom: "Fleuve & Azur", bg: "linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)", accent: "#1d4ed8", text: "#1e3a8a" },
-  { id: "foret-kongo", nom: "Foret Equatoriale", bg: "linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%)", accent: "#047857", text: "#064e3b" },
-  { id: "crepuscule-violet", nom: "Crepuscule Doux", bg: "linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)", accent: "#6d28d9", text: "#2e1065" },
-  { id: "sable-chaud", nom: "Sable & Ambre", bg: "linear-gradient(135deg, #fefce8 0%, #fef08a 100%)", accent: "#b45309", text: "#451a03" },
-  { id: "lagune-cyan", nom: "Lagune & Ocean", bg: "linear-gradient(135deg, #ecfeff 0%, #cffafe 100%)", accent: "#0e7490", text: "#164e63" },
-  { id: "rose-corail", nom: "Corail & Lin", bg: "linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)", accent: "#be123c", text: "#4c0519" },
-  { id: "minimal-pur", nom: "Minimalisme Pur", bg: "#ffffff", accent: "#334155", text: "#0f172a" }
-];
+export const MUZIKI_THEMES_10 = MUZIKI_APP_THEMES.map((theme) => ({
+  id: theme.id,
+  nom: theme.label,
+  bg: theme.id === "sombre-nuit"
+    ? "linear-gradient(135deg, #0b1220 0%, #172033 100%)"
+    : theme.id === "sable-terre"
+      ? "linear-gradient(135deg, #f5efe3 0%, #fffaf0 100%)"
+      : theme.id === "ocean-ardoise"
+        ? "linear-gradient(135deg, #eaf1f5 0%, #f8fbfc 100%)"
+        : theme.id === "sauge-douce"
+          ? "linear-gradient(135deg, #edf3eb 0%, #f7faf5 100%)"
+          : "linear-gradient(135deg, #f8fafc 0%, #ffffff 100%)",
+  accent: theme.id === "sombre-nuit" ? "#60a5fa" : "#2563eb",
+  text: theme.id === "sombre-nuit" ? "#f1f5f9" : "#0f172a",
+}));
 
 export function getCouleursDrapeauPays(pays) {
   const p = String(pays || "").trim().toLowerCase();
@@ -86,7 +90,7 @@ export function CoucheInstallationMuziki() {
         pays: saved?.pays ?? "France",
         email: saved?.email ?? "",
         nomAssociation: saved?.nomAssociation ?? "",
-        themeId: saved?.themeId ?? "nantes-ardoise",
+        themeId: normalizeMuzikiTheme(saved?.themeId),
       };
     } catch {
       return {
@@ -95,7 +99,7 @@ export function CoucheInstallationMuziki() {
         pays: "France",
         email: "",
         nomAssociation: "",
-        themeId: "nantes-ardoise",
+        themeId: "clair-classique",
       };
     }
   });
@@ -112,7 +116,7 @@ export function CoucheInstallationMuziki() {
   const [messagePaiement, setMessagePaiement] = useState("");
   useEffect(() => {
     const changeTheme = (event) => {
-      const themeId = event.detail;
+      const themeId = normalizeMuzikiTheme(event.detail);
       if (!MUZIKI_THEMES_10.some((theme) => theme.id === themeId)) return;
       setFormInstall((prev) => ({ ...prev, themeId }));
       setConfigInstallation((prev) => ({ ...(prev || {}), themeId }));
@@ -269,7 +273,7 @@ export function CoucheInstallationMuziki() {
       devise: String(formInstall.devise || "EUR").toUpperCase(),
       pays: String(formInstall.pays || "France").trim(),
       email: String(formInstall.email || "").trim(),
-      themeId: formInstall.themeId || "nantes-ardoise",
+      themeId: normalizeMuzikiTheme(formInstall.themeId),
     };
     try {
       __muzikiScopedSet("muziki_config_installation", JSON.stringify(savedData));
@@ -446,10 +450,14 @@ export function CoucheInstallationMuziki() {
               </div>
 
               <label style={{ display: "block" }}>
-                <strong>Theme d&apos;ecran &amp; fond (10 choix)</strong>
+                <strong>Thème d&apos;écran &amp; fond (5 choix)</strong>
                 <select
                   value={formInstall.themeId}
-                  onChange={(e) => setFormInstall((p) => ({ ...p, themeId: e.target.value }))}
+                  onChange={(e) => {
+                    const themeId = normalizeMuzikiTheme(e.target.value);
+                    setFormInstall((p) => ({ ...p, themeId }));
+                    window.dispatchEvent(new CustomEvent("muziki:theme-changed", { detail: themeId }));
+                  }}
                   style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", marginTop: "3px", background: "#fff", boxSizing: "border-box" }}
                 >
                   {MUZIKI_THEMES_10.map((th) => (

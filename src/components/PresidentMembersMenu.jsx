@@ -324,10 +324,10 @@ export default function PresidentMembersMenu({
                   gridTemplateColumns: "minmax(170px, 1fr) auto",
                   alignItems: "center",
                   gap: 8,
-                  border: "1px solid #e2e8f0",
+                  border: "1px solid var(--muziki-border, #e2e8f0)",
                   borderRadius: 10,
                   padding: "9px 10px",
-                  background: "#fff",
+                  background: "var(--muziki-surface, #fff)",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
@@ -423,7 +423,7 @@ export default function PresidentMembersMenu({
               width: "100%",
               maxWidth: 560,
               borderRadius: 14,
-              background: "#fff",
+              background: "var(--muziki-surface, #fff)",
               padding: 18,
               boxSizing: "border-box",
             }}
@@ -448,7 +448,7 @@ export default function PresidentMembersMenu({
                 borderRadius: 8,
                 padding: "9px 10px",
                 marginBottom: 10,
-                background: "#fff",
+                background: "var(--muziki-surface, #fff)",
               }}
             >
               {REMINDER_REASONS.map((reason) => (
@@ -528,7 +528,7 @@ export default function PresidentMembersMenu({
               maxHeight: "88vh",
               overflowY: "auto",
               borderRadius: 14,
-              background: "#fff",
+              background: "var(--muziki-surface, #fff)",
               padding: 18,
               boxSizing: "border-box",
             }}
@@ -563,7 +563,7 @@ export default function PresidentMembersMenu({
               </div>
             )}
 
-            <div style={{ marginTop: 12, border: "1px solid #e2e8f0", borderRadius: 10, padding: 10 }}>
+            <div style={{ marginTop: 12, border: "1px solid var(--muziki-border, #e2e8f0)", borderRadius: 10, padding: 10 }}>
               <strong style={{ color: "#334155" }}>Historique de cotisation</strong>
               <p style={{ margin: "5px 0 8px", color: "#64748b", fontSize: 12 }}>
                 Total enregistré : {formatMoney(getMemberTotal(profileMember))}
@@ -590,7 +590,7 @@ export default function PresidentMembersMenu({
 
 function ProfileField({ label, value, color = "#334155" }) {
   return (
-    <div style={{ border: "1px solid #e2e8f0", borderRadius: 9, padding: 9 }}>
+    <div style={{ border: "1px solid var(--muziki-border, #e2e8f0)", borderRadius: 9, padding: 9 }}>
       <div style={{ color: "#64748b", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>{label}</div>
       <div style={{ marginTop: 3, color, fontSize: 12, fontWeight: 800, wordBreak: "break-word" }}>{value}</div>
     </div>
