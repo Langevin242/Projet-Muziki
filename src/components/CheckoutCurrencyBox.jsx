@@ -63,6 +63,7 @@ export default function CheckoutCurrencyBox({
     try {
       const response = await fetch("/api/checkout/create", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           planId,

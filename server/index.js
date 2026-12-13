@@ -13,6 +13,7 @@ import { recordLoginEvent } from './loginHistory.js';
 
 const { Pool } = pg;
 const app = express();
+app.set("trust proxy", 1);
 const databaseUrl = process.env.DATABASE_URL;
 const parsedDatabaseUrl = databaseUrl ? new URL(databaseUrl) : null;
 const isNeonDatabase = parsedDatabaseUrl?.hostname.endsWith(".neon.tech") === true;
@@ -73,10 +74,34 @@ const allowedOrigins = [...new Set([
   "https://muzikigo.onrender.com",
 ])];
 
+const AUTH_COOKIE_NAME = "muziki_auth";
+const AUTH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
+
+function setAuthCookie(res, accessToken) {
+  if (!accessToken) return;
+  res.cookie(AUTH_COOKIE_NAME, accessToken, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    maxAge: AUTH_COOKIE_MAX_AGE,
+    path: "/",
+  });
+}
+
+function clearAuthCookie(res) {
+  res.clearCookie(AUTH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+  });
+}
+
 app.use((req, res, next) => {
   const origin = normalizeOrigin(req.get("origin"));
   if (origin && allowedOrigins.includes(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Stripe-Signature, X-Association-ID");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
@@ -124,13 +149,14 @@ function encodeBase64Url(value) {
 }
 
 function createAccessToken(user) {
-  const expiresAt = Math.floor(Date.now() / 1000) + 8 * 60 * 60;
+  const expiresAt = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
   const encodedHeader = encodeBase64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const encodedPayload = encodeBase64Url(
     JSON.stringify({
       sub: user.id,
       association_id: user.association_id,
       role: user.role,
+      login_id: user.login_id || user.email || null,
       session_version: user.session_version,
       iat: Math.floor(Date.now() / 1000),
       exp: expiresAt,
@@ -147,6 +173,15 @@ function createAccessToken(user) {
     associationName: user.association_name || user.associationName || null,
     role: user.role,
     userId: user.id,
+    loginId: user.login_id || user.email || null,
+    association_id: user.association_id,
+    activeRole: user.role,
+    user: {
+      id: user.id,
+      loginId: user.login_id || user.email || null,
+      role: user.role,
+      associationId: user.association_id,
+    },
     expiresAt: expiresAt * 1000,
   };
 }
@@ -192,7 +227,21 @@ function validSignupPassword(password) {
 }
 async function requireAssociation(req, res, next) {
   const authorization = req.get("authorization") || "";
-  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  let token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!token) {
+    const cookieHeader = String(req.get("cookie") || "");
+    const authCookie = cookieHeader
+      .split(";")
+      .map((item) => item.trim())
+      .find((item) => item.startsWith(`${AUTH_COOKIE_NAME}=`));
+    if (authCookie) {
+      try {
+        token = decodeURIComponent(authCookie.slice(authCookie.indexOf("=") + 1));
+      } catch {
+        token = "";
+      }
+    }
+  }
   let claims;
   try {
     claims = verifyAccessToken(token);
@@ -214,7 +263,7 @@ async function requireAssociation(req, res, next) {
 
   try {
     const membership = await pool.query(
-      `SELECT a.id AS association_id, u.role, u.session_version
+      `SELECT a.id AS association_id, u.role, u.session_version, u.login_id, u.email
        FROM users u
        JOIN associations a ON a.id = u.association_id
        WHERE u.id = $1 AND u.association_id = $2 AND u.is_active = TRUE
@@ -511,7 +560,14 @@ app.use(express.json({ limit: "1mb" }));
 app.use("/api", createAnnouncementRouter(pool));
 app.use("/api/super-admin", createInboundMailRouter(pool));
 
-const registration = createRegistration({ pool, hashPassword, verifyPassword, validSignupPassword, createAccessToken });
+const registration = createRegistration({
+  pool,
+  hashPassword,
+  verifyPassword,
+  validSignupPassword,
+  createAccessToken,
+  setAuthCookie,
+});
 app.use("/api/auth", registration.router);
 app.use("/api/auth", createPasswordReset({ pool, hashPassword, validSignupPassword }).router);
 
@@ -561,11 +617,44 @@ app.post("/api/auth/login", async (req, res) => {
     if (false) {
       return res.status(401).json({ error: "Identifiant ou mot de passe incorrect." });
     }
-    return res.json(createAccessToken(user));
+    const session = createAccessToken(user);
+    setAuthCookie(res, session.accessToken);
+    return res.json(session);
   } catch (error) {
     console.error("Authentication login failed:", error.message);
     return res.status(500).json({ error: "Impossible dÃ¢â‚¬â„¢ouvrir la session." });
   }
+});
+
+app.get("/api/auth/me", requireAssociation, (req, res) => {
+  const role = String(req.auth?.role || "").trim();
+  const loginId = String(req.auth?.login_id || "").trim();
+  const userId = String(req.auth?.sub || "").trim();
+  setAuthCookie(res, req.get("authorization")?.startsWith("Bearer ")
+    ? req.get("authorization").slice(7)
+    : null);
+  return res.json({
+    accessToken: req.get("authorization")?.startsWith("Bearer ")
+      ? req.get("authorization").slice(7)
+      : undefined,
+    associationId: req.associationId,
+    association_id: req.associationId,
+    role,
+    activeRole: role,
+    userId,
+    loginId,
+    user: {
+      id: userId,
+      loginId,
+      role,
+      associationId: req.associationId,
+    },
+  });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  clearAuthCookie(res);
+  return res.json({ ok: true });
 });
 
 app.use("/api/super-admin", requireAssociation, createSuperAdminRouter(pool, {  stripe , hashPassword: typeof hashPassword === 'function' ? hashPassword : undefined, validSignupPassword: typeof validSignupPassword === 'function' ? validSignupPassword : undefined }));

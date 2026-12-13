@@ -131,6 +131,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
 
   const request = async (path, options = {}) => {
     const response = await fetch(`${api}/api/super-admin${path}`, {
+      credentials: "include",
       ...options, headers: { ...headers(), ...(options.body ? { "Content-Type": "application/json" } : {}) },
     });
     const data = await response.json().catch(() => ({}));

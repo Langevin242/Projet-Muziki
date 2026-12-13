@@ -76,8 +76,8 @@ export default function MemberPortalV2({
       try {
         const headers = { "X-Association-ID": assocId };
         const [evRes, remRes] = await Promise.all([
-          fetch("/api/events", { headers }),
-          fetch("/api/reminders/j2", { headers }),
+          fetch("/api/events", { credentials: "include", headers }),
+          fetch("/api/reminders/j2", { credentials: "include", headers }),
         ]);
         if (!cancelled && evRes.ok) {
           const evData = await evRes.json();
@@ -147,6 +147,7 @@ export default function MemberPortalV2({
     try {
       const res = await fetch("/api/member-portal/change-password", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(assocId && assocId !== "default" ? { "X-Association-ID": assocId } : {}),
@@ -186,6 +187,7 @@ export default function MemberPortalV2({
     try {
       const res = await fetch("/api/events", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(assocId && assocId !== "default" ? { "X-Association-ID": assocId } : {}),
@@ -209,6 +211,7 @@ export default function MemberPortalV2({
       setEventMsg("Événement enregistré et rappel WhatsApp J-2 planifié.");
 
       const remRes = await fetch("/api/reminders/j2", {
+        credentials: "include",
         headers: assocId && assocId !== "default" ? { "X-Association-ID": assocId } : {},
       });
       if (remRes.ok) {

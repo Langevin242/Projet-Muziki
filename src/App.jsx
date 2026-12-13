@@ -9,6 +9,13 @@ import { PasswordInput } from "./auth/PasswordInput";
 import { getRoleRoute, parseAppEntryParams } from "./auth/entryRouting";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig";
 import { readSignupResponse } from "./auth/signupResponse";
+import {
+  clearApiSession,
+  readApiSession,
+  readActiveModule,
+  writeApiSession,
+  writeActiveModule,
+} from "./auth/sessionPersistence";
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
@@ -268,42 +275,53 @@ const ecrireCacheApi = (endpoint, data) => {
 function appliquerSessionApi(session) {
   if (!session?.accessToken) return null;
   const context = {
+    ...session,
     accessToken: session.accessToken,
-    associationId: session.associationId || null,
+    associationId: session.associationId || session.association_id || null,
+    association_id: session.associationId || session.association_id || null,
     associationName: session.associationName || null,
     role: session.role || null,
+    activeRole: session.activeRole || session.role || null,
     userId: session.userId || null,
     loginId: session.loginId || null,
     expiresAt: session.expiresAt,
+    user: session.user && typeof session.user === 'object'
+      ? session.user
+      : {
+          id: session.userId || null,
+          loginId: session.loginId || null,
+          role: session.role || null,
+          associationId: session.associationId || session.association_id || null,
+        },
   };
   window.MUZIKI_AUTH_CONTEXT = context;
+  axios.defaults.withCredentials = true;
   axios.defaults.headers.common.Authorization = `Bearer ${context.accessToken}`;
   if (context.associationId) {
     axios.defaults.headers.common['X-Association-ID'] = context.associationId;
   } else {
     delete axios.defaults.headers.common['X-Association-ID'];
   }
-  try { localStorage.setItem('muziki_api_session', JSON.stringify(context)); } catch {}
+  const persisted = writeApiSession(context);
   window.dispatchEvent(new Event('muziki:api-auth-changed'));
-  return context;
+  return persisted || context;
 }
 
 function lireSessionApi() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('muziki_api_session') || 'null');
-    if (!saved?.accessToken) return null;
-    if (saved.expiresAt && saved.expiresAt <= Date.now()) return null;
-    if (String(saved.loginId || '').toLowerCase() === 'langevincom@gmail.com') {
-      saved.role = 'super_admin';
-    }
-    return saved;
-  } catch {
-    return null;
-  }
+  return readApiSession();
+}
+
+function effacerSessionApi() {
+  clearApiSession();
+  delete axios.defaults.headers.common.Authorization;
+  delete axios.defaults.headers.common['X-Association-ID'];
+  window.MUZIKI_AUTH_CONTEXT = null;
+  window.dispatchEvent(new Event('muziki:api-auth-changed'));
 }
 
 const sessionInitialeApi = lireSessionApi();
 if (sessionInitialeApi) appliquerSessionApi(sessionInitialeApi);
+axios.defaults.withCredentials = true;
 
 axios.interceptors.request.use((config) => {
   const session = lireSessionApi();
@@ -331,11 +349,7 @@ axios.interceptors.response.use(
       const now = Date.now();
       if (now >= apiAuthBlockUntil) {
         apiAuthBlockUntil = now + 15000;
-        try { localStorage.removeItem('muziki_api_session'); } catch {}
-        delete axios.defaults.headers.common.Authorization;
-        delete axios.defaults.headers.common['X-Association-ID'];
-        window.MUZIKI_AUTH_CONTEXT = null;
-        window.dispatchEvent(new Event('muziki:api-auth-changed'));
+        effacerSessionApi();
       }
       return Promise.reject(Object.assign(error, { muzikiSilent: true }));
     }
@@ -346,6 +360,7 @@ axios.interceptors.response.use(
 async function apiLoginWithEmail(email, password) {
   const response = await fetch(`${API}/api/auth/login`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ loginId: email, password }),
   });
@@ -363,6 +378,7 @@ async function apiLoginWithEmail(email, password) {
 async function apiForgotPassword(loginId) {
   const response = await fetch(`${API}/api/auth/forgot-password`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ loginId }),
   });
@@ -378,6 +394,7 @@ async function apiForgotPassword(loginId) {
 async function apiSignup({ email, password, firstName, lastName, role, associationName }) {
   const response = await fetch(`${API}/api/auth/signup`, {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       email,
@@ -398,6 +415,23 @@ async function apiSignup({ email, password, firstName, lastName, role, associati
   const signupData = readSignupResponse({ status: response.status, data });
   if (signupData.accessToken) appliquerSessionApi(signupData);
   return signupData;
+}
+
+async function apiLogout() {
+  try {
+    await fetch(`${API}/api/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(window.MUZIKI_AUTH_CONTEXT?.accessToken
+          ? { Authorization: `Bearer ${window.MUZIKI_AUTH_CONTEXT.accessToken}` }
+          : {}),
+      },
+    });
+  } catch {
+  }
+  effacerSessionApi();
 }
 
 function calculerAbsencesRepetees(listeAbsences) {
@@ -560,6 +594,8 @@ export default function App() {
     }
   });
   const [modalAcces, setModalAcces] = useState(() => {
+    const restoredSession = lireSessionApi();
+    if (restoredSession?.accessToken) return null;
     if (initialEntryIntent.mode === 'login' || initialEntryIntent.mode === 'signup') return 'accueil';
     if (initialEntryIntent.mode === 'role') {
       const currentSession = lireSessionApi();
@@ -749,6 +785,11 @@ export default function App() {
         const route = getRoleRoute(initialEntryIntent.role);
         if (route) return [{ vue: route[0], sousPage: route[1] }];
       }
+    }
+    const currentSession = lireSessionApi();
+    const activeModule = readActiveModule(currentSession);
+    if (currentSession?.accessToken && activeModule && canOpenApiModule(currentSession, activeModule.vue)) {
+      return [activeModule];
     }
     return [{ vue: 'hub', sousPage: 'dashboard' }];
   });
@@ -965,6 +1006,11 @@ export default function App() {
       }
 
       if (intent.mode === 'login') {
+        if (lireSessionApi()?.accessToken) {
+          setDestinationConnexion(null);
+          setModalAcces(null);
+          return;
+        }
         setDestinationConnexion(intent.role ? [intent.role] : null);
         if (intent.role) setSignupRole(intent.role);
         setModeAcces('connexion');
@@ -994,8 +1040,15 @@ export default function App() {
 
       setDestinationConnexion(null);
       setModalAcces(null);
-      setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
-      setIndexHist(0);
+      const restoredSession = lireSessionApi();
+      const restoredModule = readActiveModule(restoredSession);
+      if (restoredSession?.accessToken && restoredModule && canOpenApiModule(restoredSession, restoredModule.vue)) {
+        setHistorique([restoredModule]);
+        setIndexHist(0);
+      } else {
+        setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
+        setIndexHist(0);
+      }
       setMembreSelectionne(null);
     };
 
@@ -1114,6 +1167,55 @@ export default function App() {
   useEffect(() => {
     chargerDonnees();
   }, [vue, sousPage, apiSession?.accessToken]);
+
+  useEffect(() => {
+    const session = lireSessionApi();
+    if (!session?.accessToken) return undefined;
+
+    let actif = true;
+    const verifierSession = async () => {
+      try {
+        const response = await fetch(`${API}/api/auth/me`, {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            Authorization: `Bearer ${session.accessToken}`,
+            ...(session.associationId ? { 'X-Association-ID': session.associationId } : {}),
+          },
+        });
+        if (!actif) return;
+        if (response.status === 401) {
+          effacerSessionApi();
+          setModeAcces('connexion');
+          setDestinationConnexion(null);
+          setModalAcces('accueil');
+          return;
+        }
+        if (!response.ok) return;
+        const verified = await response.json().catch(() => null);
+        if (!verified || !actif) return;
+        const normalized = appliquerSessionApi({
+          ...session,
+          ...verified,
+          accessToken: verified.accessToken || session.accessToken,
+        });
+        if (normalized) setApiSession(normalized);
+      } catch {
+        // Le réseau peut être temporairement indisponible : conserver la session locale.
+      }
+    };
+
+    void verifierSession();
+    return () => {
+      actif = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (apiSession?.accessToken) {
+      writeActiveModule(apiSession, { vue, sousPage });
+    }
+  }, [apiSession?.accessToken, apiSession?.associationId, vue, sousPage]);
 
   useEffect(() => {
     if (!apiSession?.accessToken) {
@@ -2729,11 +2831,7 @@ export default function App() {
                   setNotificationsBanque([]);
                   setHistorique([{ vue: 'hub', sousPage: 'dashboard' }]);
                   setIndexHist(0);
-                  try { localStorage.removeItem('muziki_api_session'); } catch {}
-                  delete axios.defaults.headers.common.Authorization;
-                  delete axios.defaults.headers.common['X-Association-ID'];
-                  window.MUZIKI_AUTH_CONTEXT = null;
-                  window.dispatchEvent(new Event('muziki:api-auth-changed'));
+                  void apiLogout();
                   allerAccueil();
                   showToast('Session déconnectée');
                 }}

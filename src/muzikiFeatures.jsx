@@ -194,7 +194,7 @@ export function CoucheInstallationMuziki() {
       try {
         const response = await fetch(
           `${API_BASE}/api/stripe/payment-status/${encodeURIComponent(sessionId)}`,
-          { headers: getApiAuthHeaders() },
+          { credentials: "include", headers: getApiAuthHeaders() },
         );
         const result = await response.json();
         if (!active) return;
@@ -296,6 +296,7 @@ export function CoucheInstallationMuziki() {
     try {
       const response = await fetch(`${API_BASE}/api/stripe/checkout-session`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json", ...getApiAuthHeaders() },
         body: JSON.stringify({ email: String(formInstall.email || "").trim() }),
       });

@@ -39,6 +39,7 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
     (async () => {
       try {
         const res = await fetch(`${api}/api/association/settings`, {
+          credentials: "include",
           headers: typeof headers === "function" ? headers() : headers || {},
         });
         const data = await res.json().catch(() => ({}));
@@ -83,6 +84,7 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
       const baseHeaders = typeof headers === "function" ? headers() : headers || {};
       const res = await fetch(`${api}/api/association/settings`, {
         method: "PUT",
+        credentials: "include",
         headers: {
           ...baseHeaders,
           "Content-Type": "application/json",

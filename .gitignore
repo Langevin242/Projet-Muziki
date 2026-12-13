@@ -34,6 +34,8 @@
 !src/auth/passwordRules.test.js
 !src/auth/apiConfig.js
 !src/auth/apiConfig.test.js
+!src/auth/sessionPersistence.js
+!src/auth/sessionPersistence.test.js
 !src/components/
 !src/components/AssociationSettings.jsx
 !src/components/SuperAdmin.jsx

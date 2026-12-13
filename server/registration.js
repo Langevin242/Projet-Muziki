@@ -157,7 +157,15 @@ function welcomeMessage(from, to) {
   };
 }
 
-export function createRegistration({ pool, hashPassword, verifyPassword, validSignupPassword, createAccessToken, getMailConfig = mailConfig }) {
+export function createRegistration({
+  pool,
+  hashPassword,
+  verifyPassword,
+  validSignupPassword,
+  createAccessToken,
+  setAuthCookie = () => {},
+  getMailConfig = mailConfig,
+}) {
   const router = express.Router();
 
   router.post("/signup", async (req, res) => {
@@ -239,16 +247,18 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
               );
             }
             const fallbackUser = await client.query(
-              "SELECT id, association_id, role, session_version FROM users WHERE id = $1",
+              "SELECT id, association_id, role, session_version, login_id, email FROM users WHERE id = $1",
               [userId],
             );
             await client.query("COMMIT");
             transactionOpen = false;
             committed = true;
+            const session = createAccessToken(fallbackUser.rows[0]);
+            setAuthCookie(res, session.accessToken);
             return res.status(201).json({
               message: "Compte de démonstration activé hors ligne.",
               unverifiedDemo: true,
-              ...createAccessToken(fallbackUser.rows[0]),
+              ...session,
             });
           }
           await client.query("UPDATE users SET password_hash = $1 WHERE id = $2", [passwordHash, userId]);
@@ -268,10 +278,12 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
           await client.query("COMMIT");
           transactionOpen = false;
           committed = true;
+          const session = createAccessToken(user.rows[0]);
+          setAuthCookie(res, session.accessToken);
           return res.status(201).json({
             message: "Compte de démonstration activé hors ligne.",
             unverifiedDemo: true,
-            ...createAccessToken(user.rows[0]),
+            ...session,
           });
         }
         const user = await client.query(
@@ -338,10 +350,12 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
             );
           }
           await client.query("COMMIT");
+          const session = createAccessToken(fallbackUser.rows[0]);
+          setAuthCookie(res, session.accessToken);
           return res.status(201).json({
             message: "Compte de démonstration activé hors ligne.",
             unverifiedDemo: true,
-            ...createAccessToken(fallbackUser.rows[0]),
+            ...session,
           });
         } catch (fallbackError) {
           console.error("Signup fallback failed:", fallbackError.message);
@@ -403,6 +417,7 @@ export function createRegistration({ pool, hashPassword, verifyPassword, validSi
       await client.query("INSERT INTO welcome_mail_queue (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [record.user_id]);
       await client.query("COMMIT");
       const session = createAccessToken(user.rows[0]);
+      setAuthCookie(res, session.accessToken);
       return res.json({ ...session, demo: record.demo });
     } catch (error) {
       if (client) {
