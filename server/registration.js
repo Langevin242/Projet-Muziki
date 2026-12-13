@@ -5,21 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import nodemailer from "nodemailer";
+import { generateNoticePdf, NOTICE_PDF_FILENAME } from "./utils/noticePdf.js";
 
 const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "logo.png");
-const notice = `NOTICE COMPLETE DES MODULES MUZIKI (charte logo-m.png : bleu cobalt #2B58C3 et bleu-sarcelle #257A8C) :
-- President : pilotage global de l'association, consultation des tableaux de bord, suivi des orientations et gestion des roles/acces du bureau dans Parametres.
-- Tresorerie : suivi des cotisations des membres, enregistrement des recettes et depenses, pilotage de la situation financiere et preparation des recus ou justificatifs.
-- Secretariat : gestion des adherents, organisation des informations, comptes rendus, courriers et documents de la vie associative.
-- Demarrage & Parametres : apres connexion, ouvrez Parametres dans le menu President pour completer l'identite de l'association, les coordonnees et les acces du bureau. Support : langevincom+support@gmail.com | Relation client : langevincom+relation@gmail.com.
-
-Président : pilotez l'association, consultez les tableaux de bord et configurez les accès du bureau dans Paramètres.
-Trésorerie : suivez les cotisations, recettes et dépenses et préparez les reçus.
-Secrétariat : organisez les informations et documents de la vie associative.
-
-Après connexion, ouvrez Paramètres dans le menu Président pour compléter l'identité de l'association et les accès du bureau.
-Support : langevincom+support@gmail.com
-Relation client : langevincom+relation@gmail.com`;
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i;
 
@@ -71,6 +59,13 @@ export function mailConfig() {
 
 async function sendViaWebhook(url, token, message, appUrl) {
   const extra = (message.attachments || []).filter((a) => typeof a.content === "string");
+  const binaryAttachments = (message.attachments || [])
+    .filter((a) => Buffer.isBuffer(a.content))
+    .map((a) => ({
+      filename: a.filename,
+      contentType: a.contentType || "application/octet-stream",
+      contentBase64: a.content.toString("base64"),
+    }));
   const text = [message.text, ...extra.map((a) => `\n---\n${a.content}`)].join("");
   const escape = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const html = [
@@ -80,7 +75,16 @@ async function sendViaWebhook(url, token, message, appUrl) {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({ token, to: message.to, subject: message.subject, text, html, fromName: "Muziki", replyTo: message.replyTo || message.from }),
+    body: JSON.stringify({
+      token,
+      to: message.to,
+      subject: message.subject,
+      text,
+      html,
+      attachments: binaryAttachments,
+      fromName: "Muziki",
+      replyTo: message.replyTo || message.from,
+    }),
     redirect: "follow",
     signal: AbortSignal.timeout(20000),
   });
@@ -93,23 +97,44 @@ async function sendViaWebhook(url, token, message, appUrl) {
   return result;
 }
 
-function verificationMessage(from, to, appUrl, token) {
+async function createNoticePdfAttachment() {
+  try {
+    const pdfBuffer = await generateNoticePdf();
+    return {
+      filename: NOTICE_PDF_FILENAME,
+      content: pdfBuffer,
+      contentType: "application/pdf",
+    };
+  } catch (error) {
+    console.error("Muziki PDF notice generation failed:", error.message);
+    return null;
+  }
+}
+
+function verificationMessage(from, to, appUrl, token, noticeAttachment) {
   const url = `${appUrl}/#verification=${token}`;
   const htmlUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const legalSignatureText = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | langevincom@gmail.com";
+  const legalSignatureHtml = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
   return {
     from, to, subject: "Muziki — validez votre adresse e-mail",
-    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nL'équipe Muziki`,
+    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nL'équipe Muziki\n\n${legalSignatureText}`,
     html: `
 ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p>L'équipe Muziki</p>`,
-    attachments: [{ filename: "logo.png", path: logoPath, cid: "muziki-logo" }],
+<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p>L'équipe Muziki</p><hr><p style="font-size:12px;color:#475569;">${legalSignatureHtml}</p>`,
+    attachments: [
+      { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
+      ...(noticeAttachment ? [noticeAttachment] : []),
+    ],
   };
 }
 
-function welcomeMessage(from, to) {
+function welcomeMessage(from, to, noticeAttachment) {
   const logoUrl = `${String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "")}/logo-m.png`;
   const supportMail = "langevincom+support@gmail.com";
   const relationMail = "langevincom+relation@gmail.com";
+  const legalSignatureText = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | langevincom@gmail.com";
+  const legalSignatureHtml = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
 
   const bodyHtml = `
 <div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
@@ -127,6 +152,8 @@ function welcomeMessage(from, to) {
     Relation client : <a href="mailto:${relationMail}">${relationMail}</a>
   </p>
   <p>L'équipe Muziki</p>
+  <hr />
+  <p style="font-size: 12px; color: #475569;">${legalSignatureHtml}</p>
 </div>`.trim();
 
   const bodyText = [
@@ -141,6 +168,8 @@ function welcomeMessage(from, to) {
     `Relation client : ${relationMail}`,
     "",
     "L'équipe Muziki",
+    "",
+    legalSignatureText,
   ].join("\n");
 
   return {
@@ -149,11 +178,14 @@ function welcomeMessage(from, to) {
     subject: "Bienvenue sur Muziki - lancez l'espace de votre association",
     text: bodyText,
     html: bodyHtml,
-    attachments: [{
-      filename: "notice-modules-muziki.txt",
-      content: bodyText,
-      contentType: "text/plain; charset=utf-8",
-    }],
+    attachments: [
+      {
+        filename: "notice-modules-muziki.txt",
+        content: bodyText,
+        contentType: "text/plain; charset=utf-8",
+      },
+      ...(noticeAttachment ? [noticeAttachment] : []),
+    ],
   };
 }
 
@@ -318,7 +350,8 @@ export function createRegistration({
         });
       }
       try {
-        await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token));
+        const noticeAttachment = await createNoticePdfAttachment();
+        await mail.transport.sendMail(verificationMessage(mail.from, email, mail.appUrl, token, noticeAttachment));
       } catch (error) {
         throw error;
       }
@@ -445,7 +478,8 @@ export function createRegistration({
           return;
         }
         try {
-          await mail.transport.sendMail(welcomeMessage(mail.from, job.rows[0].email));
+          const noticeAttachment = await createNoticePdfAttachment();
+          await mail.transport.sendMail(welcomeMessage(mail.from, job.rows[0].email, noticeAttachment));
           await client.query("UPDATE welcome_mail_queue SET sent_at = NOW(), last_error = NULL WHERE user_id = $1", [job.rows[0].user_id]);
         } catch (error) {
           console.error("Welcome mail delivery failed:", error.message);

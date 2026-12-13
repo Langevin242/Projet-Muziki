@@ -71,11 +71,23 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
     body: JSON.stringify({ loginId: email, password: "Strong1!" }),
   });
   try {
+    const noticeResponse = await fetch(`http://127.0.0.1:${apiServer.address().port}/api/notice-pdf`);
+    assert.equal(noticeResponse.status, 200);
+    assert.equal(noticeResponse.headers.get("content-type"), "application/pdf");
+    assert.match(noticeResponse.headers.get("content-disposition") || "", /Notice_Utilisation_Muziki\.pdf/);
+    const noticeBuffer = Buffer.from(await noticeResponse.arrayBuffer());
+    assert.equal(noticeBuffer.subarray(0, 5).toString(), "%PDF-");
+
     for (const demo of [true, false]) {
       const email = `${demo ? "demo" : "payant"}@example.org`;
       let response = await post("/signup", { email, password: "Strong1!", demo });
       assert.equal(response.status, 201);
       assert.equal("accessToken" in await response.json(), false);
+      assert.ok(sent.at(-1).attachments.some((attachment) =>
+        attachment.filename === "Notice_Utilisation_Muziki.pdf"
+        && attachment.contentType === "application/pdf"
+        && Buffer.isBuffer(attachment.content)
+      ));
       const pending = await db.query(
         "SELECT is_active, email_verified_at FROM users WHERE email = $1", [email],
       );

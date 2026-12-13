@@ -10,6 +10,7 @@ import { createRegistration, mailConfig } from "./registration.js";
 import { createPasswordReset } from "./passwordReset.js";
 import { evaluatePasswordRules } from "../src/auth/passwordRules.js";
 import { recordLoginEvent } from './loginHistory.js';
+import { generateNoticePdf, NOTICE_PDF_FILENAME } from "./utils/noticePdf.js";
 
 const { Pool } = pg;
 const app = express();
@@ -556,6 +557,21 @@ app.get("/api/health", async (_req, res) => {
     return res.status(503).json({ ok: false, database: "unavailable" });
   }
 });
+
+app.get("/api/notice-pdf", async (_req, res) => {
+  try {
+    const pdfBuffer = await generateNoticePdf();
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${NOTICE_PDF_FILENAME}"`);
+    res.setHeader("Content-Length", pdfBuffer.length);
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    return res.status(200).send(pdfBuffer);
+  } catch (error) {
+    console.error("Notice PDF download failed:", error.message);
+    return res.status(500).json({ error: "Impossible de générer la notice PDF." });
+  }
+});
+
 app.use(express.json({ limit: "1mb" }));
 app.use("/api", createAnnouncementRouter(pool));
 app.use("/api/super-admin", createInboundMailRouter(pool));

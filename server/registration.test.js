@@ -159,7 +159,13 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.equal(state.user.is_active, false);
     assert.equal(state.subscription, 0);
     assert.match(sent[0].html, /alt="Muziki"/);
+    assert.match(sent[0].text, /Kembela BIHEMI — EI \| SIRET : 133 912 618 00013 \| langevincom@gmail\.com/);
     assert.ok(sent[0].attachments.some((attachment) => attachment.cid === "muziki-logo"));
+    const signupNotice = sent[0].attachments.find((attachment) => attachment.filename === "Notice_Utilisation_Muziki.pdf");
+    assert.ok(signupNotice);
+    assert.equal(signupNotice.contentType, "application/pdf");
+    assert.ok(Buffer.isBuffer(signupNotice.content));
+    assert.equal(signupNotice.content.subarray(0, 5).toString(), "%PDF-");
     const rendered = await nodemailer.createTransport({ streamTransport: true, buffer: true }).sendMail(sent[0]);
     assert.match(rendered.message.toString(), /Content-ID: <muziki-logo>/i);
     const first = tokenFrom(sent[0]);
@@ -201,7 +207,13 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.match(sent[2].html, /alt="Muziki"/);
     assert.match(sent[2].text, /langevincom\+support@gmail\.com/);
     assert.match(sent[2].text, /langevincom\+relation@gmail\.com/);
+    assert.match(sent[2].text, /Kembela BIHEMI — EI \| SIRET : 133 912 618 00013 \| langevincom@gmail\.com/);
     assert.ok(sent[2].attachments.some((attachment) => attachment.filename === "notice-modules-muziki.txt"));
+    assert.ok(sent[2].attachments.some((attachment) =>
+      attachment.filename === "Notice_Utilisation_Muziki.pdf"
+      && attachment.contentType === "application/pdf"
+      && Buffer.isBuffer(attachment.content)
+    ));
     await registration.sendPendingWelcome();
     assert.equal(sent.length, 3);
     response = await post("/signup", { email: "president@example.org", password: "Strong1!", demo: true });

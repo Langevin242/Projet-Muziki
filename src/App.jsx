@@ -53,6 +53,7 @@ const API_CONFIG =
         { hostname: '' },
       );
 const API = API_CONFIG.baseUrl;
+const NOTICE_PDF_URL = API ? `${API}/api/notice-pdf` : "/api/notice-pdf";
 const ENVIRONNEMENT_MUZIKI = String(
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_MUZIKI_ENVIRONMENT) || ''
 ).trim().toUpperCase();
@@ -5789,6 +5790,30 @@ export default function App() {
               <span style={{ fontSize: '11px', color: '#334155', fontWeight: '600' }}>
                 Acces application disponible
               </span>
+              <a
+                href={NOTICE_PDF_URL}
+                download="Notice_Utilisation_Muziki.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minHeight: '34px',
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  background: 'var(--muziki-accent)',
+                  color: 'var(--muziki-on-accent)',
+                  border: '1px solid var(--muziki-accent-strong)',
+                  fontSize: '12px',
+                  fontWeight: '800',
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                Télécharger la notice PDF
+              </a>
             </div>
 
             <div style={{ display: 'flex', gap: '6px', marginBottom: '12px' }}>

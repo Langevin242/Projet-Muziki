@@ -22,6 +22,8 @@
 !server/package-lock.json
 !server/superAdmin.js
 !server/superAdmin.test.js
+!server/utils/
+!server/utils/noticePdf.js
 !.env.example
 !src/
 !src/auth/
