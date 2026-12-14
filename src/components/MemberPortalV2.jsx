@@ -1,5 +1,6 @@
 import MemberDashboard from './MemberDashboard';
 import React, { useEffect, useMemo, useState } from "react";
+import { normaliserDeviseMonetaire } from "../utils/currency";
 
 const TABS_CONFIG = [
   { id: "accueil", label: "Accueil & Prochaine réunion", color: "#2563EB", bgTint: "#EFF6FF" },
@@ -40,7 +41,7 @@ export default function MemberPortalV2({
   member,
   memberSessionToken,
   mustChangePassword: initialMustChange = false,
-  deviseActive = "EUR",
+  deviseActive: deviseActiveProp = "EUR",
   cotisations = [],
   presences = [],
   comptesRendus = [],
@@ -48,6 +49,7 @@ export default function MemberPortalV2({
   onPayNow,
   onLogout,
 }) {
+  const deviseActive = normaliserDeviseMonetaire(deviseActiveProp, "EUR");
   const [activeTab, setActiveTab] = useState("accueil");
   const [mustChangePwd, setMustChangePwd] = useState(Boolean(initialMustChange));
   const [newPassword, setNewPassword] = useState("");
@@ -455,7 +457,7 @@ export default function MemberPortalV2({
                 {memberSummary.mine.map((c, idx) => (
                   <li key={c.id || idx} style={{ marginBottom: 6 }}>
                     {c.mois || c.periode || c.date || "Cotisation"} - {Number(c.montant ?? c.amount) || 0}{" "}
-                    {c.devise || deviseActive} ({c.statut || c.status || "enregistré"})
+                    {deviseActive} ({c.statut || c.status || "enregistré"})
                   </li>
                 ))}
               </ul>

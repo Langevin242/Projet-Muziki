@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
+import { readApiSession } from "../auth/sessionPersistence";
+import { lireDeviseAssociation, normaliserDeviseMonetaire } from "../utils/currency";
 
 export const SUPPORTED_CURRENCIES = {
   EUR: {
@@ -37,6 +39,11 @@ export const SUPPORTED_CURRENCIES = {
 
 function detectInitialCurrency() {
   try {
+    const session = readApiSession();
+    const associationCurrency = lireDeviseAssociation(session);
+    if (associationCurrency && SUPPORTED_CURRENCIES[associationCurrency]) {
+      return associationCurrency;
+    }
     const saved = __muzikiScopedGet("muziki_display_currency");
     if (saved && SUPPORTED_CURRENCIES[saved]) {
       return saved;
@@ -59,10 +66,11 @@ export function CurrencyProvider({ children }) {
   const [currency, setCurrency] = useState(detectInitialCurrency);
 
   const changeCurrency = (nextCode) => {
-    if (!SUPPORTED_CURRENCIES[nextCode]) return;
-    setCurrency(nextCode);
+    const normalized = normaliserDeviseMonetaire(nextCode, "EUR");
+    if (!SUPPORTED_CURRENCIES[normalized]) return;
+    setCurrency(normalized);
     try {
-      __muzikiScopedSet("muziki_display_currency", nextCode);
+      __muzikiScopedSet("muziki_display_currency", normalized);
     } catch {}
   };
 
@@ -71,6 +79,7 @@ export function CurrencyProvider({ children }) {
     return new Intl.NumberFormat(config.locale, {
       style: "currency",
       currency: config.code,
+      currencyDisplay: "code",
       minimumFractionDigits: config.decimals,
       maximumFractionDigits: config.decimals,
     }).format(amount);

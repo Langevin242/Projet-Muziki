@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MUZIKI_LEGAL_INFORMATION } from "../legalInformation";
+import { normaliserDeviseMonetaire } from "../utils/currency";
 
 const agentLabels = { help_desk: "Help Desk", bugs: "Bugs & Correctifs", mails: "Mails", finance: "Finance & Facturation", security: "Sécurité" };
 const statusLabels = { draft: "Brouillon", approved: "Validé", sent: "Envoyé manuellement", discarded: "Sans suite" };
@@ -22,7 +23,7 @@ const healthNames = { api: "API Render", database: "Base Neon PostgreSQL", mail:
 const accountText = (account) => account ? `${account.email || account.login_id || "—"} · ${account.role}` : "Aucun compte rattaché";
 const SUPPORTED_CURRENCIES = ["EUR", "XAF", "XOF", "USD", "CDF", "GBP"];
 const normalizeAdminCurrency = (currency) => {
-  const normalized = String(currency || "").trim().toUpperCase();
+  const normalized = normaliserDeviseMonetaire(currency, "EUR");
   return SUPPORTED_CURRENCIES.includes(normalized) ? normalized : "EUR";
 };
 const csvCell = (value) => {

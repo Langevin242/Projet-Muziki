@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { normaliserDeviseMonetaire } from "../utils/currency";
 
 const ONGLETS_MEMBRE = [
   { id: "accueil", label: "Accueil & Réunion", color: "#2563EB", softBg: "#EFF6FF", border: "#93C5FD" },
@@ -83,6 +84,7 @@ export default function EspaceMembreModule({
   onSoumettreDeclarationPaiement,
   onChangerMotDePasseMembre,
 }) {
+  const deviseActive = normaliserDeviseMonetaire(deviseDefaut, "EUR");
   const [ongletActif, setOngletActif] = useState("accueil");
   const [syncTick, setSyncTick] = useState(0);
 
@@ -180,9 +182,9 @@ export default function EspaceMembreModule({
   const formatDevise = (valeur) => {
     const num = Number(valeur) || 0;
     if (typeof formaterMontant === "function") {
-      return formaterMontant(num, deviseDefaut);
+      return formaterMontant(num, deviseActive);
     }
-    return `${num.toLocaleString("fr-FR")} ${deviseDefaut || "EUR"}`;
+    return `${num.toLocaleString("fr-FR")} ${deviseActive}`;
   };
 
   // Calcul statut cotisation & pastille rouge clignotante ALERTE !!! / verte
@@ -404,7 +406,7 @@ export default function EspaceMembreModule({
       membreNom: membreActif?._nomComplet,
       mois: moisPaiement,
       montant: montantNum,
-      devise: deviseDefaut || "EUR",
+      devise: deviseActive,
       mode: modePaiement,
       reference: referencePaiement.trim() || `REF-${Date.now().toString().slice(-6)}`,
       statut: "En attente de validation",
@@ -750,7 +752,7 @@ export default function EspaceMembreModule({
                 step="any"
                 value={montantPaiement}
                 onChange={(e) => setMontantPaiement(e.target.value)}
-                placeholder={`Montant (${deviseDefaut})`}
+                placeholder={`Montant (${deviseActive})`}
                 style={{ padding: "8px 10px", borderRadius: "8px", border: "1px solid #A7F3D0", backgroundColor: "#ffffff" }}
               />
               <select

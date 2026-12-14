@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import axios from "axios";
+import { formaterMontantAssocie, normaliserDeviseMonetaire } from "../utils/currency";
 
 const ACCOUNT_LABELS = {
   compte_courant: "Compte courant / chèque",
@@ -25,17 +26,10 @@ export default function BankAccountsPanel({
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState("");
-  const activeCurrency = String(currency || "EUR").toUpperCase();
+  const activeCurrency = normaliserDeviseMonetaire(currency, "EUR");
 
   const formatMoney = (value) => {
-    const numeric = Number(value);
-    const safeCurrency = /^[A-Z]{3}$/.test(activeCurrency) ? activeCurrency : "EUR";
-    return new Intl.NumberFormat("fr-FR", {
-      style: "currency",
-      currency: safeCurrency,
-      currencyDisplay: "code",
-      maximumFractionDigits: 2,
-    }).format(Number.isFinite(numeric) ? numeric : 0);
+    return formaterMontantAssocie(value, activeCurrency);
   };
 
   const load = useCallback(async () => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig.js";
 import { MUZIKI_APP_THEMES, normalizeMuzikiTheme } from "./muzikiThemes";
+import { normaliserDeviseMonetaire } from "./utils/currency";
 
 const API_CONFIG = resolveRuntimeApiConfig(
   import.meta.env?.VITE_API_URL,
@@ -86,7 +87,7 @@ export function CoucheInstallationMuziki() {
       const saved = JSON.parse(__muzikiScopedGet("muziki_config_installation") || "null");
       return {
         montantMensuel: saved?.montantMensuel ?? "20",
-        devise: saved?.devise ?? "EUR",
+        devise: normaliserDeviseMonetaire(saved?.devise, "EUR"),
         pays: saved?.pays ?? "France",
         email: saved?.email ?? "",
         nomAssociation: saved?.nomAssociation ?? "",
@@ -270,7 +271,7 @@ export function CoucheInstallationMuziki() {
     const savedData = {
       nomAssociation: String(formInstall.nomAssociation || "").trim() || "Mon Association",
       montantMensuel: Number(formInstall.montantMensuel) || 0,
-      devise: String(formInstall.devise || "EUR").toUpperCase(),
+      devise: normaliserDeviseMonetaire(formInstall.devise, "EUR"),
       pays: String(formInstall.pays || "France").trim(),
       email: String(formInstall.email || "").trim(),
       themeId: normalizeMuzikiTheme(formInstall.themeId),

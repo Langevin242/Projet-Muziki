@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { DEVISES, normaliserDevise } from "../data/paysDevises";
+import { DEVISES } from "../data/paysDevises";
+import { normaliserDeviseMonetaire } from "../utils/currency";
 
 const champStyle = {
   display: "block",
@@ -50,7 +51,7 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
         setForm({
           name: data.name || "",
           logo: data.logo || "",
-          currency: normaliserDevise(data.currency, "EUR"),
+          currency: normaliserDeviseMonetaire(data.currency, "EUR"),
           accounts: {
             president: normaliserPresident(data.accounts),
           },
@@ -75,7 +76,7 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
         ...form,
         name: String(form.name || "").trim(),
         logo: String(form.logo || "").trim(),
-        currency: normaliserDevise(form.currency, "EUR"),
+        currency: normaliserDeviseMonetaire(form.currency, "EUR"),
         accounts: {
           ...form.accounts,
           president: normaliserPresident(form.accounts),
@@ -167,7 +168,7 @@ export default function AssociationSettings({ api, headers, onClose, onSaved }) 
             onChange={(e) =>
               setForm((prev) => ({
                 ...prev,
-                currency: normaliserDevise(e.target.value, "EUR"),
+                currency: normaliserDeviseMonetaire(e.target.value, "EUR"),
               }))
             }
           >

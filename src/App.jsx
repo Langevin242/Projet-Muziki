@@ -36,6 +36,12 @@ import {
   normalizeMuzikiTheme,
   readMuzikiTheme,
 } from "./muzikiThemes";
+import {
+  ecrireDeviseAssociation,
+  formaterMontantAssocie,
+  lireDeviseAssociation,
+  normaliserDeviseMonetaire,
+} from "./utils/currency";
 
 const membreSelectionne = null;
 ﻿import { useState, useEffect, useLayoutEffect } from 'react';
@@ -96,30 +102,11 @@ const associationLogoStorageKey = (session) =>
       ? `muziki_association_logo_${encodeURIComponent(session.associationName)}`
       : null;
 
-const deviseMonetaireSure = (currency) => {
-  const normalized = String(currency || "").trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(normalized) ? normalized : "EUR";
-};
-const montantMonetaireSur = (value) => {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : 0;
-};
 const formaterMonnaie = (value, currency = "EUR") =>
-  new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: deviseMonetaireSure(currency),
-    currencyDisplay: "code",
-    maximumFractionDigits: 2,
-  }).format(montantMonetaireSur(value));
+  formaterMontantAssocie(value, currency, false);
 
 const formaterMonnaieCompacte = (value, currency = "EUR") =>
-  new Intl.NumberFormat("fr-FR", {
-    style: "currency",
-    currency: deviseMonetaireSure(currency),
-    currencyDisplay: "code",
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(montantMonetaireSur(value));
+  formaterMontantAssocie(value, currency, true);
 
 const MOTIFS_PRET = [
   "Urgence familiale",
@@ -712,6 +699,9 @@ export default function App() {
         treasuryRectifications: true,
       });
       setAssociationLogo('');
+      setDeviseDefaut("EUR");
+      setDeviseInscription("EUR");
+      setDeviseVerrouillee(false);
       return;
     }
     try {
@@ -722,8 +712,12 @@ export default function App() {
         name: parsed?.name || apiSession.associationName || '',
       }));
       if (parsed?.currency) {
-        setDeviseDefaut(parsed.currency);
+        setDeviseDefaut(normaliserDeviseMonetaire(parsed.currency));
         setDeviseVerrouillee(true);
+      } else {
+        setDeviseDefaut("EUR");
+        setDeviseInscription("EUR");
+        setDeviseVerrouillee(false);
       }
       if (parsed?.expectedAmount !== undefined) setMontantAttenduMensuel(Math.max(0, Number(parsed.expectedAmount) || 0));
     } catch {
@@ -783,11 +777,13 @@ export default function App() {
   const [moisParMembre, setMoisParMembre] = useState({});
   const [encaissementModal, setEncaissementModal] = useState(null);
   const [correctionModal, setCorrectionModal] = useState(null);
-  const [deviseDefaut, setDeviseDefaut] = useState(() => {
-    return '';
-  });
+  const [deviseDefaut, setDeviseDefaut] = useState(() =>
+    lireDeviseAssociation(apiSession) || "EUR"
+  );
   const [deviseVerrouillee, setDeviseVerrouillee] = useState(false);
-  const [deviseInscription, setDeviseInscription] = useState('EUR');
+  const [deviseInscription, setDeviseInscription] = useState(() =>
+    lireDeviseAssociation(apiSession) || 'EUR'
+  );
   const [historiqueCotisations, setHistoriqueCotisations] = useState([]);
   const [treasuryCorrections, setTreasuryCorrections] = useState([]);
   const [montantAttenduMensuel, setMontantAttenduMensuel] = useState(COTISATION_MENSUELLE);
@@ -935,7 +931,7 @@ export default function App() {
         address: actuel.address || '',
         phone: actuel.phone || '',
         country: actuel.country || 'France',
-        currency: actuel.currency || deviseDefaut,
+        currency: normaliserDeviseMonetaire(actuel.currency || deviseDefaut, "EUR"),
         contribution: montant,
         accounts: {
           president: { email: comptes.president || apiSession?.loginId || '', password: '' },
@@ -960,7 +956,7 @@ export default function App() {
       ...associationSettingsDraft,
       name: associationSettingsDraft.name.trim(),
       expectedAmount: montantAttenduMensuel,
-      currency: deviseDefaut,
+      currency: normaliserDeviseMonetaire(deviseDefaut, "EUR"),
       updatedAt: new Date().toISOString(),
     };
     try {
@@ -987,6 +983,10 @@ export default function App() {
           secretaire: { email: comptes.secretaire || '', password: '' },
         },
       });
+      const currencyAppliquee = normaliserDeviseMonetaire(payload.currency, "EUR");
+      setDeviseDefaut(currencyAppliquee);
+      setDeviseInscription(currencyAppliquee);
+      ecrireDeviseAssociation(apiSession, currencyAppliquee, localStorage);
       setDeviseVerrouillee(true);
       showToast('Paramètres de l’association active enregistrés');
     } catch {
@@ -1384,23 +1384,47 @@ export default function App() {
       try {
         const response = await axios.get(`${API}/api/association/currency`);
         if (!actif) return;
-        const currency = String(response.data?.currency || "EUR").trim().toUpperCase();
+        const currency = normaliserDeviseMonetaire(response.data?.currency, "EUR");
         setDeviseDefaut(currency);
         setDeviseInscription(currency);
         setDeviseVerrouillee(Boolean(response.data?.locked));
-        const settingsKey = associationSettingsStorageKey(apiSession);
-        if (settingsKey) {
-          const parsed = JSON.parse(localStorage.getItem(settingsKey) || "{}");
-          localStorage.setItem(settingsKey, JSON.stringify({ ...parsed, currency }));
-        }
+        ecrireDeviseAssociation(apiSession, currency, localStorage, false);
       } catch {
         if (!actif) return;
-        setDeviseDefaut((current) => current || "EUR");
+        setDeviseDefaut((current) => normaliserDeviseMonetaire(current, "EUR"));
       }
     };
     synchroniserDevise();
+    const onCurrencyChanged = (event) => {
+      const detail = event?.detail || {};
+      if (
+        !detail.associationId ||
+        String(detail.associationId) !== String(apiSession.associationId || "")
+      ) return;
+      const currency = normaliserDeviseMonetaire(detail.currency, "EUR");
+      setDeviseDefaut(currency);
+      setDeviseInscription(currency);
+      setDeviseVerrouillee(true);
+      ecrireDeviseAssociation(apiSession, currency, localStorage, false);
+    };
+    const onStorageChanged = (event) => {
+      const key = associationSettingsStorageKey(apiSession);
+      if (event.key !== key) return;
+      try {
+        const parsed = JSON.parse(event.newValue || "null");
+        if (parsed?.currency) {
+          const currency = normaliserDeviseMonetaire(parsed.currency, "EUR");
+          setDeviseDefaut(currency);
+          setDeviseInscription(currency);
+        }
+      } catch {}
+    };
+    window.addEventListener("muziki:association-currency-changed", onCurrencyChanged);
+    window.addEventListener("storage", onStorageChanged);
     return () => {
       actif = false;
+      window.removeEventListener("muziki:association-currency-changed", onCurrencyChanged);
+      window.removeEventListener("storage", onStorageChanged);
     };
   }, [apiSession?.accessToken, apiSession?.associationId]);
 
@@ -1811,18 +1835,13 @@ export default function App() {
     envoyerNotificationsPaiement(nomMembre, montantNum, anneeNum, modePaiement);
   };
   const changerDeviseAccueil = (nouvelleDevise) => {
-    const dev = String(nouvelleDevise || 'EUR').toUpperCase();
+    const dev = normaliserDeviseMonetaire(nouvelleDevise, 'EUR');
     setDeviseDefaut(dev);
+    setDeviseVerrouillee(true);
     if (typeof setDeviseInscription === 'function') {
       setDeviseInscription(dev);
     }
-    try {
-      const settingsKey = associationSettingsStorageKey(apiSession);
-      if (settingsKey) {
-        const parsed = JSON.parse(localStorage.getItem(settingsKey) || '{}');
-        localStorage.setItem(settingsKey, JSON.stringify({ ...(parsed || {}), currency: dev }));
-      }
-    } catch {}
+    ecrireDeviseAssociation(apiSession, dev, localStorage);
     if (typeof showToast === 'function') {
       showToast('Devise active : ' + dev);
     }
@@ -3840,7 +3859,7 @@ export default function App() {
                       Devise
                       <select
                         value={deviseDefaut}
-                        onChange={(event) => setDeviseDefaut(event.target.value)}
+                        onChange={(event) => setDeviseDefaut(normaliserDeviseMonetaire(event.target.value, "EUR"))}
                         disabled={deviseVerrouillee && String(apiSession?.role || '').toLowerCase() !== 'super_admin'}
                         title={deviseVerrouillee ? 'Devise verrouillée : seule une modification demandée au Super-Admin est possible.' : 'Choisir la devise de l’association'}
                         style={{ ...inputStyle, opacity: deviseVerrouillee ? 0.72 : 1 }}

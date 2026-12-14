@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
+import { formaterMontantAssocie } from "../utils/currency";
 
 const PAGE_SIZE = 10;
 const REMINDER_DELAY_MS = 24 * 60 * 60 * 1000;
@@ -213,15 +214,7 @@ export default function PresidentMembersMenu({
     }
   };
 
-  const formatMoney = (value) =>
-    new Intl.NumberFormat("fr-FR", {
-      style: "currency",
-      currency: /^[A-Z]{3}$/.test(String(currency).toUpperCase())
-        ? String(currency).toUpperCase()
-        : "EUR",
-      currencyDisplay: "code",
-      maximumFractionDigits: 2,
-    }).format(Number(value) || 0);
+  const formatMoney = (value) => formaterMontantAssocie(value, currency);
 
   const formatDate = (value) => {
     if (!value) return "Date inconnue";

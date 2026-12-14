@@ -1,5 +1,6 @@
 import React from "react";
 import PaginationMembres, { TAILLE_PAGE_MEMBRES } from "./PaginationMembres";
+import { normaliserDeviseMonetaire } from "../utils/currency";
 
 export default function TresorerieModule({
   membresFiltres = [],
@@ -18,6 +19,7 @@ export default function TresorerieModule({
   membres = [],
   absences = [],
 }) {
+  const deviseActive = normaliserDeviseMonetaire(deviseDefaut, "EUR");
   const [ongletActif, setOngletActif] = React.useState("cotisations");
   const anneeCourante = new Date().getFullYear();
   const [filtreSituation, setFiltreSituation] = React.useState("tous");
@@ -107,8 +109,8 @@ export default function TresorerieModule({
 
   const fmt = (v) =>
     typeof formaterMontant === "function"
-      ? formaterMontant(v, deviseDefaut)
-      : `${Number(v || 0).toLocaleString()} ${deviseDefaut}`;
+      ? formaterMontant(v, deviseActive)
+      : `${Number(v || 0).toLocaleString()} ${deviseActive}`;
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
@@ -155,7 +157,7 @@ export default function TresorerieModule({
       loans: prets,
       expenses: depenses,
       balance: Number(soldeCompte) || 0,
-      currency: deviseDefaut,
+      currency: deviseActive,
       monthlyTarget: Number(cotisationMensuelle) || 0,
     };
     window.MUZIKI_FINANCIAL_DATA = financeData;
@@ -170,7 +172,7 @@ export default function TresorerieModule({
     prets,
     depenses,
     soldeCompte,
-    deviseDefaut,
+    deviseActive,
     cotisationMensuelle,
   ]);
 
@@ -337,8 +339,8 @@ export default function TresorerieModule({
                         }}
                       >
                         {typeof formaterMontant === "function"
-                          ? formaterMontant(totalMembre, deviseDefaut)
-                          : `${Number(totalMembre || 0).toLocaleString()} ${deviseDefaut}`}
+                          ? formaterMontant(totalMembre, deviseActive)
+                          : `${Number(totalMembre || 0).toLocaleString()} ${deviseActive}`}
                       </td>
                     </tr>
                   );

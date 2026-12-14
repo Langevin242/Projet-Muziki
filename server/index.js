@@ -18,6 +18,7 @@ import {
   generateNoticePdf,
   NOTICE_PDF_FILENAME,
 } from "./utils/noticePdf.js";
+import { normalizeAssociationCurrency } from "./currency.js";
 
 const { Pool } = pg;
 const app = express();
@@ -817,7 +818,7 @@ app.get("/api/association/currency", async (req, res, next) => {
       "SELECT settings FROM associations WHERE id = $1",
       [req.associationId],
     );
-    const currency = String(result.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    const currency = normalizeAssociationCurrency(result.rows[0]?.settings?.currency, "EUR");
     return res.json({
       currency: /^[A-Z]{3}$/.test(currency) ? currency : "EUR",
       locked: Boolean(result.rows[0]?.settings?.currency),
@@ -855,7 +856,7 @@ app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
   }
   const text = (value) => typeof value === "string" ? value.trim() : "";
   const name = text(body.name);
-  let requestedCurrency = text(body.currency).toUpperCase();
+  let requestedCurrency = normalizeAssociationCurrency(text(body.currency), "EUR");
   const role = String(req.auth.role || "").toLowerCase();
   if (!["super_admin", "superadmin"].includes(role)) {
     try {
@@ -863,7 +864,7 @@ app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
         "SELECT settings FROM associations WHERE id = $1",
         [req.associationId],
       );
-      const currentCurrency = String(current.rows[0]?.settings?.currency || "").trim().toUpperCase();
+      const currentCurrency = normalizeAssociationCurrency(current.rows[0]?.settings?.currency, "");
       if (currentCurrency && requestedCurrency && currentCurrency !== requestedCurrency) {
         return res.status(409).json({ error: "La devise a déjà été choisie et ne peut être modifiée que par le Super-Admin." });
       }
@@ -1050,7 +1051,7 @@ app.post("/api/members/bulk", async (req, res) => {
       "SELECT settings FROM associations WHERE id = $1",
       [req.associationId],
     );
-    const currency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    const currency = normalizeAssociationCurrency(settings.rows[0]?.settings?.currency, "EUR");
     const result = await pool.query(
       `INSERT INTO members (association_id, first_name, last_name, status, details)
        SELECT $1, n.name, 'retard', jsonb_build_object('nom', n.name, 'prenom', '', 'devise', $3)
@@ -1108,8 +1109,8 @@ app.post(["/api/members", "/api/membres"], async (req, res) => {
       "SELECT settings FROM associations WHERE id = $1",
       [req.associationId],
     );
-    const associationCurrency = String(settings.rows[0]?.settings?.currency || "").trim().toUpperCase();
-    if (/^[A-Z]{3}$/.test(associationCurrency)) details.devise = associationCurrency;
+    const associationCurrency = normalizeAssociationCurrency(settings.rows[0]?.settings?.currency, "");
+    if (associationCurrency) details.devise = associationCurrency;
     const result = await pool.query(
       `INSERT INTO members (association_id, first_name, last_name, email, phone, status, details
        ) VALUES ($1, $2, $3, NULLIF($4, ''), NULLIF($5, ''), 'retard', $6::jsonb)
@@ -1159,7 +1160,7 @@ app.put(["/api/members/:id", "/api/membres/:id"], async (req, res) => {
       nom_mere: text(body.nom_mere),
     };
     const settings = await pool.query("SELECT settings FROM associations WHERE id = $1", [req.associationId]);
-    const currency = String(settings.rows[0]?.settings?.currency || oldDetails.devise || "EUR").trim().toUpperCase();
+    const currency = normalizeAssociationCurrency(settings.rows[0]?.settings?.currency || oldDetails.devise, "EUR");
     if (/^[A-Z]{3}$/.test(currency)) details.devise = currency;
     const result = await pool.query(
       `UPDATE members
@@ -2093,7 +2094,7 @@ app.post("/api/messages/reminder", async (req, res) => {
     return res.status(400).json({ error: "Motif de relance invalide." });
   }
   const amount = Number(req.body?.amount);
-  let currency = String(req.body?.currency || "EUR").trim().toUpperCase();
+  let currency = normalizeAssociationCurrency(req.body?.currency, "EUR");
   if (!Number.isFinite(amount) || amount < 0 || amount > 999999999999.99) {
     return res.status(400).json({ error: "Montant de cotisation invalide." });
   }
@@ -2121,7 +2122,7 @@ app.post("/api/messages/reminder", async (req, res) => {
         return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
       }
       const associationResult = await client.query(
-        "SELECT name FROM associations WHERE id = $1",
+        "SELECT name, settings FROM associations WHERE id = $1",
         [req.associationId],
       );
       const memberName = [memberResult.rows[0].first_name, memberResult.rows[0].last_name]
@@ -2130,6 +2131,7 @@ app.post("/api/messages/reminder", async (req, res) => {
         .trim();
       const firstName = String(memberName || recipient.name || "cher membre").split(/\s+/)[0];
       const associationName = String(associationResult.rows[0]?.name || "votre association").trim();
+      currency = normalizeAssociationCurrency(associationResult.rows[0]?.settings?.currency, currency);
       if (!body) {
         body = reasonCode === "cotisation_retard" && amount > 0
           ? `Bonjour ${firstName},\n\nConcernant « Cotisation en retard », le bureau de ${associationName} souhaite vous rappeler que votre cotisation mensuelle de ${amount.toFixed(2)} ${currency} n'est pas à jour. Merci de régulariser cette situation dans les meilleurs délais.\n\nBien cordialement,\nLe bureau de ${associationName}`
@@ -2334,8 +2336,7 @@ async function ensureAssociationBankAccounts(db, associationId) {
     [associationId],
   );
   if (!association.rowCount) return;
-  const requestedCurrency = String(association.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
-  const currency = /^[A-Z]{3}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
+  const currency = normalizeAssociationCurrency(association.rows[0]?.settings?.currency, "EUR");
   await db.query(
     `INSERT INTO public.association_bank_accounts
        (association_id, account_code, label, currency)
@@ -2827,7 +2828,7 @@ app.get("/api/depenses", async (req, res) => {
 app.post("/api/depenses", requireTreasurer, async (req, res) => {
   const motif = String(req.body?.motif || "").trim();
   const montant = Number(req.body?.montant ?? req.body?.amount);
-  let devise = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  let devise = normalizeAssociationCurrency(req.body?.devise || req.body?.currency, "EUR");
   const bankAccountCode = String(req.body?.bankAccountCode || "compte_courant").trim();
   const date = req.body?.date ? new Date(req.body.date) : new Date();
   if (!motif || motif.length > 500 || !Number.isFinite(montant) || montant <= 0 ||
@@ -2840,8 +2841,8 @@ app.post("/api/depenses", requireTreasurer, async (req, res) => {
       "SELECT settings FROM associations WHERE id = $1",
       [req.associationId],
     );
-    const associationCurrency = String(settings.rows[0]?.settings?.currency || "").trim().toUpperCase();
-    if (/^[A-Z]{3}$/.test(associationCurrency)) devise = associationCurrency;
+    const associationCurrency = normalizeAssociationCurrency(settings.rows[0]?.settings?.currency, "");
+    if (associationCurrency) devise = associationCurrency;
     const result = await pool.query(
       `INSERT INTO public.transactions
            (association_id, kind, category, description, amount, currency, occurred_at,
@@ -2871,7 +2872,7 @@ app.get("/api/association/contribution", async (req, res) => {
     const contribution = Number(result.rows[0]?.settings?.contribution);
     return res.json({
       contribution: Number.isFinite(contribution) && contribution >= 0 ? contribution : 0,
-      currency: String(result.rows[0]?.settings?.currency || "EUR").toUpperCase(),
+      currency: normalizeAssociationCurrency(result.rows[0]?.settings?.currency, "EUR"),
     });
   } catch (error) {
     console.error("Could not load contribution target:", error.message);
@@ -2970,7 +2971,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
   const operation = String(req.body?.operation || "").trim().toLowerCase();
   const operationAmount = Number(req.body?.amount);
   const reason = String(req.body?.reason || "").trim();
-  const currency = String(req.body?.currency || "EUR").trim().toUpperCase();
+  let currency = normalizeAssociationCurrency(req.body?.currency, "EUR");
   const hasRequestedAmount = req.body?.newAmount !== undefined
     && Number.isFinite(requestedAmount)
     && requestedAmount >= 0
@@ -3007,6 +3008,12 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(404).json({ error: "Membre introuvable dans cette association." });
     }
+
+    const associationSettings = await client.query(
+      "SELECT settings FROM associations WHERE id = $1",
+      [req.associationId],
+    );
+    currency = normalizeAssociationCurrency(associationSettings.rows[0]?.settings?.currency, currency);
 
     let beforeAmount;
     let category = "mensuelle";
@@ -3167,7 +3174,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
 app.post("/api/cotisations", requireTreasurer, async (req, res) => {
   const memberId = String(req.body?.membreId || req.body?.memberId || "").trim();
   const amount = Number(req.body?.montant ?? req.body?.amount);
-  let currency = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  let currency = normalizeAssociationCurrency(req.body?.devise || req.body?.currency, "EUR");
   const mode = String(req.body?.mode || "especes").trim().toLowerCase();
   const type = String(req.body?.type || "mensuelle").trim().toLowerCase();
   const reference = String(req.body?.reference || "").trim().slice(0, 255);
@@ -3230,8 +3237,8 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
       "SELECT settings FROM associations WHERE id = $1",
       [req.associationId],
     );
-    const associationCurrency = String(settings.rows[0]?.settings?.currency || "").trim().toUpperCase();
-    if (/^[A-Z]{3}$/.test(associationCurrency)) currency = associationCurrency;
+    const associationCurrency = normalizeAssociationCurrency(settings.rows[0]?.settings?.currency, "");
+    if (associationCurrency) currency = associationCurrency;
     const receiptReference = `REC-${encaissementAt.toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const result = await pool.query(
       `INSERT INTO contributions
@@ -3376,14 +3383,14 @@ app.post("/api/prets", async (req, res) => {
       "SELECT settings FROM associations WHERE id = $1",
       [req.associationId],
     );
-    const currency = String(settings.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+    const currency = normalizeAssociationCurrency(settings.rows[0]?.settings?.currency, "EUR");
     const item = {
       id: Date.now().toString(),
       association_id: scoped.assocId,
       created_at: new Date().toISOString(),
       ...safeBody,
-      devise: /^[A-Z]{3}$/.test(currency) ? currency : "EUR",
-      currency: /^[A-Z]{3}$/.test(currency) ? currency : "EUR",
+      devise: normalizeAssociationCurrency(currency, "EUR"),
+      currency: normalizeAssociationCurrency(currency, "EUR"),
     };
     scoped.bucket.prets.unshift(item);
     return res.status(201).json(item);

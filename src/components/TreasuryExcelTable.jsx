@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { formaterMontantAssocie, normaliserDeviseMonetaire } from "../utils/currency";
 
 const normaliser = (value) => String(value || "").trim().toLowerCase();
 
@@ -89,10 +90,7 @@ export default function TreasuryExcelTable({
   const [includeTestE2E, setIncludeTestE2E] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [pageTableau, setPageTableau] = useState(1);
-  const deviseDemandee = String(devise || "").toUpperCase();
-  const deviseActive = /^[A-Z]{3}$/.test(deviseDemandee)
-    ? deviseDemandee
-    : "EUR";
+  const deviseActive = normaliserDeviseMonetaire(devise, "EUR");
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -405,9 +403,7 @@ export default function TreasuryExcelTable({
     try {
       const XLSX = await import("xlsx");
       const workbook = XLSX.utils.book_new();
-      const moneyFormat = deviseActive === "EUR"
-        ? '#,##0.00 [$€-40C]'
-        : `#,##0.00 "${deviseActive}"`;
+      const moneyFormat = `#,##0.00 "${deviseActive}"`;
       const summaryHeader = ["Membre", "Dette à date", "Statut", "Cotisations mensuelles", "Total cotisé", "Action / Observation"];
       const summaryRows = lignesSansE2E.map((ligne) => [
         ligne.nom,

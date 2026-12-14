@@ -3,6 +3,7 @@ import express from "express";
 import { mailConfig } from "./registration.js";
 import cryptoNode from "node:crypto";
 import { queryLoginHistory } from "./loginHistory.js";
+import { normalizeAssociationCurrency } from "./currency.js";
 
 const emailPattern = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/i;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -441,15 +442,15 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
       }
       for (const correction of correctionResult.rows) {
         add(correction.created_at, "Audit & Finances", "Rectification financière sensible",
-          `${correction.member_name} · ${correction.before_amount} → ${correction.after_amount} ${correction.currency} · ${correction.reason} · ${correction.corrected_by_name || ""}`,
+          `${correction.member_name} · ${correction.before_amount} → ${correction.after_amount} ${normalizeAssociationCurrency(correction.currency, "EUR")} · ${correction.reason} · ${correction.corrected_by_name || ""}`,
           "CRITIQUE");
       }
       for (const currencyChange of currencyResult.rows) {
         const metadata = currencyChange.metadata && typeof currencyChange.metadata === "object"
           ? currencyChange.metadata
           : {};
-        const oldCurrency = String(metadata.old_currency || "").trim().toUpperCase();
-        const newCurrency = String(metadata.new_currency || currencyChange.currency || "").trim().toUpperCase();
+        const oldCurrency = normalizeAssociationCurrency(metadata.old_currency, "");
+        const newCurrency = normalizeAssociationCurrency(metadata.new_currency || currencyChange.currency, "");
         const author = String(metadata.author?.name || currencyChange.actor_name || "Super-Admin").trim();
         add(currencyChange.created_at, "Compte & Rôles", "Devise de l'association modifiée",
           `${oldCurrency || "—"} → ${newCurrency || "—"} · Auteur : ${author} · ${currencyChange.actor_role || "super_admin"}`,
@@ -481,9 +482,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
           name: association.name,
           created_at: association.created_at,
           updated_at: association.updated_at,
-          currency: /^[A-Z]{3}$/.test(String(association.settings?.currency || "").trim().toUpperCase())
-            ? String(association.settings.currency).trim().toUpperCase()
-            : "EUR",
+          currency: normalizeAssociationCurrency(association.settings?.currency, "EUR"),
           is_test: isTestAssociation(association, users),
         },
         roles: users,
@@ -499,7 +498,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
 
   router.patch("/associations/:associationId/currency", async (req, res, next) => {
     const associationId = String(req.params.associationId || "");
-    const currency = String(req.body?.currency || "").trim().toUpperCase();
+    const currency = normalizeAssociationCurrency(req.body?.currency, "");
     if (!uuidPattern.test(associationId)) {
       return res.status(400).json({ error: "Identifiant d'association invalide." });
     }
@@ -521,11 +520,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
       }
 
       const association = associationResult.rows[0];
-      const oldCurrency = /^[A-Z]{3}$/.test(
-        String(association.settings?.currency || "").trim().toUpperCase(),
-      )
-        ? String(association.settings.currency).trim().toUpperCase()
-        : "EUR";
+      const oldCurrency = normalizeAssociationCurrency(association.settings?.currency, "EUR");
 
       if (oldCurrency === currency) {
         await client.query("COMMIT");

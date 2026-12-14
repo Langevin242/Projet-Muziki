@@ -1,4 +1,5 @@
 import { resolveMuzikiLogoSrc, getExternalEmailLogoUrl } from "./logoHelper.js";
+import { normaliserDeviseMonetaire } from "./currency.js";
 
 export const DEFAULT_BRAND_THEME = {
   primaryColor: "#1d4ed8",
@@ -59,6 +60,7 @@ export function getCourrierHeaderData(association = {}, options = {}) {
 // Modele 1 : Courrier / Bilan convivial (tutoiement, Cher membre [Prénom], signature tresorier)
 export function buildConvivialBilanMessage(member = {}, association = {}, meta = {}) {
   const safeMember = member && typeof member === "object" ? member : {};
+  const safeAsso = association && typeof association === "object" ? association : {};
   const safeMeta = meta && typeof meta === "object" ? meta : {};
   const firstName = cleanText(safeMember.prenom || safeMember.firstName, "membre");
   const phone = cleanText(safeMember.telephone || safeMember.phone, "");
@@ -71,6 +73,10 @@ export function buildConvivialBilanMessage(member = {}, association = {}, meta =
   const yearTotal = Number.isFinite(yearNum) ? yearNum.toFixed(2) : "0.00";
   const generalTotal = Number.isFinite(generalNum) ? generalNum.toFixed(2) : "0.00";
   const yearLabel = cleanText(safeMeta.yearLabel, "2026");
+  const currency = normaliserDeviseMonetaire(
+    safeMeta.currency || safeMeta.devise || safeAsso.currency || safeAsso.devise,
+    "EUR",
+  );
 
   const header = getCourrierHeaderData(association, safeMeta);
   const contactLine = [phone, address].filter(Boolean).join(" - ");
@@ -82,8 +88,8 @@ export function buildConvivialBilanMessage(member = {}, association = {}, meta =
     `Cher membre ${firstName},`,
     "",
     "Je te partage ton point de situation à jour auprès de la trésorerie :",
-    `- Total versé (${yearLabel}) : ${yearTotal} EUR`,
-    `- Cumul général : ${generalTotal} EUR`,
+    `- Total versé (${yearLabel}) : ${yearTotal} ${currency}`,
+    `- Cumul général : ${generalTotal} ${currency}`,
     contactLine ? `- Coordonnées enregistrées : ${contactLine}` : "",
     "",
     "Si tu as la moindre question ou un ajustement à signaler, fais-moi signe directement. Merci beaucoup pour ta participation et ta confiance !",

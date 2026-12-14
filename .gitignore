@@ -21,6 +21,7 @@
 !server/treasury.integration.test.js
 !server/package-lock.json
 !server/superAdmin.js
+!server/currency.js
 !server/superAdmin.test.js
 !server/utils/
 !server/utils/noticePdf.js
@@ -52,6 +53,11 @@ Check-MuzikiBankLink.ps1
 !src/legalInformation.js
 !src/legalInformation.test.js
 !src/muzikiThemes.css
+!src/context/
+!src/context/CurrencyContext.jsx
+!src/utils/
+!src/utils/currency.js
+!src/currency.test.js
 
 dist/
 .muziki_backups/
