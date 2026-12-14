@@ -418,10 +418,12 @@ export function CoucheInstallationMuziki() {
                     onChange={(e) => setFormInstall((p) => ({ ...p, devise: e.target.value }))}
                     style={{ width: "100%", padding: "7px 10px", borderRadius: "8px", border: "1px solid #cbd5e1", marginTop: "3px", background: "#fff", boxSizing: "border-box" }}
                   >
-                    <option value="EUR">EUR ()</option>
-                    <option value="CDF">CDF (FC)</option>
-                    <option value="USD">USD ($)</option>
-                    <option value="XAF">XAF (FCFA)</option>
+                    <option value="EUR">EUR</option>
+                    <option value="CDF">CDF</option>
+                    <option value="USD">USD</option>
+                    <option value="GBP">GBP</option>
+                    <option value="XAF">XAF</option>
+                    <option value="XOF">XOF</option>
                   </select>
                 </label>
               </div>

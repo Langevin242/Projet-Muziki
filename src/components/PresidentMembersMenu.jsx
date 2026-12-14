@@ -216,9 +216,10 @@ export default function PresidentMembersMenu({
   const formatMoney = (value) =>
     new Intl.NumberFormat("fr-FR", {
       style: "currency",
-      currency: ["EUR", "USD", "GBP", "XAF", "CDF"].includes(String(currency).toUpperCase())
+      currency: /^[A-Z]{3}$/.test(String(currency).toUpperCase())
         ? String(currency).toUpperCase()
         : "EUR",
+      currencyDisplay: "code",
       maximumFractionDigits: 2,
     }).format(Number(value) || 0);
 

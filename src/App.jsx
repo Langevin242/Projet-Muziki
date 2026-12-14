@@ -25,6 +25,7 @@ import {
 import RoleModuleOverview from "./components/RoleModuleOverview";
 import SuperAdmin from "./components/SuperAdmin";
 import TreasuryExcelTable from "./components/TreasuryExcelTable";
+import BankAccountsPanel from "./components/BankAccountsPanel";
 import AssociationMessaging from "./components/AssociationMessaging";
 import PresidentMembersMenu from "./components/PresidentMembersMenu";
 import MentionsConfidentialiteModal from "./components/MentionsConfidentialiteModal";
@@ -95,20 +96,30 @@ const associationLogoStorageKey = (session) =>
       ? `muziki_association_logo_${encodeURIComponent(session.associationName)}`
       : null;
 
+const deviseMonetaireSure = (currency) => {
+  const normalized = String(currency || "").trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(normalized) ? normalized : "EUR";
+};
+const montantMonetaireSur = (value) => {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : 0;
+};
 const formaterMonnaie = (value, currency = "EUR") =>
   new Intl.NumberFormat("fr-FR", {
     style: "currency",
-    currency: ["EUR", "USD", "GBP", "XAF", "CDF"].includes(currency) ? currency : "EUR",
+    currency: deviseMonetaireSure(currency),
+    currencyDisplay: "code",
     maximumFractionDigits: 2,
-  }).format(Number(value) || 0);
+  }).format(montantMonetaireSur(value));
 
 const formaterMonnaieCompacte = (value, currency = "EUR") =>
   new Intl.NumberFormat("fr-FR", {
     style: "currency",
-    currency: ["EUR", "USD", "GBP", "XAF", "CDF"].includes(currency) ? currency : "EUR",
+    currency: deviseMonetaireSure(currency),
+    currencyDisplay: "code",
     notation: "compact",
     maximumFractionDigits: 1,
-  }).format(Number(value) || 0);
+  }).format(montantMonetaireSur(value));
 
 const MOTIFS_PRET = [
   "Urgence familiale",
@@ -839,6 +850,7 @@ export default function App() {
   const [depMotif, setDepMotif] = useState('');
   const [depMotifDetail, setDepMotifDetail] = useState('');
   const [depMontant, setDepMontant] = useState('');
+  const [depCompteBancaire, setDepCompteBancaire] = useState('compte_courant');
 
   const [pretNom, setPretNom] = useState('');
   const [pretMontant, setPretMontant] = useState('');
@@ -1592,8 +1604,8 @@ export default function App() {
       showToast('Le retrait ne peut pas rendre le solde négatif.');
       return;
     }
-    if (reason.length < 3) {
-      showToast('Le motif de rectification est obligatoire.');
+    if (reason.length < 10) {
+      showToast('Le motif de rectification doit contenir au moins 10 caractères.');
       return;
     }
     try {
@@ -1833,6 +1845,7 @@ export default function App() {
         bankName: String(detailsPaiement.bankName || '').trim(),
         chequeHolder: String(detailsPaiement.chequeHolder || '').trim(),
         chequeDate: String(detailsPaiement.chequeDate || '').trim(),
+        bankAccountCode: String(detailsPaiement.bankAccountCode || 'compte_courant'),
       });
       const moisCourant = MOIS_LISTE[new Date().getMonth()];
       setMoisParMembre((prev) => {
@@ -2020,12 +2033,14 @@ export default function App() {
         motif: motifFinal,
         montant: mt,
         devise: deviseDefaut,
+        bankAccountCode: depCompteBancaire,
       });
       tracerAudit('DEPENSE', `-${Number(mt).toLocaleString()} ${deviseDefaut} pour "${motifFinal}"`);
       showToast('Depense enregistree');
       setDepMotif('');
       setDepMotifDetail('');
       setDepMontant('');
+      setDepCompteBancaire('compte_courant');
       chargerDonnees();
     } catch (err) {
       notifierErreurApi(err, 'Erreur ajout depense', showToast);
@@ -2372,24 +2387,33 @@ export default function App() {
   const caisseEspeces = dashboard ? (Number(dashboard.caisseEspeces) || 0) : 0;
   const chequesEnPortefeuille = dashboard ? (Number(dashboard.chequesEnPortefeuille) || 0) : 0;
   const caisseActivite = dashboard ? (Number(dashboard.caisseActivite) || 0) : 0;
-  const resteNetEstime = Math.max(0, soldeCompte - totalPretsEnCours);
   const tauxRecouvrementPct =
     membres.length > 0 ? Math.round((membresAJour.length / membres.length) * 100) : 0;
 
   const fluxMensuelAttendu = membres.length * montantAttenduMensuel;
+  const soldeBancaireConsolide = soldeCompte + soldeEpargne;
   const activiteFinanciereDisponible =
-    membres.length > 0 &&
-    (historiqueCotisations.length > 0 || totalCotisationsGlobales > 0 || soldeCompte !== 0 || prets.length > 0 || depenses.length > 0);
+    (Boolean(dashboard?.soldesRepriseDefinis) && soldeBancaireConsolide !== 0)
+    || (
+      membres.length > 0
+      && (
+        historiqueCotisations.length > 0
+        || totalCotisationsGlobales > 0
+        || soldeBancaireConsolide !== 0
+        || prets.length > 0
+        || depenses.length > 0
+      )
+    );
   const projection30j = activiteFinanciereDisponible
     ? Math.max(0, Math.round(
-        (Number(soldeCompte) || 0) +
+        soldeBancaireConsolide +
           (Number(fluxMensuelAttendu) || 0) * ((Number(tauxRecouvrementPct) || 0) / 100) -
           (Number(totalPretsEnCours) || 0) * 0.25,
       ))
     : 0;
   const projectionSimulee30j = activiteFinanciereDisponible
     ? Math.max(0, Math.round(
-        (Number(soldeCompte) || 0) +
+        soldeBancaireConsolide +
           (Number(fluxMensuelAttendu) || 0) * ((Number(simRecouvrementPct) || 0) / 100) +
           (Number(simAjustementCaisse) || 0) -
           (Number(totalPretsEnCours) || 0) * 0.25,
@@ -2431,11 +2455,11 @@ export default function App() {
       '',
       `*SYNTHESE TRESORERIE*`,
       `- Solde du compte : ${activiteFinanciereDisponible ? `${soldeCompte.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
+      `- Compte épargne : ${formaterMonnaie(soldeEpargne, deviseDefaut)}`,
       `- Projection 30j : ${indicateurProjection}${activiteFinanciereDisponible ? ` (Indice ${scoreSanteFinanciere}/100)` : ''}`,
       `- Taux de recouvrement : ${membres.length > 0 ? `${tauxRecouvrementPct}% (${membresAJour.length}/${membres.length})` : 'Aucun membre'}`,
       `- Total cotisations membres : ${activiteFinanciereDisponible ? `${totalCotisationsGlobales.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
       `- Prets / dettes en cours : ${prets.length > 0 ? `${prets.length} - ${totalPretsEnCours.toLocaleString()} ${deviseDefaut}` : 'Aucun engagement'}`,
-      `- Reste net hors prets : ${activiteFinanciereDisponible ? `${resteNetEstime.toLocaleString()} ${deviseDefaut}` : 'Aucune donnée'}`,
       `- Depenses enregistrees : ${depenses.length > 0 ? `${depenses.length} - ${totalDepensesEnCours.toLocaleString()} ${deviseDefaut}` : 'Aucune dépense'}`,
       '',
       `*DETAIL COTISATIONS PAR MEMBRE*`,
@@ -3595,6 +3619,7 @@ export default function App() {
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               tickerItems={[
                 { key: 'treasury-summary', label: `Trésorerie · ${formaterMonnaie(soldeCompte, deviseDefaut)} · recouvrement ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
+                { key: 'savings-summary', label: `Compte épargne · ${formaterMonnaie(soldeEpargne, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
                 { key: 'members-summary', label: `Membres · ${membres.length} inscrits · ${membresAJour.length} à jour · ${membresNonAJour.length} en retard`, onClick: () => naviguer('president', 'dashboard') },
                 { key: 'governance-summary', label: `Gouvernance / ODJ & PV · ${ordresDuJour.length} ODJ · ${comptesRendus.length} PV`, onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'documents-summary', label: `Documents / Validations · ${docs.length} document(s) · ${unreadMessages.length} validation(s)`, onClick: () => naviguer('president', 'odj_pv') },
@@ -3896,6 +3921,7 @@ export default function App() {
                         <option value="USD">USD</option>
                         <option value="GBP">GBP</option>
                         <option value="XAF">XAF</option>
+                        <option value="XOF">XOF</option>
                         <option value="CDF">CDF</option>
                       </select>
                     </label>
@@ -4163,16 +4189,16 @@ export default function App() {
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               tickerItems={[
                 { key: 'solde', label: `Solde : ${activiteFinanciereDisponible ? formaterMonnaie(soldeCompte, deviseDefaut) : 'Aucune donnée'}`, onClick: () => naviguer('tresorier', 'dashboard_tresorier') },
+                { key: 'epargne', label: `Compte épargne : ${formaterMonnaie(soldeEpargne, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'dashboard_tresorier') },
                 { key: 'recouvrement', label: `Recouvrement : ${indicateurRecouvrement}`, onClick: () => naviguer('tresorier', 'cotisations') },
                 { key: 'prets', label: `Prêts actifs : ${prets.length} · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'prets') },
                 { key: 'depenses', label: `Dépenses : ${depenses.length} · ${formaterMonnaie(totalDepensesEnCours, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'prets') },
-                { key: 'reste', label: `Reste net : ${formaterMonnaie(resteNetEstime, deviseDefaut)}`, onClick: () => naviguer('tresorier', 'dashboard_tresorier') },
                 { key: 'messages', label: `${unreadMessages.length} notification(s)`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : () => naviguer('tresorier', 'cotisations') },
               ]}
               metrics={[
                 { label: 'Solde du compte', value: formaterMonnaieCompacte(soldeCompte, deviseDefaut), exact: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.tresorier.text, background: colors.tresorier.bg },
                 { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
-                { label: 'Reste net', value: formaterMonnaieCompacte(resteNetEstime, deviseDefaut), exact: formaterMonnaie(resteNetEstime, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
+                { label: 'Compte épargne', value: formaterMonnaieCompacte(soldeEpargne, deviseDefaut), exact: formaterMonnaie(soldeEpargne, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
                 { label: 'Dépenses', value: formaterMonnaieCompacte(totalDepensesEnCours, deviseDefaut), exact: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
                 { label: 'Membres à jour', value: `${membresAJour.length} / ${membres.length}`, exact: `${membresAJour.length} membre(s) à jour sur ${membres.length}`, color: '#059669', background: '#ecfdf5' },
                 { label: 'Prêts actifs', value: prets.length, exact: `${prets.length} prêt(s) · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, color: '#d97706', background: '#fffbeb' },
@@ -4181,7 +4207,7 @@ export default function App() {
                 {
                   key: 'pilotage',
                   title: 'Pilotage et projection',
-                  description: `Solde : ${formaterMonnaie(soldeCompte, deviseDefaut)} • Recouvrement : ${indicateurRecouvrement} • Reste net : ${formaterMonnaie(resteNetEstime, deviseDefaut)} • Projection 30 jours : ${indicateurProjection}.`,
+                  description: `Compte courant : ${formaterMonnaie(soldeCompte, deviseDefaut)} • Compte épargne : ${formaterMonnaie(soldeEpargne, deviseDefaut)} • Recouvrement : ${indicateurRecouvrement} • Projection 30 jours : ${indicateurProjection}.`,
                 },
                 { key: 'cotisations', title: 'Cotisations et encaissements', description: 'Suivi des membres, paiements, reçus et tableaux annuels.', actionLabel: 'Ouvrir les cotisations', onClick: () => naviguer('tresorier', 'cotisations') },
                 { key: 'engagements', title: 'Prêts, dettes et dépenses', description: 'Gestion des engagements, dépenses et contrôles de caisse.', actionLabel: 'Ouvrir prêts et dépenses', onClick: () => naviguer('tresorier', 'prets') },
@@ -4200,7 +4226,17 @@ export default function App() {
                 },
                 { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Communiquer avec les membres et les autres rôles du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
+              onOpenSettings={() => naviguer('tresorier', 'dashboard_tresorier')}
             >
+              {sousPage === 'dashboard_tresorier' && (
+                <BankAccountsPanel
+                  apiUrl={API}
+                  currency={deviseDefaut}
+                  onChanged={chargerDonnees}
+                  onAudit={tracerAudit}
+                  showToast={showToast}
+                />
+              )}
               {sousPage === 'messagerie' && (
                 <div style={{ ...cardStyle, borderLeft: '4px solid #16a34a' }}>
                   <h3 style={{ margin: '0 0 4px', color: '#15803d', fontSize: 16 }}>
@@ -4269,6 +4305,7 @@ export default function App() {
                   paymentContext: 'Cotisation mensuelle',
                   paymentContextType: 'mensuelle',
                   paymentContextDetail: '',
+                  bankAccountCode: 'compte_courant',
                   encaissementAt: maintenantPourInputLocal(),
                   chequeNumber: '',
                   bankName: '',
@@ -4395,8 +4432,17 @@ export default function App() {
                     style={inputStyle}
                     required
                   />
+                  <select
+                    value={depCompteBancaire}
+                    onChange={(e) => setDepCompteBancaire(e.target.value)}
+                    style={inputStyle}
+                    aria-label="Compte bancaire débité"
+                  >
+                    <option value="compte_courant">Compte courant / chèque</option>
+                    <option value="compte_epargne">Compte épargne</option>
+                  </select>
                   <button type="submit" style={btnPrimary('#dc2626')}>
-                    Deduire de la caisse
+                    Déduire du compte sélectionné
                   </button>
                 </form>
 
@@ -6498,7 +6544,7 @@ export default function App() {
               </button>
               <button
                 type="submit"
-                disabled={String(correctionModal.reason || "").trim().length < 3}
+                disabled={String(correctionModal.reason || "").trim().length < 10}
                 style={{ padding: '8px 14px', borderRadius: 8, border: 0, background: '#b45309', color: '#fff', fontWeight: 800, cursor: 'pointer' }}
               >
                 Enregistrer et notifier le Président
@@ -6541,6 +6587,17 @@ export default function App() {
               <option value="carte">Carte</option>
               <option value="mobile">Paiement mobile</option>
               <option value="autre">Autre</option>
+            </select>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
+              Compte bancaire cible
+            </label>
+            <select
+              value={encaissementModal.bankAccountCode || 'compte_courant'}
+              onChange={(e) => setEncaissementModal((prev) => ({ ...prev, bankAccountCode: e.target.value }))}
+              style={{ ...inputStyle, marginBottom: '10px' }}
+            >
+              <option value="compte_courant">Compte courant / chèque</option>
+              <option value="compte_epargne">Compte épargne</option>
             </select>
             <label style={{ display: 'block', fontSize: '12px', fontWeight: '600', color: '#334155', marginBottom: '4px' }}>
               Somme encaissee

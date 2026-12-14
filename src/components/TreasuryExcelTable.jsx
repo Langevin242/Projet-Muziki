@@ -90,7 +90,7 @@ export default function TreasuryExcelTable({
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [pageTableau, setPageTableau] = useState(1);
   const deviseDemandee = String(devise || "").toUpperCase();
-  const deviseActive = ["EUR", "USD", "GBP", "XAF", "CDF"].includes(deviseDemandee)
+  const deviseActive = /^[A-Z]{3}$/.test(deviseDemandee)
     ? deviseDemandee
     : "EUR";
 

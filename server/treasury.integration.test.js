@@ -39,6 +39,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "018_message_recipients.sql",
     "021_remove_bank_statement_imports.sql",
     "022_member_reminders.sql",
+    "023_bank_accounts.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }
@@ -625,6 +626,143 @@ test("treasury is association-scoped and corrections stay atomic with notificati
       contributions: 120,
       corrections: -20,
     });
+
+    response = await fetch(`${baseUrl}/api/treasury/bank-accounts/compte_courant/opening-balance`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${memberAToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount: 50, reason: "Reprise autorisée uniquement au bureau" }),
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/treasury/transfers`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretaryToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        fromAccountCode: "compte_courant",
+        toAccountCode: "compte_epargne",
+        amount: 1,
+        reason: "Tentative interdite au Secrétaire",
+      }),
+    });
+    assert.equal(response.status, 403);
+
+    response = await fetch(`${baseUrl}/api/treasury/bank-accounts/compte_courant/opening-balance`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amount: 50, reason: "court" }),
+    });
+    assert.equal(response.status, 400);
+
+    for (const [accountCode, amount] of [
+      ["compte_courant", 50],
+      ["compte_epargne", 20],
+    ]) {
+      response = await fetch(`${baseUrl}/api/treasury/bank-accounts/${accountCode}/opening-balance`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${treasurerToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ amount, reason: `Reprise validée sur relevé pour ${accountCode}` }),
+      });
+      assert.equal(response.status, 200);
+    }
+
+    response = await fetch(`${baseUrl}/api/treasury/transfers`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        fromAccountCode: "compte_courant",
+        toAccountCode: "compte_epargne",
+        amount: 60,
+        reason: "Placement de la trésorerie excédentaire",
+      }),
+    });
+    assert.equal(response.status, 201);
+
+    response = await fetch(`${baseUrl}/api/treasury/transfers`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        fromAccountCode: "compte_epargne",
+        toAccountCode: "compte_courant",
+        amount: 1000,
+        reason: "Tentative de virement supérieur au solde",
+      }),
+    });
+    assert.equal(response.status, 409);
+
+    response = await fetch(`${baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
+    });
+    dashboard = await response.json();
+    assert.equal(dashboard.compteCourant, 80);
+    assert.equal(dashboard.soldeEpargne, 80);
+    assert.equal(dashboard.tresorerieTotal, 160);
+
+    response = await fetch(`${baseUrl}/api/cotisations`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        memberId: member.id,
+        montant: 10,
+        devise: "EUR",
+        mode: "virement",
+        bankAccountCode: "compte_epargne",
+      }),
+    });
+    assert.equal(response.status, 201);
+
+    response = await fetch(`${baseUrl}/api/depenses`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${treasurerToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        motif: "Frais bancaires épargne",
+        montant: 2,
+        devise: "EUR",
+        bankAccountCode: "compte_epargne",
+      }),
+    });
+    assert.equal(response.status, 201);
+
+    response = await fetch(`${baseUrl}/api/dashboard`, {
+      headers: { Authorization: `Bearer ${treasurerToken}` },
+    });
+    dashboard = await response.json();
+    assert.equal(dashboard.compteCourant, 80);
+    assert.equal(dashboard.soldeEpargne, 88);
+    assert.equal(dashboard.sources.contributions, 130);
+    assert.equal(dashboard.sources.corrections, -20);
+
+    response = await fetch(`${baseUrl}/api/treasury/bank-audit`, {
+      headers: { Authorization: `Bearer ${presidentToken}` },
+    });
+    assert.equal(response.status, 200);
+    const bankAudit = await response.json();
+    assert.equal(bankAudit.filter((entry) => entry.action === "SOLDE_INITIAL_REPRISE").length, 2);
+    assert.equal(bankAudit.filter((entry) => entry.action === "VIREMENT_INTERNE").length, 1);
+    assert.equal(bankAudit.filter((entry) => entry.action === "RECTIFICATION_TRESORERIE").length, 2);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     pool.query = originalQuery;

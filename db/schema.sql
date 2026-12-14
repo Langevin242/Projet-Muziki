@@ -18,6 +18,17 @@ CREATE TABLE IF NOT EXISTS associations (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS association_bank_accounts (
+  association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
+  account_code TEXT NOT NULL CHECK (account_code IN ('compte_courant', 'compte_epargne')),
+  label TEXT NOT NULL,
+  currency CHAR(3) NOT NULL,
+  opening_balance NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (association_id, account_code)
+);
+
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
@@ -77,7 +88,11 @@ CREATE TABLE IF NOT EXISTS contributions (
   paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   payment_method TEXT,
   reference TEXT,
-  FOREIGN KEY (member_id, association_id) REFERENCES members (id, association_id)
+  bank_account_code TEXT NOT NULL DEFAULT 'compte_courant'
+    CHECK (bank_account_code IN ('compte_courant', 'compte_epargne')),
+  FOREIGN KEY (member_id, association_id) REFERENCES members (id, association_id),
+  CONSTRAINT contributions_bank_account_fk FOREIGN KEY (association_id, bank_account_code)
+    REFERENCES association_bank_accounts (association_id, account_code)
 );
 
 CREATE TABLE IF NOT EXISTS transactions (
@@ -91,7 +106,52 @@ CREATE TABLE IF NOT EXISTS transactions (
   currency CHAR(3) NOT NULL,
   occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  FOREIGN KEY (member_id, association_id) REFERENCES members (id, association_id)
+  bank_account_code TEXT NOT NULL DEFAULT 'compte_courant'
+    CHECK (bank_account_code IN ('compte_courant', 'compte_epargne')),
+  FOREIGN KEY (member_id, association_id) REFERENCES members (id, association_id),
+  CONSTRAINT transactions_bank_account_fk FOREIGN KEY (association_id, bank_account_code)
+    REFERENCES association_bank_accounts (association_id, account_code)
+);
+
+CREATE TABLE IF NOT EXISTS internal_bank_transfers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
+  from_account_code TEXT NOT NULL,
+  to_account_code TEXT NOT NULL,
+  amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
+  currency CHAR(3) NOT NULL,
+  reason TEXT NOT NULL CHECK (char_length(btrim(reason)) >= 10),
+  created_by UUID,
+  created_by_name TEXT NOT NULL,
+  created_by_role TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (from_account_code IN ('compte_courant', 'compte_epargne')),
+  CHECK (to_account_code IN ('compte_courant', 'compte_epargne')),
+  CHECK (from_account_code <> to_account_code),
+  CONSTRAINT bank_transfers_from_account_fk FOREIGN KEY (association_id, from_account_code)
+    REFERENCES association_bank_accounts (association_id, account_code),
+  CONSTRAINT bank_transfers_to_account_fk FOREIGN KEY (association_id, to_account_code)
+    REFERENCES association_bank_accounts (association_id, account_code),
+  FOREIGN KEY (created_by, association_id) REFERENCES users (id, association_id)
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  association_id UUID NOT NULL REFERENCES associations(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id UUID,
+  account_code TEXT,
+  actor_id UUID,
+  actor_name TEXT NOT NULL,
+  actor_role TEXT NOT NULL,
+  before_amount NUMERIC(14, 2),
+  after_amount NUMERIC(14, 2),
+  currency CHAR(3) NOT NULL,
+  reason TEXT NOT NULL CHECK (char_length(btrim(reason)) >= 10),
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  FOREIGN KEY (actor_id, association_id) REFERENCES users (id, association_id)
 );
 
 CREATE TABLE IF NOT EXISTS minutes (
@@ -127,3 +187,7 @@ CREATE INDEX IF NOT EXISTS transactions_association_idx ON transactions (associa
 CREATE INDEX IF NOT EXISTS minutes_association_idx ON minutes (association_id, meeting_at DESC);
 CREATE INDEX IF NOT EXISTS member_reminder_events_assoc_recipient_idx
   ON member_reminder_events (association_id, recipient_id, sent_at DESC);
+CREATE INDEX IF NOT EXISTS audit_logs_assoc_created_idx
+  ON audit_logs (association_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS bank_transfers_assoc_created_idx
+  ON internal_bank_transfers (association_id, created_at DESC);

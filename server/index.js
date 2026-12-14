@@ -58,6 +58,12 @@ const validMoneyAdjustment = (value) => Number.isFinite(value)
   && value !== 0
   && Math.abs(value) <= 999999999999.99
   && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+const validBankAmount = (value) => Number.isFinite(value)
+  && value >= -9999999999.99
+  && value <= 9999999999.99
+  && Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+const validBankAccountCode = (value) =>
+  ["compte_courant", "compte_epargne"].includes(String(value || "").trim());
 function normalizeOrigin(value) {
   try {
     const url = new URL(String(value || "").trim());
@@ -2322,11 +2328,356 @@ app.post("/api/messages/read", async (req, res) => {
   }
 });
 
+async function ensureAssociationBankAccounts(db, associationId) {
+  const association = await db.query(
+    "SELECT settings FROM public.associations WHERE id = $1",
+    [associationId],
+  );
+  if (!association.rowCount) return;
+  const requestedCurrency = String(association.rows[0]?.settings?.currency || "EUR").trim().toUpperCase();
+  const currency = /^[A-Z]{3}$/.test(requestedCurrency) ? requestedCurrency : "EUR";
+  await db.query(
+    `INSERT INTO public.association_bank_accounts
+       (association_id, account_code, label, currency)
+     VALUES
+       ($1, 'compte_courant', 'Compte courant / chèque', $2),
+       ($1, 'compte_epargne', 'Compte épargne', $2)
+     ON CONFLICT (association_id, account_code) DO NOTHING`,
+    [associationId, currency],
+  );
+  await db.query(
+    `UPDATE public.association_bank_accounts
+     SET currency = $2, updated_at = NOW()
+     WHERE association_id = $1 AND currency <> $2`,
+    [associationId, currency],
+  );
+}
+
+async function loadBankAccountBalances(db, associationId) {
+  await ensureAssociationBankAccounts(db, associationId);
+  const result = await db.query(
+    `WITH account_opening AS (
+       SELECT account_code, label, currency, opening_balance
+       FROM public.association_bank_accounts
+       WHERE association_id = $1
+     ), account_flows AS (
+       SELECT
+         o.account_code,
+         o.label,
+         o.currency,
+         o.opening_balance,
+         COALESCE((
+           SELECT SUM(c.amount)
+           FROM public.contributions c
+           WHERE c.association_id = $1
+             AND c.bank_account_code = o.account_code
+             AND c.settlement_status <> 'rejected'
+             AND (c.payment_location = 'bank' OR c.settlement_status = 'deposited')
+         ), 0) AS contribution_flow,
+         COALESCE((
+           SELECT SUM(
+             CASE WHEN t.kind IN ('expense', 'loan') THEN -t.amount ELSE t.amount END
+           )
+           FROM public.transactions t
+           WHERE t.association_id = $1
+             AND t.bank_account_code = o.account_code
+         ), 0) AS transaction_flow,
+         COALESCE((
+           SELECT SUM(
+             CASE
+               WHEN ibt.to_account_code = o.account_code THEN ibt.amount
+               WHEN ibt.from_account_code = o.account_code THEN -ibt.amount
+               ELSE 0
+             END
+           )
+           FROM public.internal_bank_transfers ibt
+           WHERE ibt.association_id = $1
+         ), 0) AS transfer_flow
+       FROM account_opening o
+     )
+     SELECT *,
+            opening_balance + contribution_flow + transaction_flow + transfer_flow +
+              CASE WHEN account_code = 'compte_courant' THEN
+                COALESCE((
+                  SELECT SUM(tc.adjustment_amount)
+                  FROM public.treasury_corrections tc
+                  WHERE tc.association_id = $1
+                ), 0)
+              ELSE 0 END AS balance
+     FROM account_flows
+     ORDER BY account_code`,
+    [associationId],
+  );
+  return result.rows.map((row) => ({
+    accountCode: row.account_code,
+    label: row.label,
+    currency: row.currency,
+    openingBalance: Number(row.opening_balance) || 0,
+    contributions: Number(row.contribution_flow) || 0,
+    transactions: Number(row.transaction_flow) || 0,
+    transfers: Number(row.transfer_flow) || 0,
+    balance: Number(row.balance) || 0,
+  }));
+}
+
+async function notifyPresidentAboutBankOperation(client, req, actor, body) {
+  await client.query(
+    `INSERT INTO public.association_messages
+       (association_id, author_id, author_name, author_role, recipient_type,
+        recipient_id, recipient_role, channel, body)
+     VALUES ($1, $2, $3, $4, 'role', NULL, 'president', 'inter_modules', $5)`,
+    [
+      req.associationId,
+      uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
+      actor.login_id || "Trésorier",
+      actor.role || "tresorier",
+      body,
+    ],
+  );
+}
+
+app.get("/api/treasury/bank-accounts", async (req, res) => {
+  try {
+    return res.json({ accounts: await loadBankAccountBalances(pool, req.associationId) });
+  } catch (error) {
+    console.error("Could not load bank accounts:", error.message);
+    return res.status(500).json({ error: "Impossible de charger les comptes bancaires." });
+  }
+});
+
+app.put("/api/treasury/bank-accounts/:accountCode/opening-balance", requireTreasurer, async (req, res) => {
+  const accountCode = String(req.params.accountCode || "").trim();
+  const rawAmount = req.body?.amount ?? req.body?.newAmount;
+  const amount = Number(rawAmount);
+  const reason = String(req.body?.reason || "").trim();
+  if (rawAmount === null || rawAmount === "" || rawAmount === undefined
+      || !validBankAccountCode(accountCode) || !validBankAmount(amount)) {
+    return res.status(400).json({ error: "Compte ou solde de reprise invalide." });
+  }
+  if (reason.length < 10 || reason.length > 500) {
+    return res.status(400).json({ error: "Le motif du solde de reprise doit contenir au moins 10 caractères." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await ensureAssociationBankAccounts(client, req.associationId);
+    const accountResult = await client.query(
+      `SELECT account_code, label, opening_balance, currency
+       FROM public.association_bank_accounts
+       WHERE association_id = $1 AND account_code = $2
+       FOR UPDATE`,
+      [req.associationId, accountCode],
+    );
+    const account = accountResult.rows[0];
+    if (!account) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Compte bancaire introuvable." });
+    }
+    const oldAmount = Number(account.opening_balance);
+    if (oldAmount === amount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Le solde de reprise n’a pas changé." });
+    }
+    const actorResult = await client.query(
+      `SELECT login_id, role
+       FROM public.users
+       WHERE id = $1 AND association_id = $2 AND is_active = TRUE`,
+      [req.auth?.sub, req.associationId],
+    );
+    const actor = actorResult.rows[0];
+    if (!actor) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({ error: "Auteur financier introuvable." });
+    }
+    await client.query(
+      `UPDATE public.association_bank_accounts
+       SET opening_balance = $3, updated_at = NOW()
+       WHERE association_id = $1 AND account_code = $2`,
+      [req.associationId, accountCode, amount],
+    );
+    const audit = await client.query(
+      `INSERT INTO public.audit_logs
+         (association_id, action, entity_type, entity_id, account_code, actor_id,
+          actor_name, actor_role, before_amount, after_amount, currency, reason, metadata)
+       VALUES ($1, 'SOLDE_INITIAL_REPRISE', 'bank_account', NULL, $2, $3, $4, $5,
+               $6, $7, $8, $9, $10::jsonb)
+       RETURNING *`,
+      [
+        req.associationId,
+        accountCode,
+        req.auth?.sub,
+        actor.login_id || "Trésorier",
+        actor.role || "tresorier",
+        oldAmount,
+        amount,
+        account.currency,
+        reason,
+        JSON.stringify({ label: account.label }),
+      ],
+    );
+    const notification = `${account.label} — Reprise solde bancaire : ${oldAmount.toFixed(2)} ${account.currency} → ${amount.toFixed(2)} ${account.currency}. Auteur : ${actor.login_id || "Trésorier"} (${actor.role || "tresorier"}). Motif : ${reason}`;
+    await notifyPresidentAboutBankOperation(client, req, actor, notification);
+    await client.query("COMMIT");
+    return res.json({
+      accountCode,
+      openingBalance: amount,
+      balance: (await loadBankAccountBalances(pool, req.associationId)).find(
+        (item) => item.accountCode === accountCode,
+      )?.balance || 0,
+      audit: {
+        ...audit.rows[0],
+        before_amount: Number(audit.rows[0].before_amount),
+        after_amount: Number(audit.rows[0].after_amount),
+      },
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Could not update opening bank balance:", error.message);
+    return res.status(500).json({ error: "Impossible d’enregistrer le solde de reprise." });
+  } finally {
+    client.release();
+  }
+});
+
+app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
+  const fromAccount = String(req.body?.fromAccountCode || "").trim();
+  const toAccount = String(req.body?.toAccountCode || "").trim();
+  const rawAmount = req.body?.amount;
+  const amount = Number(rawAmount);
+  const reason = String(req.body?.reason || "").trim();
+  if (!validBankAccountCode(fromAccount) || !validBankAccountCode(toAccount)
+      || fromAccount === toAccount || rawAmount === null || rawAmount === "" || rawAmount === undefined
+      || !validBankAmount(amount) || amount <= 0) {
+    return res.status(400).json({ error: "Virement interne invalide." });
+  }
+  if (reason.length < 10 || reason.length > 500) {
+    return res.status(400).json({ error: "Le motif du virement doit contenir au moins 10 caractères." });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await ensureAssociationBankAccounts(client, req.associationId);
+    const accounts = await client.query(
+      `SELECT account_code, label, currency
+       FROM public.association_bank_accounts
+       WHERE association_id = $1
+       ORDER BY account_code
+       FOR UPDATE`,
+      [req.associationId],
+    );
+    const from = accounts.rows.find((row) => row.account_code === fromAccount);
+    const to = accounts.rows.find((row) => row.account_code === toAccount);
+    const actorResult = await client.query(
+      `SELECT login_id, role
+       FROM public.users
+       WHERE id = $1 AND association_id = $2 AND is_active = TRUE`,
+      [req.auth?.sub, req.associationId],
+    );
+    const actor = actorResult.rows[0];
+    if (!from || !to || !actor) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "Compte ou auteur du virement introuvable." });
+    }
+    const balances = await loadBankAccountBalances(client, req.associationId);
+    const sourceBalance = balances.find((item) => item.accountCode === fromAccount)?.balance || 0;
+    if (sourceBalance < amount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ error: "Le compte source ne dispose pas d’un solde suffisant." });
+    }
+    const transfer = await client.query(
+      `INSERT INTO public.internal_bank_transfers
+         (association_id, from_account_code, to_account_code, amount, currency,
+          reason, created_by, created_by_name, created_by_role)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING *`,
+      [
+        req.associationId,
+        fromAccount,
+        toAccount,
+        amount,
+        from.currency,
+        reason,
+        req.auth?.sub,
+        actor.login_id || "Trésorier",
+        actor.role || "tresorier",
+      ],
+    );
+    const audit = await client.query(
+      `INSERT INTO public.audit_logs
+         (association_id, action, entity_type, entity_id, account_code, actor_id,
+          actor_name, actor_role, before_amount, after_amount, currency, reason, metadata)
+       VALUES ($1, 'VIREMENT_INTERNE', 'bank_transfer', $2, $3, $4, $5, $6,
+               $7, $8, $9, $10, $11::jsonb)
+       RETURNING *`,
+      [
+        req.associationId,
+        transfer.rows[0].id,
+        toAccount,
+        req.auth?.sub,
+        actor.login_id || "Trésorier",
+        actor.role || "tresorier",
+        sourceBalance,
+        sourceBalance - amount,
+        from.currency,
+        reason,
+        JSON.stringify({
+          fromAccountCode: fromAccount,
+          toAccountCode: toAccount,
+          amount,
+        }),
+      ],
+    );
+    await notifyPresidentAboutBankOperation(
+      client,
+      req,
+      actor,
+      `Virement interne de ${amount.toFixed(2)} ${from.currency} — ${from.label} → ${to.label}. Auteur : ${actor.login_id || "Trésorier"} (${actor.role || "tresorier"}). Motif : ${reason}`,
+    );
+    await client.query("COMMIT");
+    return res.status(201).json({
+      ...transfer.rows[0],
+      amount: Number(transfer.rows[0].amount),
+      audit: audit.rows[0],
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    console.error("Could not save internal bank transfer:", error.message);
+    return res.status(500).json({ error: "Impossible d’enregistrer le virement interne." });
+  } finally {
+    client.release();
+  }
+});
+
+app.get("/api/treasury/bank-audit", async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT *
+       FROM public.audit_logs
+       WHERE association_id = $1
+         AND action IN ('SOLDE_INITIAL_REPRISE', 'VIREMENT_INTERNE', 'RECTIFICATION_TRESORERIE')
+       ORDER BY created_at DESC
+       LIMIT 500`,
+      [req.associationId],
+    );
+    return res.json(result.rows.map((row) => ({
+      ...row,
+      before_amount: row.before_amount === null ? null : Number(row.before_amount),
+      after_amount: row.after_amount === null ? null : Number(row.after_amount),
+    })));
+  } catch (error) {
+    console.error("Could not load bank audit log:", error.message);
+    return res.status(500).json({ error: "Impossible de charger le journal d’audit bancaire." });
+  }
+});
+
 app.get("/api/dashboard", async (req, res) => {
   const assocId = req.associationId || req.auth?.association_id || null;
   if (!assocId) return res.status(400).json({ error: "association_id requis." });
 
   try {
+    const bankAccounts = await loadBankAccountBalances(pool, assocId);
     const balances = await pool.query(
       `WITH transactions_balance AS (
          SELECT COALESCE(SUM(
@@ -2341,7 +2692,7 @@ app.get("/api/dashboard", async (req, res) => {
            ), 0) AS total,
            COALESCE(SUM(amount) FILTER (
              WHERE settlement_status <> 'rejected'
-               AND (payment_location = 'bank' OR settlement_status = 'deposited')
+                   AND (payment_location = 'bank' OR settlement_status = 'deposited')
            ), 0) AS bank,
            COALESCE(SUM(amount) FILTER (
              WHERE payment_location = 'cash' AND settlement_status = 'available'
@@ -2360,8 +2711,7 @@ app.get("/api/dashboard", async (req, res) => {
          transactions_balance.amount AS transactions,
          contributions_balance.total AS contributions,
          corrections_balance.amount AS corrections,
-         contributions_balance.bank + transactions_balance.amount
-           + corrections_balance.amount AS bank,
+         contributions_balance.total AS contribution_total,
          contributions_balance.cash AS cash,
          contributions_balance.cheque_portfolio AS cheque_portfolio,
          transactions_balance.amount
@@ -2371,18 +2721,25 @@ app.get("/api/dashboard", async (req, res) => {
       [assocId],
     );
     const row = balances.rows[0] || {};
-    const soldeDb = Number(row.solde) || 0;
+    const compteCourant = bankAccounts.find((account) => account.accountCode === "compte_courant")?.balance || 0;
+    const soldeEpargne = bankAccounts.find((account) => account.accountCode === "compte_epargne")?.balance || 0;
+    const caisseEspeces = Number(row.cash) || 0;
+    const chequesEnPortefeuille = Number(row.cheque_portfolio) || 0;
+    const soldeDb = compteCourant + soldeEpargne + caisseEspeces + chequesEnPortefeuille;
+    const bankOpening = bankAccounts.some((account) => account.openingBalance !== 0);
     return res.json({
       association_id: assocId,
       tresorerie: soldeDb,
       solde: soldeDb,
-      compteCourant: Number(row.bank) || 0,
-      soldeEpargne: 0,
-      caisseEspeces: Number(row.cash) || 0,
-      chequesEnPortefeuille: Number(row.cheque_portfolio) || 0,
+      compteCourant,
+      soldeEpargne,
+      caisseEspeces,
+      chequesEnPortefeuille,
       caisseActivite: 0,
       tresorerieTotal: soldeDb,
       horsCaisseActivite: soldeDb,
+      soldesRepriseDefinis: bankOpening,
+      bankAccounts,
       sources: {
         transactions: Number(row.transactions) || 0,
         contributions: Number(row.contributions) || 0,
@@ -2451,7 +2808,7 @@ app.get("/api/depenses", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, description AS motif, amount AS montant, currency AS devise,
-              occurred_at AS date, created_at
+              bank_account_code AS "bankAccountCode", occurred_at AS date, created_at
        FROM public.transactions
        WHERE association_id = $1 AND kind = 'expense'
        ORDER BY occurred_at DESC, created_at DESC`,
@@ -2467,13 +2824,15 @@ app.get("/api/depenses", async (req, res) => {
   }
 });
 
-app.post("/api/depenses", async (req, res) => {
+app.post("/api/depenses", requireTreasurer, async (req, res) => {
   const motif = String(req.body?.motif || "").trim();
   const montant = Number(req.body?.montant ?? req.body?.amount);
   let devise = String(req.body?.devise || req.body?.currency || "EUR").trim().toUpperCase();
+  const bankAccountCode = String(req.body?.bankAccountCode || "compte_courant").trim();
   const date = req.body?.date ? new Date(req.body.date) : new Date();
   if (!motif || motif.length > 500 || !Number.isFinite(montant) || montant <= 0 ||
-      !/^[A-Z]{3}$/.test(devise) || Number.isNaN(date.getTime())) {
+      !/^[A-Z]{3}$/.test(devise) || Number.isNaN(date.getTime())
+      || !validBankAccountCode(bankAccountCode)) {
     return res.status(400).json({ error: "Dépense invalide." });
   }
   try {
@@ -2485,11 +2844,13 @@ app.post("/api/depenses", async (req, res) => {
     if (/^[A-Z]{3}$/.test(associationCurrency)) devise = associationCurrency;
     const result = await pool.query(
       `INSERT INTO public.transactions
-         (association_id, kind, category, description, amount, currency, occurred_at)
-       VALUES ($1, 'expense', 'depense', $2, $3, $4, $5)
-       RETURNING id, description AS motif, amount AS montant, currency AS devise,
+           (association_id, kind, category, description, amount, currency, occurred_at,
+            bank_account_code)
+         VALUES ($1, 'expense', 'depense', $2, $3, $4, $5, $6)
+         RETURNING id, description AS motif, amount AS montant, currency AS devise,
+                   bank_account_code AS "bankAccountCode",
                  occurred_at AS date, created_at`,
-      [req.associationId, motif, montant, devise, date],
+      [req.associationId, motif, montant, devise, date, bankAccountCode],
     );
     return res.status(201).json({
       ...result.rows[0],
@@ -2526,6 +2887,7 @@ app.get("/api/cotisations", async (req, res) => {
               c.contribution_year, c.payment_method, c.reference, c.payment_location,
               c.settlement_status, c.cheque_number, c.bank_name,
               c.cheque_holder, c.cheque_date, c.receipt_reference,
+              c.bank_account_code,
               c.deposited_at, c.rejected_at, c.rejection_reason,
               m.first_name, m.last_name, m.details
        FROM contributions c
@@ -2561,6 +2923,7 @@ app.get("/api/cotisations", async (req, res) => {
         chequeHolder: row.cheque_holder,
         chequeDate: row.cheque_date,
         receiptReference: row.receipt_reference,
+        bankAccountCode: row.bank_account_code,
         depositedAt: row.deposited_at,
         rejectedAt: row.rejected_at,
         rejectionReason: row.rejection_reason,
@@ -2623,11 +2986,11 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
     (!hasOperation && !hasRequestedAmount && !hasRequestedAdjustment) ||
     (req.body?.operation !== undefined && !hasOperation) ||
     (req.body?.newAmount !== undefined && !hasRequestedAmount) ||
-    reason.length < 3 ||
+    reason.length < 10 ||
     reason.length > 500 ||
     !/^[A-Z]{3}$/.test(currency)
   ) {
-    return res.status(400).json({ error: "Rectification invalide : membre, valeur et motif obligatoire requis." });
+    return res.status(400).json({ error: "Rectification invalide : membre, valeur et motif d’au moins 10 caractères requis." });
   }
 
   const client = await pool.connect();
@@ -2761,6 +3124,30 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
         `${operationLabel} — ${memberName}. Avant : ${beforeAmount.toFixed(2)} ${currency}; ajustement : ${signedAdjustment}; après : ${afterAmount.toFixed(2)} ${currency}. Motif : ${reason}`,
       ],
     );
+    await client.query(
+      `INSERT INTO public.audit_logs
+         (association_id, action, entity_type, entity_id, actor_id, actor_name,
+          actor_role, before_amount, after_amount, currency, reason, metadata)
+       VALUES ($1, 'RECTIFICATION_TRESORERIE', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)`,
+      [
+        req.associationId,
+        targetType,
+        correction.rows[0].id,
+        req.auth?.sub,
+        correctedByName,
+        correctorRow.role || "tresorier",
+        beforeAmount,
+        afterAmount,
+        currency,
+        reason,
+        JSON.stringify({
+          memberId,
+          contributionId: targetType === "financial_entry" ? contributionId : null,
+          category,
+          memberName,
+        }),
+      ],
+    );
     await client.query("COMMIT");
     return res.status(201).json({
       ...correction.rows[0],
@@ -2806,6 +3193,7 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
     : encaissementAt.getFullYear();
   const paymentLocation = mode === "cheque" ? "cheque" : mode === "especes" || mode === "cash" ? "cash" : "bank";
   const settlementStatus = mode === "cheque" ? "pending" : "available";
+  const bankAccountCode = String(req.body?.bankAccountCode || "compte_courant").trim();
   const acceptedModes = ["especes", "cash", "cheque", "virement", "carte", "mobile", "autre"];
   const acceptedContexts = [
     "Cotisation mensuelle",
@@ -2827,6 +3215,7 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
     contributionYear > 2100 ||
     Number.isNaN(paidAt.getTime()) ||
     Number.isNaN(encaissementAt.getTime()) ||
+    !validBankAccountCode(bankAccountCode) ||
     (mode === "cheque" && (
       !chequeNumber ||
       !bankName ||
@@ -2849,8 +3238,8 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
          (association_id, member_id, amount, currency, paid_at, encaissement_at,
           contribution_year, payment_context, payment_context_detail, payment_method, reference,
           payment_location, settlement_status, cheque_number, bank_name, cheque_holder,
-          cheque_date, receipt_reference)
-       VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          cheque_date, receipt_reference, bank_account_code)
+       VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
        RETURNING *`,
       [
         req.associationId,
@@ -2870,6 +3259,7 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
         chequeHolder || null,
         chequeDate || null,
         receiptReference,
+        bankAccountCode,
       ],
     );
     const row = result.rows[0];
@@ -2893,6 +3283,7 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
       chequeHolder: row.cheque_holder,
       chequeDate: row.cheque_date,
       receiptReference: row.receipt_reference,
+      bankAccountCode: row.bank_account_code,
     });
   } catch (error) {
     if (error.code === "23503") return res.status(404).json({ error: "Membre introuvable." });

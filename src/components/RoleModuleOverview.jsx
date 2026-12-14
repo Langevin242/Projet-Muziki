@@ -19,6 +19,13 @@ export default function RoleModuleOverview({
   return (
     <section className="muziki-module-overview" aria-label={`Vue d'ensemble ${title}`}>
       <style>{`
+        .muziki-module-overview {
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          overflow-x: hidden;
+          box-sizing: border-box;
+        }
         .muziki-ticker-group {
           display: flex;
           flex: 0 0 auto;
@@ -155,7 +162,7 @@ export default function RoleModuleOverview({
           <button
             type="button"
             onClick={onOpenSettings}
-            aria-label="Ouvrir les paramètres du Président"
+            aria-label={`Ouvrir les paramètres du module ${role}`}
             title="Paramètres"
             style={{
               width: 34,
