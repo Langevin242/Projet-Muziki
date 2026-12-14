@@ -1212,6 +1212,11 @@ export default function App() {
     setMembreAEditer(null);
     setMembreAContacter(null);
     setAlerteDetteConfirmee(false);
+    const routeAuthentifiee = getAuthenticatedDashboardRoute(apiSession);
+    if (routeAuthentifiee) {
+      naviguer(routeAuthentifiee[0], routeAuthentifiee[1]);
+      return;
+    }
     naviguer('hub', 'dashboard');
   };
 
@@ -1257,7 +1262,12 @@ export default function App() {
       }
       setIndexHist(indexHist - 1);
     } else if (vue !== 'hub') {
-      naviguer('hub', 'dashboard');
+      const routeAuthentifiee = getAuthenticatedDashboardRoute(apiSession);
+      if (routeAuthentifiee) {
+        naviguer(routeAuthentifiee[0], routeAuthentifiee[1]);
+      } else {
+        naviguer('hub', 'dashboard');
+      }
     }
   };
 
@@ -2694,16 +2704,6 @@ export default function App() {
           .muziki-ticker-track > span[aria-hidden="true"] { display: none; }
           .muziki-ticker-track > span { white-space: normal; }
         }
-        .muziki-role-grid {
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 10px;
-        }
-        @media (min-width: 700px) {
-          .muziki-role-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-        }
         @media (max-width: 520px) {
           .muziki-footer { grid-template-columns: auto minmax(0, 1fr) auto !important; padding-inline: 10px !important; gap: 6px !important; }
           .muziki-footer-legal { min-width: 0; padding: 4px 6px !important; font-size: 9px !important; }
@@ -3407,77 +3407,6 @@ export default function App() {
               </div>
             </div>
 
-            <div className="muziki-role-grid">
-            {[
-              { key: 'president', label: 'Président', description: 'Pilote les décisions, les paramètres et la vision globale.', color: colors.president, target: ['president', 'dashboard'] },
-              { key: 'tresorier', label: 'Trésorier', description: 'Gère les cotisations, dépenses, prêts et rapports.', color: colors.tresorier, target: ['tresorier', 'dashboard_tresorier'] },
-              { key: 'secretaire', label: 'Secrétaire', description: 'Centralise les membres, réunions, documents et PV.', color: colors.secretaire, target: ['secretaire', 'odj_pv'] },
-              { key: 'membre', label: 'Membre', description: 'Suit les cotisations, présences et activités personnelles.', color: colors.membre, target: ['membre', 'dashboard_membre'] },
-            ].map((role) => {
-              const autorise = canOpenApiModule(apiSession, role.key);
-              const descriptionCarte = !apiSession
-                ? 'Connexion requise pour accéder à ce module'
-                : autorise
-                  ? role.description
-                  : `Accès réservé au rôle ${role.label}`;
-              return (
-                <button
-                  key={role.key}
-                  type="button"
-                  aria-label={autorise ? `Ouvrir le module ${role.label}` : `Module ${role.label}`}
-                  title={autorise
-                    ? `Ouvrir le module ${role.label}`
-                    : apiSession
-                      ? `Accès réservé au rôle ${role.label}`
-                      : `Connexion requise pour ${role.label}`}
-                  onClick={() => {
-                    if (!apiSession || !autorise) {
-                      ouvrirAccesCentral([role.key], 'connexion');
-                      return;
-                    }
-                    naviguer(role.key, role.target[1]);
-                  }}
-                  style={{
-                    ...cardStyle,
-                    display: 'block',
-                    width: '100%',
-                    border: `2px solid ${role.color.primary}`,
-                    borderLeft: `10px solid ${role.color.primary}`,
-                    background: vue === role.key
-                      ? `linear-gradient(135deg, ${role.color.primary} 0%, ${role.color.text} 100%)`
-                      : `linear-gradient(135deg, ${role.color.bg} 0%, #ffffff 100%)`,
-                    color: vue === role.key ? '#ffffff' : '#0f172a',
-                    cursor: 'pointer',
-                    opacity: autorise ? 1 : 0.76,
-                    filter: autorise ? 'none' : 'saturate(72%)',
-                    padding: '20px',
-                    boxShadow: `0 8px 18px ${role.color.primary}22`,
-                    transition: 'transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, opacity 160ms ease, filter 160ms ease',
-                    textAlign: 'left',
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = 'translateY(-4px)';
-                    e.currentTarget.style.boxShadow = `0 14px 28px ${role.color.primary}44`;
-                    e.currentTarget.style.borderColor = role.color.primary;
-                    e.currentTarget.style.opacity = '1';
-                    e.currentTarget.style.filter = 'saturate(112%)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = 'translateY(0)';
-                    e.currentTarget.style.boxShadow = `0 8px 18px ${role.color.primary}22`;
-                    e.currentTarget.style.borderColor = role.color.primary;
-                    e.currentTarget.style.opacity = autorise ? '1' : '0.76';
-                    e.currentTarget.style.filter = autorise ? 'none' : 'saturate(72%)';
-                  }}
-                >
-                  <h2 style={{ margin: 0, fontSize: '20px', color: vue === role.key ? '#ffffff' : role.color.text }}>{role.label}</h2>
-                  <p style={{ margin: '7px 0 0 0', fontSize: '12px', lineHeight: 1.45, color: vue === role.key ? '#ffffff' : '#475569' }}>
-                    {descriptionCarte}
-                  </p>
-                </button>
-              );
-            })}
-            </div>
           </>
         )}
 
@@ -5307,13 +5236,7 @@ export default function App() {
                       setLoginPassword('');
                       setSignupPassword('');
                       setDestinationConnexion(null);
-                      const routesParRole = {
-                        president: ['president', 'dashboard'],
-                        tresorier: ['tresorier', 'dashboard_tresorier'],
-                        secretaire: ['secretaire', 'odj_pv'],
-                        membre: ['membre', 'dashboard_membre'],
-                      };
-                      const destination = routesParRole[String(normalizedSession.role || '').toLowerCase()];
+                      const destination = getAuthenticatedDashboardRoute(normalizedSession);
                       await chargerDonnees(normalizedSession);
                       if (destination) {
                         setHistorique([{ vue: destination[0], sousPage: destination[1] }]);
@@ -5399,19 +5322,8 @@ export default function App() {
                     setApiSession(normalizedSession);
                     setLoginFeedback(normalizedSession.accessToken ? 'Connexion réussie.' : 'Session ouverte.');
                     setLoginPassword('');
-                    const routesParRole = {
-                      president: ['president', 'dashboard'],
-                      super_admin: ['president', 'dashboard'],
-                      superadmin: ['president', 'dashboard'],
-                      tresorier: ['tresorier', 'dashboard_tresorier'],
-                      treasurer: ['tresorier', 'dashboard_tresorier'],
-                      secretaire: ['secretaire', 'odj_pv'],
-                      secretary: ['secretaire', 'odj_pv'],
-                      membre: ['membre', 'dashboard_membre'],
-                      member: ['membre', 'dashboard_membre'],
-                    };
                     const role = String(normalizedSession.role || '').toLowerCase();
-                    const destination = routesParRole[role] || destinationConnexion;
+                    const destination = getAuthenticatedDashboardRoute(normalizedSession);
                     if (['membre', 'member'].includes(role)) {
                       setMemberSession({ id: normalizedSession.userId || email, nom: email, email });
                     }

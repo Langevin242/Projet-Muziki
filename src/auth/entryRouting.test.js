@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   getAuthenticatedDashboardRoute,
   getRoleRoute,
@@ -24,7 +25,7 @@ test("parse les paramètres de connexion et d'inscription depuis query ou hash",
   );
 });
 
-test("normalise les rôles compatibles avec les cartes actuelles", () => {
+test("normalise les rôles compatibles avec les vues directes", () => {
   assert.equal(normalizeEntryRole("treasurer"), "tresorier");
   assert.equal(normalizeEntryRole("secrétaire"), "secretaire");
   assert.equal(normalizeEntryRole("Membre"), "membre");
@@ -85,6 +86,14 @@ test("retourne le tableau de bord du rôle actif pour une session restaurée", (
     ["tresorier", "dashboard_tresorier"],
   );
   assert.deepEqual(
+    getAuthenticatedDashboardRoute({ accessToken: "token", role: "secretary" }),
+    ["secretaire", "odj_pv"],
+  );
+  assert.deepEqual(
+    getAuthenticatedDashboardRoute({ accessToken: "token", role: "member" }),
+    ["membre", "dashboard_membre"],
+  );
+  assert.deepEqual(
     getAuthenticatedDashboardRoute({ accessToken: "token", role: "super_admin" }),
     ["president", "dashboard"],
   );
@@ -116,4 +125,13 @@ test("retire les paramètres d'authentification sans supprimer les autres param�
     }),
     "/#demo=true",
   );
+});
+
+test("l'écran d'accueil ne rend plus la grille des quatre rôles", () => {
+  const app = readFileSync(new URL("../App.jsx", import.meta.url), "utf8");
+
+  assert.doesNotMatch(app, /muziki-role-grid/);
+  assert.doesNotMatch(app, /descriptionCarte/);
+  assert.match(app, /const routeAuthentifiee = getAuthenticatedDashboardRoute\(apiSession\)/);
+  assert.match(app, /naviguer\(routeAuthentifiee\[0\], routeAuthentifiee\[1\]\)/);
 });
