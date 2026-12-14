@@ -20,6 +20,11 @@ const healthColors = { ok: "#16a34a", warn: "#d97706", error: "#dc2626" };
 const healthStates = { ok: "OK", warn: "Attention / Non configuré", error: "Erreur" };
 const healthNames = { api: "API Render", database: "Base Neon PostgreSQL", mail: "Relais E-mail", stripe: "Stripe" };
 const accountText = (account) => account ? `${account.email || account.login_id || "—"} · ${account.role}` : "Aucun compte rattaché";
+const SUPPORTED_CURRENCIES = ["EUR", "XAF", "XOF", "USD", "CDF", "GBP"];
+const normalizeAdminCurrency = (currency) => {
+  const normalized = String(currency || "").trim().toUpperCase();
+  return SUPPORTED_CURRENCIES.includes(normalized) ? normalized : "EUR";
+};
 const csvCell = (value) => {
   const text = String(value ?? "");
   return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
@@ -98,7 +103,7 @@ function AgentsTab({ tickets, overview, alertCount }) {
 const tabColors = { messages: "#2563eb", associations: "#16a34a", alerts: "#dc2626", agents: "#7c3aed" };
 const smallBtn = { padding: "1px 6px", fontSize: 11, lineHeight: 1.3, cursor: "pointer", whiteSpace: "nowrap" };
 
-export default function SuperAdmin({ api, headers, onClose }) {
+export default function SuperAdmin({ api, headers, onClose, onCurrencyChanged }) {
   const [health, setHealth] = useState(null);
   const [healthOpen, setHealthOpen] = useState("");
   const [banner, setBanner] = useState({ message: "", active: false });
@@ -124,6 +129,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
   const [drawerData, setDrawerData] = useState(null);
   const [drawerLoading, setDrawerLoading] = useState(false);
   const [historyFilter, setHistoryFilter] = useState("Toutes");
+  const [currencyDrafts, setCurrencyDrafts] = useState({});
   const [lastSync, setLastSync] = useState(null);
   const [live, setLive] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -262,6 +268,51 @@ export default function SuperAdmin({ api, headers, onClose }) {
       setQuickBusy("");
     }
   };
+
+  const changeAssociationCurrency = async (association) => {
+    const currentCurrency = normalizeAdminCurrency(association.currency || association.settings?.currency);
+    const nextCurrency = normalizeAdminCurrency(currencyDrafts[association.id] || currentCurrency);
+    if (nextCurrency === currentCurrency) {
+      setNotice(`La devise est déjà ${nextCurrency}.`);
+      setError("");
+      return;
+    }
+    setQuickBusy(`currency-${association.id}`);
+    setError("");
+    setNotice("");
+    try {
+      const result = await request(`/associations/${association.id}/currency`, {
+        method: "PATCH",
+        body: JSON.stringify({ currency: nextCurrency }),
+      });
+      setOverview((current) => ({
+        ...current,
+        associations: (Array.isArray(current.associations) ? current.associations : []).map((item) =>
+          item.id === association.id
+            ? { ...item, currency: nextCurrency, settings: { ...(item.settings || {}), currency: nextCurrency } }
+            : item
+        ),
+      }));
+      setCurrencyDrafts((current) => ({ ...current, [association.id]: nextCurrency }));
+      setDrawerData((current) => current?.association?.id === association.id
+        ? {
+            ...current,
+            association: { ...current.association, currency: nextCurrency, updated_at: new Date().toISOString() },
+          }
+        : current);
+      if (typeof onCurrencyChanged === "function") {
+        onCurrencyChanged(association.id, nextCurrency);
+      }
+      setNotice(`${association.name || "Association"} : devise enregistrée ${oldCurrencyLabel(result.old_currency)} → ${nextCurrency}.`);
+      await load(false);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setQuickBusy("");
+    }
+  };
+
+  const oldCurrencyLabel = (currency) => normalizeAdminCurrency(currency);
 
   const copyText = async (label, value) => {
     if (!value) return;
@@ -451,7 +502,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
     { key: "agents", label: "Agents", badge: 6 },
   ];
 
-  return <div className="sa-root" role="dialog" aria-modal="true" aria-label="Console Super-Admin" style={{ position: "fixed", inset: 0, zIndex: 100000, background: "var(--muziki-super-bg, var(--muziki-app-bg, #070B14))", overflow: "auto", color: "var(--muziki-super-text, var(--muziki-text, #E6EDF7))" }}>
+  return <div className="sa-root" role="dialog" aria-modal="true" aria-label="Console Super-Admin" style={{ position: "fixed", inset: 0, zIndex: 100000, background: "var(--muziki-super-bg, var(--muziki-app-bg, #070B14))", overflowX: "hidden", overflowY: "auto", maxWidth: "100vw", boxSizing: "border-box", color: "var(--muziki-super-text, var(--muziki-text, #E6EDF7))" }}>
     <style>{`
       @keyframes sa-pulse { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.7); } 70% { box-shadow: 0 0 0 8px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
       @keyframes sa-ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -650,7 +701,7 @@ export default function SuperAdmin({ api, headers, onClose }) {
             Inclure test E2E
           </label>
         </div>
-        <div style={{ overflowX: "auto" }}>
+        <div style={{ overflowX: "auto", maxWidth: "100%", boxSizing: "border-box" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
             <thead><tr style={{ background: "#111B2E" }}>{["Association", "Contact & comptes", "Abonnement", "Stripe", "Fin de période", "ID", "Actions"].map((title) => <th key={title} scope="col" style={{ ...cellStyle, fontSize: 12, textTransform: "uppercase", color: "#94A3B8" }}>{title}</th>)}</tr></thead>
             <tbody>
@@ -660,6 +711,11 @@ export default function SuperAdmin({ api, headers, onClose }) {
                                 <button type="button" onClick={() => openInspection(association)} style={{ border: "none", background: "transparent", padding: 0, color: "#F8FAFC", textAlign: "left", fontWeight: 800 }}>
                                   {association.name?.trim() || "Association sans nom"}
                                 </button>
+                                <div style={{ marginTop: 5 }}>
+                                  <span title="Devise monétaire de l'association" style={{ ...badge("#18C9A8", false), fontSize: 11 }}>
+                                    Devise · {normalizeAdminCurrency(association.currency || association.settings?.currency)}
+                                  </span>
+                                </div>
                                 {isTestAssociation(association) && <span style={{ ...badge("#A78BFA", true), marginLeft: 8 }}>TEST E2E</span>}
                               </td>
                 <td style={{ ...cellStyle, overflowWrap: "anywhere" }}>
@@ -699,6 +755,26 @@ export default function SuperAdmin({ api, headers, onClose }) {
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                     <button type="button" onClick={() => openInspection(association)} style={smallBtn}>Historique</button>
                     <button type="button" disabled={!association.contact?.id || quickBusy === `reset-${association.contact?.id}`} onClick={() => resetPassword(association.contact)} style={smallBtn} title="Réinitialiser le mot de passe">Réinitialiser</button>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11, color: "#CBD5E1" }}>
+                      Devise
+                      <select
+                        aria-label={`Devise de ${association.name || "l'association"}`}
+                        value={normalizeAdminCurrency(currencyDrafts[association.id] || association.currency || association.settings?.currency)}
+                        onChange={(event) => setCurrencyDrafts((current) => ({ ...current, [association.id]: event.target.value }))}
+                        disabled={quickBusy === `currency-${association.id}`}
+                        style={{ maxWidth: 82, padding: "4px 6px", fontSize: 12 }}
+                      >
+                        {SUPPORTED_CURRENCIES.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={quickBusy === `currency-${association.id}`}
+                      onClick={() => changeAssociationCurrency(association)}
+                      style={{ ...smallBtn, color: "#07101F", background: "#18C9A8", borderColor: "#18C9A8", fontWeight: 900 }}
+                    >
+                      {quickBusy === `currency-${association.id}` ? "Enregistrement…" : "Enregistrer"}
+                    </button>
                   </div>
                 </td>
               </tr>)}

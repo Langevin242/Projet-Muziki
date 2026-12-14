@@ -40,6 +40,7 @@ test("treasury is association-scoped and corrections stay atomic with notificati
     "021_remove_bank_statement_imports.sql",
     "022_member_reminders.sql",
     "023_bank_accounts.sql",
+    "024_association_currency_sync.sql",
   ]) {
     await db.exec(await fs.readFile(new URL(`migrations/${migration}`, root), "utf8"));
   }

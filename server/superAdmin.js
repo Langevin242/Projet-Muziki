@@ -190,6 +190,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
       const [counts, associations, events, users, crisisTickets, correctionStats, handoverStats, contributionStats] = await Promise.all([
         pool.query("SELECT alias, status, COUNT(*)::int AS count FROM inbound_mail_tickets GROUP BY alias, status"),
         pool.query(`SELECT a.id, a.name, a.created_at,
+          COALESCE(NULLIF(a.settings->>'currency', ''), 'EUR') AS currency,
           s.status, s.stripe_status, s.current_period_end, s.trial_ends_at, s.grace_ends_at,
           s.amount_cents, s.currency,
           (SELECT COUNT(*)::int FROM members m WHERE m.association_id = a.id AND m.archived_at IS NULL) AS active_member_count,
@@ -345,7 +346,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
     }
     try {
       const [associationResult, usersResult, subscriptionsResult, stripeResult, loginResult,
-        handoverResult, assignmentResult, correctionResult, memberResult, ticketResult] =
+        handoverResult, assignmentResult, correctionResult, memberResult, ticketResult, currencyResult] =
         await Promise.all([
           safeQuery(`SELECT id, name, created_at, updated_at, settings
             FROM associations WHERE id = $1 LIMIT 1`, [associationId]),
@@ -388,6 +389,11 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
              FROM inbound_mail_events e WHERE e.ticket_id = t.id) AS events
             FROM inbound_mail_tickets t
             WHERE t.association_id = $1 ORDER BY t.received_at DESC`, [associationId]),
+          safeQuery(`SELECT id, action, actor_id, actor_name, actor_role, currency,
+            reason, metadata, created_at
+            FROM audit_logs
+            WHERE association_id = $1 AND action = 'CHANGEMENT_DEVISE_ASSOCIATION'
+            ORDER BY created_at DESC LIMIT 100`, [associationId]),
         ]);
 
       if (!associationResult.rows.length) {
@@ -438,6 +444,17 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
           `${correction.member_name} · ${correction.before_amount} → ${correction.after_amount} ${correction.currency} · ${correction.reason} · ${correction.corrected_by_name || ""}`,
           "CRITIQUE");
       }
+      for (const currencyChange of currencyResult.rows) {
+        const metadata = currencyChange.metadata && typeof currencyChange.metadata === "object"
+          ? currencyChange.metadata
+          : {};
+        const oldCurrency = String(metadata.old_currency || "").trim().toUpperCase();
+        const newCurrency = String(metadata.new_currency || currencyChange.currency || "").trim().toUpperCase();
+        const author = String(metadata.author?.name || currencyChange.actor_name || "Super-Admin").trim();
+        add(currencyChange.created_at, "Compte & Rôles", "Devise de l'association modifiée",
+          `${oldCurrency || "—"} → ${newCurrency || "—"} · Auteur : ${author} · ${currencyChange.actor_role || "super_admin"}`,
+          "ALERTE");
+      }
       for (const member of memberResult.rows) {
         add(member.created_at, "Compte & Rôles", "Membre ajouté",
           `${[member.first_name, member.last_name].filter(Boolean).join(" ") || "Membre"} · ${member.email || member.member_login || "sans identifiant"} · ${member.status || "actif"}`,
@@ -464,6 +481,9 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
           name: association.name,
           created_at: association.created_at,
           updated_at: association.updated_at,
+          currency: /^[A-Z]{3}$/.test(String(association.settings?.currency || "").trim().toUpperCase())
+            ? String(association.settings.currency).trim().toUpperCase()
+            : "EUR",
           is_test: isTestAssociation(association, users),
         },
         roles: users,
@@ -474,6 +494,107 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
       });
     } catch (error) {
       return next(error);
+    }
+  });
+
+  router.patch("/associations/:associationId/currency", async (req, res, next) => {
+    const associationId = String(req.params.associationId || "");
+    const currency = String(req.body?.currency || "").trim().toUpperCase();
+    if (!uuidPattern.test(associationId)) {
+      return res.status(400).json({ error: "Identifiant d'association invalide." });
+    }
+    if (!["EUR", "XAF", "XOF", "USD", "CDF", "GBP"].includes(currency)) {
+      return res.status(400).json({ error: "Devise invalide. Choisissez EUR, XAF, XOF, USD, CDF ou GBP." });
+    }
+
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const associationResult = await client.query(
+        "SELECT id, name, settings FROM associations WHERE id = $1 FOR UPDATE",
+        [associationId],
+      );
+      if (!associationResult.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ error: "Association introuvable." });
+      }
+
+      const association = associationResult.rows[0];
+      const oldCurrency = /^[A-Z]{3}$/.test(
+        String(association.settings?.currency || "").trim().toUpperCase(),
+      )
+        ? String(association.settings.currency).trim().toUpperCase()
+        : "EUR";
+
+      if (oldCurrency === currency) {
+        await client.query("COMMIT");
+        return res.json({
+          updated: false,
+          association: { id: association.id, name: association.name, currency },
+        });
+      }
+
+      const actorResult = await client.query(
+        "SELECT id, email, login_id, role, association_id FROM users WHERE id = $1 LIMIT 1",
+        [req.auth.sub],
+      );
+      const actor = actorResult.rows[0] || null;
+      const actorId = actor?.association_id === associationId ? actor.id : null;
+      const actorName = String(actor?.email || actor?.login_id || "Super-Admin").trim();
+      const actorRole = "super_admin";
+
+      const updated = await client.query(
+        `UPDATE associations
+         SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object('currency', $2::text),
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, name, settings`,
+        [associationId, currency],
+      );
+      await client.query(
+        `UPDATE association_bank_accounts
+         SET currency = $2, updated_at = NOW()
+         WHERE association_id = $1`,
+        [associationId, currency],
+      );
+      await client.query(
+        `INSERT INTO audit_logs
+           (association_id, action, entity_type, entity_id, actor_id, actor_name, actor_role,
+            currency, reason, metadata)
+         VALUES ($1, 'CHANGEMENT_DEVISE_ASSOCIATION', 'association', $1, $2, $3, $4,
+                 $5, $6, $7::jsonb)
+         RETURNING id, created_at`,
+        [
+          associationId,
+          actorId,
+          actorName,
+          actorRole,
+          currency,
+          "Modification de la devise de l'association demandée par le Super-Admin.",
+          JSON.stringify({
+            old_currency: oldCurrency,
+            new_currency: currency,
+            author: { id: req.auth.sub || null, name: actorName, role: actorRole },
+          }),
+        ],
+      );
+      await client.query("COMMIT");
+      const row = updated.rows[0];
+      return res.json({
+        updated: true,
+        old_currency: oldCurrency,
+        association: {
+          id: row.id,
+          name: row.name,
+          currency,
+        },
+      });
+    } catch (error) {
+      if (client) await client.query("ROLLBACK").catch(() => {});
+      return next(error);
+    } finally {
+      if (client) client.release();
     }
   });
 

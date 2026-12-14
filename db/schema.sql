@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS associations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   stripe_customer_id TEXT UNIQUE,
+  settings JSONB NOT NULL DEFAULT '{}'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -28,6 +29,30 @@ CREATE TABLE IF NOT EXISTS association_bank_accounts (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (association_id, account_code)
 );
+
+CREATE OR REPLACE FUNCTION sync_association_currency_to_bank_accounts()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $sync_association_currency$
+DECLARE
+  association_currency TEXT;
+BEGIN
+  association_currency := UPPER(BTRIM(COALESCE(NEW.settings->>'currency', '')));
+  IF association_currency ~ '^[A-Z]{3}$' THEN
+    UPDATE association_bank_accounts
+    SET currency = association_currency,
+        updated_at = NOW()
+    WHERE association_id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$sync_association_currency$;
+
+DROP TRIGGER IF EXISTS associations_sync_currency_to_bank_accounts ON associations;
+CREATE TRIGGER associations_sync_currency_to_bank_accounts
+AFTER UPDATE OF settings ON associations
+FOR EACH ROW
+EXECUTE FUNCTION sync_association_currency_to_bank_accounts();
 
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

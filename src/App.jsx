@@ -5077,6 +5077,11 @@ export default function App() {
             ...(apiSession.associationId ? { 'X-Association-ID': apiSession.associationId } : {}),
           })}
           onClose={() => setSuperAdminOuvert(false)}
+          onCurrencyChanged={(associationId, currency) => {
+            if (String(apiSession.associationId || '') === String(associationId || '')) {
+              changerDeviseAccueil(currency);
+            }
+          }}
         />
       )}
 

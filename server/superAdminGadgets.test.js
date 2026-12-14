@@ -72,6 +72,78 @@ test("console super-admin : comptes sans secret, santé, test e-mail, annonce", 
   }
 });
 
+test("console super-admin : changement de devise isolé et journalisé", async () => {
+  const originalQuery = pool.query;
+  const originalConnect = pool.connect;
+  const targetAssociationId = "44444444-4444-4444-8444-444444444444";
+  let role = "president";
+  let settings = { currency: "EUR" };
+  let auditInsert = null;
+  pool.query = async (sql) => {
+    if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role, session_version: 0 }] };
+    if (sql.includes("FROM subscriptions")) return { rowCount: 1, rows: [{ status: "active" }] };
+    throw new Error(`Unexpected query: ${sql}`);
+  };
+  pool.connect = async () => ({
+    query: async (sql, args) => {
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rowCount: 0, rows: [] };
+      if (sql.includes("FROM associations WHERE id = $1 FOR UPDATE")) {
+        return { rowCount: 1, rows: [{ id: targetAssociationId, name: "Association cible", settings }] };
+      }
+      if (sql.includes("FROM users WHERE id = $1 LIMIT 1")) {
+        return { rowCount: 1, rows: [{ id: userId, email: "super@muziki.test", login_id: "super@muziki.test", role: "super_admin", association_id: associationId }] };
+      }
+      if (sql.includes("UPDATE associations")) {
+        assert.equal(args[0], targetAssociationId);
+        assert.equal(args[1], "XAF");
+        settings = { ...settings, currency: args[1] };
+        return { rowCount: 1, rows: [{ id: args[0], name: "Association cible", settings }] };
+      }
+      if (sql.includes("UPDATE association_bank_accounts")) {
+        assert.equal(args[0], targetAssociationId);
+        assert.equal(args[1], "XAF");
+        return { rowCount: 1, rows: [] };
+      }
+      if (sql.includes("INSERT INTO audit_logs")) {
+        auditInsert = args;
+        return { rowCount: 1, rows: [{ id: "audit-1", created_at: new Date().toISOString() }] };
+      }
+      throw new Error(`Unexpected transaction query: ${sql}`);
+    },
+    release: () => {},
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const call = (path, options = {}) => fetch(`http://127.0.0.1:${server.address().port}/api/super-admin${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token()}`,
+      "X-Association-ID": associationId,
+      "Content-Type": "application/json",
+    },
+  });
+  try {
+    assert.equal((await call(`/associations/${targetAssociationId}/currency`, { method: "PATCH", body: JSON.stringify({ currency: "XAF" }) })).status, 403);
+    role = "super_admin";
+    assert.equal((await call(`/associations/${targetAssociationId}/currency`, { method: "PATCH", body: JSON.stringify({ currency: "BAD" }) })).status, 400);
+    const response = await call(`/associations/${targetAssociationId}/currency`, { method: "PATCH", body: JSON.stringify({ currency: "XAF" }) });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.updated, true);
+    assert.equal(result.old_currency, "EUR");
+    assert.equal(result.association.currency, "XAF");
+    assert.equal(settings.currency, "XAF");
+    assert.equal(auditInsert[0], targetAssociationId);
+    assert.equal(auditInsert[4], "XAF");
+    assert.match(auditInsert[5], /devise/);
+    assert.match(auditInsert[6], /EUR/);
+  } finally {
+    pool.query = originalQuery;
+    pool.connect = originalConnect;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test("console super-admin : historique d'association chronologique et sans secret", async () => {
   const original = pool.query;
   const now = new Date().toISOString();
