@@ -193,7 +193,7 @@ export function createSuperAdminRouter(pool, { stripe = null, getMailConfig = ma
         pool.query(`SELECT a.id, a.name, a.created_at,
           COALESCE(NULLIF(a.settings->>'currency', ''), 'EUR') AS currency,
           s.status, s.stripe_status, s.current_period_end, s.trial_ends_at, s.grace_ends_at,
-          s.amount_cents, s.currency,
+          s.amount_cents, s.currency AS subscription_currency,
           (SELECT COUNT(*)::int FROM members m WHERE m.association_id = a.id AND m.archived_at IS NULL) AS active_member_count,
           (SELECT COUNT(*)::int FROM treasury_corrections tc WHERE tc.association_id = a.id) AS correction_count,
           (SELECT COALESCE(SUM(ABS(adjustment_amount)), 0) FROM treasury_corrections tc WHERE tc.association_id = a.id) AS correction_total

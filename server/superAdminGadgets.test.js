@@ -15,9 +15,13 @@ function token() {
 test("console super-admin : comptes sans secret, santé, test e-mail, annonce", async () => {
   const original = pool.query;
   let banner = { message: "", active: false };
+  let overviewSql = "";
   pool.query = async (sql, args) => {
     if (sql.includes("JOIN associations")) return { rowCount: 1, rows: [{ role: "super_admin", session_version: 0 }] };
-    if (sql.includes("FROM associations a LEFT JOIN LATERAL")) return { rows: [{ id: associationId, name: "Asso", created_at: new Date().toISOString(), status: "trialing", stripe_status: null }] };
+    if (sql.includes("FROM associations a LEFT JOIN LATERAL")) {
+      overviewSql = sql;
+      return { rows: [{ id: associationId, name: "Asso", created_at: new Date().toISOString(), status: "trialing", stripe_status: null, currency: "XAF", subscription_currency: "eur" }] };
+    }
     if (sql.includes("trial_ends_at, grace_ends_at") && sql.includes("FROM subscriptions") && sql.includes("ORDER BY updated_at")) return { rowCount: 1, rows: [{ id: "s", status: "active", stripe_status: "active", trial_ends_at: null, grace_ends_at: null, current_period_end: null }] };
     if (sql.includes("GROUP BY alias")) return { rows: [] };
     if (sql.includes("inbound_mail_events e")) return { rows: [] };
@@ -50,6 +54,9 @@ test("console super-admin : comptes sans secret, santé, test e-mail, annonce", 
     const [association] = overview.associations;
     assert.equal(association.contact.role, "president");
     assert.equal(association.accounts.length, 2);
+    assert.equal(association.currency, "XAF");
+    assert.equal(association.subscription_currency, "eur");
+    assert.match(overviewSql, /s\.currency\s+AS\s+subscription_currency/i);
     assert.ok(!JSON.stringify(overview).includes("password_hash"));
 
     const health = await (await call("/super-admin/health")).json();

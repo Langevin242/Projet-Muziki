@@ -882,7 +882,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!apiSession?.associationId || !apiSession?.userId) {
+    if (!apiSession?.associationId || !apiSession?.userId || String(apiSession.role || '').toLowerCase() === 'super_admin') {
       setUnreadMessages([]);
       return undefined;
     }
@@ -899,7 +899,7 @@ export default function App() {
     chargerMessagesNonLus();
     const timer = window.setInterval(chargerMessagesNonLus, 4000);
     return () => window.clearInterval(timer);
-  }, [apiSession?.associationId, apiSession?.userId]);
+  }, [apiSession?.associationId, apiSession?.userId, apiSession?.role]);
 
   const verifierAccesEcriture = () => {
     return true;
@@ -1482,7 +1482,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!apiSession?.accessToken) return undefined;
+    if (!apiSession?.accessToken || String(apiSession.role || '').toLowerCase() === 'super_admin') return undefined;
     const synchroniser = () => {
       chargerDonnees();
     };
@@ -1493,10 +1493,10 @@ export default function App() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', reprendre);
     };
-  }, [apiSession?.accessToken]);
+  }, [apiSession?.accessToken, apiSession?.role]);
 
   const chargerDonnees = async (sessionActive = apiSession) => {
-    if (!sessionActive?.accessToken) {
+    if (!sessionActive?.accessToken || String(sessionActive.role || '').toLowerCase() === 'super_admin') {
       setMembres([]);
       setMembresLocaux([]);
       setDashboard({ solde: 0, membres: [], pretsEnCours: 0, tauxRecouvrement: 0 });

@@ -286,37 +286,28 @@ export default function SuperAdmin({ api, headers, onClose, onCurrencyChanged })
         method: "PATCH",
         body: JSON.stringify({ currency: nextCurrency }),
       });
+      const savedCurrency = normalizeAdminCurrency(result.association?.currency || nextCurrency);
+      latest.current += 1;
+      setRefreshing(false);
       setOverview((current) => ({
         ...current,
         associations: (Array.isArray(current.associations) ? current.associations : []).map((item) =>
           item.id === association.id
-            ? { ...item, currency: nextCurrency, settings: { ...(item.settings || {}), currency: nextCurrency } }
+            ? { ...item, currency: savedCurrency, settings: { ...(item.settings || {}), currency: savedCurrency } }
             : item
         ),
       }));
-      setCurrencyDrafts((current) => ({ ...current, [association.id]: nextCurrency }));
+      setCurrencyDrafts((current) => ({ ...current, [association.id]: savedCurrency }));
       setDrawerData((current) => current?.association?.id === association.id
         ? {
             ...current,
-            association: { ...current.association, currency: nextCurrency, updated_at: new Date().toISOString() },
+            association: { ...current.association, currency: savedCurrency, updated_at: new Date().toISOString() },
           }
         : current);
       if (typeof onCurrencyChanged === "function") {
-        onCurrencyChanged(association.id, nextCurrency);
+        onCurrencyChanged(association.id, savedCurrency);
       }
-      setOverview((prev) => ({
-        ...(prev || {}),
-        associations: Array.isArray(prev?.associations)
-          ? prev.associations.map((item) =>
-              item.id === association.id
-                ? { ...item, currency: nextCurrency, settings: { ...(item.settings || {}), currency: nextCurrency } }
-                : item
-            )
-          : [],
-      }));
-      setCurrencyDrafts((prev) => ({ ...prev, [association.id]: nextCurrency }));
-      setNotice(`${association.name || "Association"} : devise enregistrée ${oldCurrencyLabel(result.old_currency)} → ${nextCurrency}.`);
-      await load(false);
+      setNotice(`${association.name || "Association"} : devise enregistrée ${oldCurrencyLabel(result.old_currency || currentCurrency)} → ${savedCurrency}.`);
     } catch (err) {
       setError(err.message);
     } finally {
