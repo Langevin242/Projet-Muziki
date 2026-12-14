@@ -130,6 +130,9 @@ export default function MentionsConfidentialiteModal({ isOpen, onClose }) {
               <strong>30 jours d&apos;essai gratuit</strong>. La période de grâce couvre les jours J+1 à J+7.
               Au-delà du jour J+7, l&apos;espace passe en mode consultation jusqu&apos;à régularisation.
             </p>
+            <p style={{ margin: "0 0 6px" }}>
+              <strong>{MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel}</strong>.
+            </p>
             <p style={{ margin: 0 }}>
               Le modèle présenté reste autonome à <strong>0 €</strong>. Toute évolution tarifaire doit être annoncée avant mise en paiement.
             </p>

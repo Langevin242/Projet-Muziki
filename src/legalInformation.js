@@ -9,4 +9,5 @@ export const MUZIKI_LEGAL_INFORMATION = Object.freeze({
     "Render Services, Inc. — 525 Brannan Street, Suite 300, San Francisco, CA 94107, États-Unis",
   subscriptionAmount: 7.99,
   subscriptionPriceLabel: "7,99 € / mois",
+  bankPartnerPackLabel: "Pack partenaire banque : 10 abonnements à 2 000 € / an",
 });

@@ -28,6 +28,7 @@ import TreasuryExcelTable from "./components/TreasuryExcelTable";
 import AssociationMessaging from "./components/AssociationMessaging";
 import PresidentMembersMenu from "./components/PresidentMembersMenu";
 import MentionsConfidentialiteModal from "./components/MentionsConfidentialiteModal";
+import { MUZIKI_LEGAL_INFORMATION } from "./legalInformation";
 import {
   applyMuzikiTheme,
   MUZIKI_APP_THEMES,
@@ -5081,7 +5082,10 @@ export default function App() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '10px', marginBottom: '16px' }}>
                 <div style={{ padding: '13px', border: '1px solid #a7f3d0', borderRadius: '6px', background: '#ecfdf5' }}>
                   <div style={{ color: '#047857', fontSize: '11px', fontWeight: '800' }}>OFFRE</div>
-                  <div style={{ marginTop: '4px', color: '#064e3b', fontSize: '18px', fontWeight: '900' }}>1 mois gratuit</div>
+                  <div style={{ marginTop: '4px', color: '#064e3b', fontSize: '18px', fontWeight: '900' }}>30 jours d'essai gratuit</div>
+                  <div style={{ marginTop: '4px', color: '#065f46', fontSize: '12px', fontWeight: '800' }}>
+                    {MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel} après l'essai
+                  </div>
                 </div>
                 <div style={{ padding: '13px', border: '1px solid #fde68a', borderRadius: '6px', background: '#fffbeb' }}>
                   <div style={{ color: '#92400e', fontSize: '11px', fontWeight: '800' }}>TEMPS RESTANT</div>
@@ -5095,6 +5099,8 @@ export default function App() {
 
               <p style={{ margin: '0 0 16px', color: '#475569', fontSize: '13px', lineHeight: 1.55 }}>
                 Fin de la gratuité : <strong>{new Date(finEssaiMs).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Paris' })} (Europe/Paris)</strong>.
+                {' '}À J+1, une période de grâce de 7 jours s'applique jusqu'à J+7 ; au-delà, l'espace passe en mode consultation jusqu'à régularisation.
+                {' '}<strong>{MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel}</strong>.
                 Ce panneau est un guide de consultation : il n'insère, ne simule et ne pré-remplit aucune donnée dans Muziki ni dans la base.
               </p>
 
@@ -5178,6 +5184,13 @@ export default function App() {
               <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary(modeAcces === 'connexion' ? '#0f766e' : '#e2e8f0'), color: modeAcces === 'connexion' ? '#fff' : '#334155', flex: 1, marginBottom: 0, padding: '8px' }}>Connexion</button>
               <button type="button" onClick={() => { setModeAcces('inscription'); setLoginFeedback(''); }} style={{ ...btnPrimary(modeAcces === 'inscription' ? '#0f766e' : '#e2e8f0'), color: modeAcces === 'inscription' ? '#fff' : '#334155', flex: 1, marginBottom: 0, padding: '8px' }}>Inscription</button>
             </div>
+            {modeAcces === 'inscription' && (
+              <div style={{ marginBottom: '12px', padding: '10px', borderRadius: '8px', border: '1px solid #a7f3d0', background: '#f0fdf4', color: '#065f46', fontSize: '12px', lineHeight: 1.45 }}>
+                <strong>30 jours d'essai gratuit.</strong> Puis <strong>{MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel}</strong>.
+                {' '}Période de grâce de J+1 à J+7, puis mode consultation au-delà jusqu'à régularisation.
+                {' '}<strong>{MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel}</strong>.
+              </div>
+            )}
             {modeAcces === 'oubli' ? (
               <form
                 onSubmit={async (e) => {

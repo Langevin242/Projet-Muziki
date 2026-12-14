@@ -14,6 +14,7 @@ import {
   SUBSCRIPTION_AMOUNT_CENTS,
   SUBSCRIPTION_CURRENCY,
   SUBSCRIPTION_INTERVAL,
+  BANK_PARTNER_PACK_LABEL,
   generateNoticePdf,
   NOTICE_PDF_FILENAME,
 } from "./utils/noticePdf.js";
@@ -1182,6 +1183,12 @@ app.get("/api/stripe/pricing", (_req, res) => {
     amountCents: SUBSCRIPTION_AMOUNT_CENTS,
     currency: SUBSCRIPTION_CURRENCY,
     interval: SUBSCRIPTION_INTERVAL,
+    bankPartnerPack: {
+      subscriptionCount: 10,
+      annualAmount: 2000,
+      currency: "eur",
+      label: BANK_PARTNER_PACK_LABEL,
+    },
   });
 });
 

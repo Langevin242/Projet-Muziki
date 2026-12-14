@@ -163,6 +163,7 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.match(sent[0].text, /30 jours d'essai gratuit/);
     assert.match(sent[0].text, /J\+1 à J\+7/);
     assert.match(sent[0].text, /lecture seule/);
+    assert.match(sent[0].text, /Pack partenaire banque : 10 abonnements à 2 000 € \/ an/);
     assert.match(sent[0].text, /modèle autonome reste à 0 €/);
     assert.match(sent[0].text, /Kembela BIHEMI — EI \| SIRET : 133 912 618 00013 \| langevincom@gmail\.com/);
     assert.ok(sent[0].attachments.some((attachment) => attachment.cid === "muziki-logo"));
@@ -213,6 +214,7 @@ test("inscription, renouvellement, activation unique et reprise de l'e-mail de b
     assert.match(sent[2].text, /langevincom\+support@gmail\.com/);
     assert.match(sent[2].text, /langevincom\+relation@gmail\.com/);
     assert.match(sent[2].text, /7,99 € \/ mois/);
+    assert.match(sent[2].text, /Pack partenaire banque : 10 abonnements à 2 000 € \/ an/);
     assert.match(sent[2].text, /Kembela BIHEMI — EI \| SIRET : 133 912 618 00013 \| langevincom@gmail\.com/);
     assert.ok(sent[2].attachments.some((attachment) => attachment.filename === "notice-modules-muziki.txt"));
     assert.ok(sent[2].attachments.some((attachment) =>

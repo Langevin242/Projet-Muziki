@@ -5,7 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import nodemailer from "nodemailer";
-import { generateNoticePdf, NOTICE_PDF_FILENAME, SUBSCRIPTION_PRICE_LABEL } from "./utils/noticePdf.js";
+import {
+  generateNoticePdf,
+  NOTICE_PDF_FILENAME,
+  SUBSCRIPTION_PRICE_LABEL,
+  BANK_PARTNER_PACK_LABEL,
+} from "./utils/noticePdf.js";
 
 const logoPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "public", "logo.png");
 const hashToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
@@ -118,10 +123,10 @@ function verificationMessage(from, to, appUrl, token, noticeAttachment) {
   const legalSignatureHtml = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
   return {
     from, to, subject: "Muziki — validez votre adresse e-mail",
-    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nTarif de référence : ${SUBSCRIPTION_PRICE_LABEL}, après 30 jours d'essai gratuit. Une période de grâce s'applique de J+1 à J+7, puis l'espace passe en lecture seule jusqu'à régularisation. Le modèle autonome reste à 0 €.\n\nL'équipe Muziki\n\n${legalSignatureText}`,
+    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nTarif de référence : ${SUBSCRIPTION_PRICE_LABEL}, après 30 jours d'essai gratuit. Une période de grâce s'applique de J+1 à J+7, puis l'espace passe en lecture seule jusqu'à régularisation. ${BANK_PARTNER_PACK_LABEL}. Le modèle autonome reste à 0 €.\n\nL'équipe Muziki\n\n${legalSignatureText}`,
     html: `
 ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p><strong>Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, après 30 jours d'essai gratuit. Une période de grâce s'applique de J+1 à J+7, puis l'espace passe en lecture seule jusqu'à régularisation. Le modèle autonome reste à <strong>0 €</strong>.</p><p>L'équipe Muziki</p><hr><p style="font-size:12px;color:#475569;">${legalSignatureHtml}</p>`,
+<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p><strong>Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, après 30 jours d'essai gratuit. Une période de grâce s'applique de J+1 à J+7, puis l'espace passe en lecture seule jusqu'à régularisation. <strong>${BANK_PARTNER_PACK_LABEL}</strong>. Le modèle autonome reste à <strong>0 €</strong>.</p><p>L'équipe Muziki</p><hr><p style="font-size:12px;color:#475569;">${legalSignatureHtml}</p>`,
     attachments: [
       { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
       ...(noticeAttachment ? [noticeAttachment] : []),
@@ -147,7 +152,7 @@ function welcomeMessage(from, to, noticeAttachment) {
   - <strong>Président</strong> : pilotage global, tableaux de bord et paramètres d'accès.<br />
   - <strong>Trésorerie</strong> : suivi des cotisations, encaissements, dépenses et reçus.<br />
   - <strong>Secrétariat</strong> : gestion des adhérents, réunions, comptes rendus et documents.</p>
-  <p><strong>Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, après 30 jours d'essai gratuit. La période de grâce couvre J+1 à J+7 ; au-delà, l'espace passe en lecture seule jusqu'à régularisation. Le modèle autonome reste à <strong>0 €</strong>.</p>
+  <p><strong>Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, après 30 jours d'essai gratuit. La période de grâce couvre J+1 à J+7 ; au-delà, l'espace passe en lecture seule jusqu'à régularisation. <strong>${BANK_PARTNER_PACK_LABEL}</strong>. Le modèle autonome reste à <strong>0 €</strong>.</p>
   <p>
     Support : <a href="mailto:${supportMail}">${supportMail}</a><br />
     Relation client : <a href="mailto:${relationMail}">${relationMail}</a>
@@ -164,7 +169,7 @@ function welcomeMessage(from, to, noticeAttachment) {
     "- Président : pilotage global, tableaux de bord et paramètres d'accès.",
     "- Trésorerie : suivi des cotisations, encaissements, dépenses et reçus.",
     "- Secrétariat : gestion des adhérents, réunions, comptes rendus et documents.",
-    `Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}, après 30 jours d'essai gratuit. Période de grâce de J+1 à J+7 ; au-delà, lecture seule jusqu'à régularisation. Modèle autonome : 0 €.`,
+    `Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}, après 30 jours d'essai gratuit. Période de grâce de J+1 à J+7 ; au-delà, lecture seule jusqu'à régularisation. ${BANK_PARTNER_PACK_LABEL}. Modèle autonome : 0 €.`,
     "",
     `Support : ${supportMail}`,
     `Relation client : ${relationMail}`,

@@ -5,6 +5,7 @@ export const SUBSCRIPTION_AMOUNT_CENTS = 799;
 export const SUBSCRIPTION_CURRENCY = "eur";
 export const SUBSCRIPTION_INTERVAL = "month";
 export const SUBSCRIPTION_PRICE_LABEL = "7,99 € / mois";
+export const BANK_PARTNER_PACK_LABEL = "Pack partenaire banque : 10 abonnements à 2 000 € / an";
 
 export function generateNoticePdf() {
   return new Promise((resolve, reject) => {
@@ -75,6 +76,7 @@ export function generateNoticePdf() {
       `- Tarif de référence après l'essai : ${SUBSCRIPTION_PRICE_LABEL}.`,
       "- Du jour J+1 au jour J+7 : période de grâce permettant de régulariser l'abonnement.",
       "- Au-delà du jour J+7 : mode consultation uniquement. Les modifications d'écriture restent bloquées jusqu'à régularisation.",
+      `- ${BANK_PARTNER_PACK_LABEL}.`,
       "- Le modèle autonome de l'application reste disponible à 0 €.",
     ].forEach((line) => doc.text(line));
 

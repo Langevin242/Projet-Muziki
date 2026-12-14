@@ -11,4 +11,8 @@ test("les mentions légales Muziki contiennent les informations officielles", ()
   assert.match(MUZIKI_LEGAL_INFORMATION.activity, /SaaS/);
   assert.equal(MUZIKI_LEGAL_INFORMATION.subscriptionAmount, 7.99);
   assert.equal(MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel, "7,99 € / mois");
+  assert.equal(
+    MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel,
+    "Pack partenaire banque : 10 abonnements à 2 000 € / an",
+  );
 });

@@ -10,6 +10,7 @@ import {
   SUBSCRIPTION_AMOUNT_CENTS,
   SUBSCRIPTION_CURRENCY,
   SUBSCRIPTION_INTERVAL,
+  BANK_PARTNER_PACK_LABEL,
 } from "./utils/noticePdf.js";
 
 test("migrations PostgreSQL et activation des inscriptions démo et payante", async () => {
@@ -94,6 +95,11 @@ test("migrations PostgreSQL et activation des inscriptions démo et payante", as
       let response = await post("/signup", { email, password: "Strong1!", demo });
       assert.equal(response.status, 201);
       assert.equal("accessToken" in await response.json(), false);
+      assert.match(sent.at(-1).text, /7,99 € \/ mois/);
+      assert.match(sent.at(-1).text, /30 jours d'essai gratuit/);
+      assert.match(sent.at(-1).text, /J\+1 à J\+7/);
+      assert.match(sent.at(-1).text, /lecture seule/);
+      assert.match(sent.at(-1).text, new RegExp(BANK_PARTNER_PACK_LABEL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
       assert.ok(sent.at(-1).attachments.some((attachment) =>
         attachment.filename === "Notice_Utilisation_Muziki.pdf"
         && attachment.contentType === "application/pdf"
