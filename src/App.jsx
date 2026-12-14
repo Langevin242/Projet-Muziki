@@ -4224,19 +4224,26 @@ export default function App() {
                     { label: 'Archiver', onClick: () => archiverModule('Tresorier'), color: '#334155' },
                   ],
                 },
+                {
+                  key: 'comptes_bancaires',
+                  title: 'Comptes bancaires & paramètres',
+                  description: 'Soldes de reprise, virements internes et journal d’audit bancaire de l’association.',
+                  color: '#16a34a',
+                  content: (
+                    <BankAccountsPanel
+                      apiUrl={API}
+                      currency={deviseDefaut}
+                      onChanged={chargerDonnees}
+                      onAudit={tracerAudit}
+                      showToast={showToast}
+                    />
+                  ),
+                },
                 { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Communiquer avec les membres et les autres rôles du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
               onOpenSettings={() => naviguer('tresorier', 'dashboard_tresorier')}
+              resetKey={sousPage}
             >
-              {sousPage === 'dashboard_tresorier' && (
-                <BankAccountsPanel
-                  apiUrl={API}
-                  currency={deviseDefaut}
-                  onChanged={chargerDonnees}
-                  onAudit={tracerAudit}
-                  showToast={showToast}
-                />
-              )}
               {sousPage === 'messagerie' && (
                 <div style={{ ...cardStyle, borderLeft: '4px solid #16a34a' }}>
                   <h3 style={{ margin: '0 0 4px', color: '#15803d', fontSize: 16 }}>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export default function RoleModuleOverview({
   role,
@@ -12,9 +12,14 @@ export default function RoleModuleOverview({
   onExport,
   onArchive,
   onTickerClick,
+  resetKey,
   children,
 }) {
-  const [openMenu, setOpenMenu] = useState("");
+  const [openMenu, setOpenMenu] = useState(false);
+
+  useEffect(() => {
+    setOpenMenu(false);
+  }, [resetKey]);
 
   return (
     <section className="muziki-module-overview" aria-label={`Vue d'ensemble ${title}`}>
@@ -218,7 +223,7 @@ export default function RoleModuleOverview({
       )}
 
       <div className="muziki-module-accordions" style={{ display: "grid", gap: 9 }}>
-        {menus.slice(0, 5).map((menu) => {
+        {menus.map((menu) => {
           const isOpen = openMenu === menu.key;
           const color = menu.color || accent;
           return (
@@ -235,7 +240,7 @@ export default function RoleModuleOverview({
               <button
                 type="button"
                 aria-expanded={isOpen}
-                onClick={() => setOpenMenu(isOpen ? "" : menu.key)}
+                onClick={() => setOpenMenu(isOpen ? false : menu.key)}
                 style={{
                   width: "100%",
                   border: 0,
