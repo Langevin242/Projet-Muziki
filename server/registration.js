@@ -1,4 +1,4 @@
-ï»¿import { renderMuzikiHeader } from "./muziki-header.js";
+import { renderMuzikiHeader } from "./muziki-header.js";
 
 import crypto from "node:crypto";
 import path from "node:path";
@@ -29,7 +29,7 @@ export function mailConfig() {
     if (process.env.NODE_ENV !== "test" || process.env.RENDER ||
         appUrl.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(appUrl.hostname) ||
         appUrl.username || appUrl.password || appUrl.search || appUrl.hash) {
-      throw new Error("Le mode aperÃ§u est rÃ©servÃ© Ã  la recette locale.");
+      throw new Error("Le mode aperçu est réservé à la recette locale.");
     }
     return { preview: true, from, appUrl: appUrl.href.replace(/\/+$/, "") };
   }
@@ -94,10 +94,10 @@ async function sendViaWebhook(url, token, message, appUrl) {
     signal: AbortSignal.timeout(20000),
   });
   let result = null;
-  try { result = await response.json(); } catch { /* rÃ©ponse non JSON */ }
+  try { result = await response.json(); } catch { /* réponse non JSON */ }
   if (!response.ok || result?.ok !== true) {
-    console.error(`Relais Gmail : Ã©chec d'envoi (HTTP ${response.status}${result?.error ? `, ${String(result.error).slice(0, 200)}` : ""}).`);
-    throw new Error("Relais Gmail : envoi refusÃ© ou indisponible.");
+    console.error(`Relais Gmail : échec d'envoi (HTTP ${response.status}${result?.error ? `, ${String(result.error).slice(0, 200)}` : ""}).`);
+    throw new Error("Relais Gmail : envoi refusé ou indisponible.");
   }
   return result;
 }
@@ -119,14 +119,14 @@ async function createNoticePdfAttachment() {
 function verificationMessage(from, to, appUrl, token, noticeAttachment) {
   const url = `${appUrl}/#verification=${token}`;
   const htmlUrl = url.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const legalSignatureText = "Kembela BIHEMI â€” EI | SIRET : 133 912 618 00013 | langevincom@gmail.com";
-  const legalSignatureHtml = "Kembela BIHEMI â€” EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
+  const legalSignatureText = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | langevincom@gmail.com";
+  const legalSignatureHtml = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
   return {
-    from, to, subject: "Muziki â€” validez votre adresse e-mail",
-    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut Ãªtre utilisÃ© qu'une fois.\nSi vous n'Ãªtes pas Ã  l'origine de cette demande, ignorez cet e-mail.\n\nTarif de rÃ©fÃ©rence : ${SUBSCRIPTION_PRICE_LABEL}, aprÃ¨s 30 jours d'essai gratuit. Une pÃ©riode de grÃ¢ce s'applique de J+1 Ã  J+7, puis l'espace passe en lecture seule jusqu'Ã  rÃ©gularisation. ${BANK_PARTNER_PACK_LABEL}. Le modÃ¨le autonome reste Ã  0 â‚¬.\n\nL'Ã©quipe Muziki\n\n${legalSignatureText}`,
+    from, to, subject: "Muziki — validez votre adresse e-mail",
+    text: `Bonjour,\n\nPour activer votre compte Muziki, ouvrez ce lien puis confirmez :\n${url}\n\nCe lien expire dans 24 heures et ne peut être utilisé qu'une fois.\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.\n\nTarif de référence : ${SUBSCRIPTION_PRICE_LABEL}, après 30 jours d'essai gratuit. Une période de grâce s'applique de J+1 à J+7, puis l'espace passe en lecture seule jusqu'à régularisation. ${BANK_PARTNER_PACK_LABEL}. Le modèle autonome reste à 0 €.\n\nL'équipe Muziki\n\n${legalSignatureText}`,
     html: `
 ${renderMuzikiHeader({ docType: "Muziki", subtitle: "Gestion et vie associative", docMeta: "Notice & Compte" })}
-<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut Ãªtre utilisÃ© qu'une fois. Si vous n'Ãªtes pas Ã  l'origine de cette demande, ignorez cet e-mail.</p><p><strong>Tarif de rÃ©fÃ©rence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, aprÃ¨s 30 jours d'essai gratuit. Une pÃ©riode de grÃ¢ce s'applique de J+1 Ã  J+7, puis l'espace passe en lecture seule jusqu'Ã  rÃ©gularisation. <strong>${BANK_PARTNER_PACK_LABEL}</strong>. Le modÃ¨le autonome reste Ã  <strong>0 â‚¬</strong>.</p><p>L'Ã©quipe Muziki</p><hr><p style="font-size:12px;color:#475569;">${legalSignatureHtml}</p>`,
+<p>Bonjour,</p><p>Pour activer votre compte Muziki, <a href="${htmlUrl}">validez votre adresse e-mail</a> puis confirmez votre mot de passe.</p><p>Ce lien expire dans 24 heures et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.</p><p><strong>Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, après 30 jours d'essai gratuit. Une période de grâce s'applique de J+1 à J+7, puis l'espace passe en lecture seule jusqu'à régularisation. <strong>${BANK_PARTNER_PACK_LABEL}</strong>. Le modèle autonome reste à <strong>0 €</strong>.</p><p>L'équipe Muziki</p><hr><p style="font-size:12px;color:#475569;">${legalSignatureHtml}</p>`,
     attachments: [
       { filename: "logo.png", path: logoPath, cid: "muziki-logo" },
       ...(noticeAttachment ? [noticeAttachment] : []),
@@ -138,8 +138,8 @@ function welcomeMessage(from, to, noticeAttachment) {
   const logoUrl = `${String(process.env.MUZIKI_PUBLIC_APP_URL || "").replace(/\/+$/, "")}/logo-m.png`;
   const supportMail = "langevincom+support@gmail.com";
   const relationMail = "langevincom+relation@gmail.com";
-  const legalSignatureText = "Kembela BIHEMI â€” EI | SIRET : 133 912 618 00013 | langevincom@gmail.com";
-  const legalSignatureHtml = "Kembela BIHEMI â€” EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
+  const legalSignatureText = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | langevincom@gmail.com";
+  const legalSignatureHtml = "Kembela BIHEMI — EI | SIRET : 133 912 618 00013 | <a href=\"mailto:langevincom@gmail.com\">langevincom@gmail.com</a>";
 
   const bodyHtml = `
 <div style="font-family: Arial, sans-serif; color: #111111; line-height: 1.5; max-width: 600px;">
@@ -147,17 +147,17 @@ function welcomeMessage(from, to, noticeAttachment) {
     <img src="${logoUrl}" alt="Muziki" width="64" height="64" style="display: block; border-radius: 14px;" />
   </div>
   <p>Bienvenue sur Muziki !</p>
-  <p>Votre espace de gestion associative est prÃªt. Connectez-vous pour organiser vos membres, suivre les cotisations et piloter la trÃ©sorerie.</p>
+  <p>Votre espace de gestion associative est prêt. Connectez-vous pour organiser vos membres, suivre les cotisations et piloter la trésorerie.</p>
   <p><strong>Modules disponibles :</strong><br />
-  - <strong>PrÃ©sident</strong> : pilotage global, tableaux de bord et paramÃ¨tres d'accÃ¨s.<br />
-  - <strong>TrÃ©sorerie</strong> : suivi des cotisations, encaissements, dÃ©penses et reÃ§us.<br />
-  - <strong>SecrÃ©tariat</strong> : gestion des adhÃ©rents, rÃ©unions, comptes rendus et documents.</p>
-  <p><strong>Tarif de rÃ©fÃ©rence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, aprÃ¨s 30 jours d'essai gratuit. La pÃ©riode de grÃ¢ce couvre J+1 Ã  J+7 ; au-delÃ , l'espace passe en lecture seule jusqu'Ã  rÃ©gularisation. <strong>${BANK_PARTNER_PACK_LABEL}</strong>. Le modÃ¨le autonome reste Ã  <strong>0 â‚¬</strong>.</p>
+  - <strong>Président</strong> : pilotage global, tableaux de bord et paramètres d'accès.<br />
+  - <strong>Trésorerie</strong> : suivi des cotisations, encaissements, dépenses et reçus.<br />
+  - <strong>Secrétariat</strong> : gestion des adhérents, réunions, comptes rendus et documents.</p>
+  <p><strong>Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}</strong>, après 30 jours d'essai gratuit. La période de grâce couvre J+1 à J+7 ; au-delà, l'espace passe en lecture seule jusqu'à régularisation. <strong>${BANK_PARTNER_PACK_LABEL}</strong>. Le modèle autonome reste à <strong>0 €</strong>.</p>
   <p>
     Support : <a href="mailto:${supportMail}">${supportMail}</a><br />
     Relation client : <a href="mailto:${relationMail}">${relationMail}</a>
   </p>
-  <p>L'Ã©quipe Muziki</p>
+  <p>L'équipe Muziki</p>
   <hr />
   <p style="font-size: 12px; color: #475569;">${legalSignatureHtml}</p>
 </div>`.trim();
@@ -165,16 +165,16 @@ function welcomeMessage(from, to, noticeAttachment) {
   const bodyText = [
     "Bienvenue sur Muziki !",
     "",
-    "Votre espace de gestion associative est prÃªt.",
-    "- PrÃ©sident : pilotage global, tableaux de bord et paramÃ¨tres d'accÃ¨s.",
-    "- TrÃ©sorerie : suivi des cotisations, encaissements, dÃ©penses et reÃ§us.",
-    "- SecrÃ©tariat : gestion des adhÃ©rents, rÃ©unions, comptes rendus et documents.",
-    `Tarif de rÃ©fÃ©rence : ${SUBSCRIPTION_PRICE_LABEL}, aprÃ¨s 30 jours d'essai gratuit. PÃ©riode de grÃ¢ce de J+1 Ã  J+7 ; au-delÃ , lecture seule jusqu'Ã  rÃ©gularisation. ${BANK_PARTNER_PACK_LABEL}. ModÃ¨le autonome : 0 â‚¬.`,
+    "Votre espace de gestion associative est prêt.",
+    "- Président : pilotage global, tableaux de bord et paramètres d'accès.",
+    "- Trésorerie : suivi des cotisations, encaissements, dépenses et reçus.",
+    "- Secrétariat : gestion des adhérents, réunions, comptes rendus et documents.",
+    `Tarif de référence : ${SUBSCRIPTION_PRICE_LABEL}, après 30 jours d'essai gratuit. Période de grâce de J+1 à J+7 ; au-delà, lecture seule jusqu'à régularisation. ${BANK_PARTNER_PACK_LABEL}. Modèle autonome : 0 €.`,
     "",
     `Support : ${supportMail}`,
     `Relation client : ${relationMail}`,
     "",
-    "L'Ã©quipe Muziki",
+    "L'équipe Muziki",
     "",
     legalSignatureText,
   ].join("\n");
@@ -216,12 +216,12 @@ export function createRegistration({
         (demo !== true && demo !== false)) {
       return res.status(400).json({ error: "Adresse e-mail ou mot de passe invalide." });
     }
-    if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurÃ©e." });
+    if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
     let mail;
     try { mail = getMailConfig(); } catch (error) {
       console.error("Signup mail configuration:", error.message);
       if (!demo || (process.env.MUZIKI_MAIL_MODE || "smtp") !== "smtp") {
-        return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: "L'envoi des e-mails n'est pas configurÃ©. L'inscription n'a pas Ã©tÃ© effectuÃ©e ; rÃ©essayez lorsque le service sera disponible." });
+        return res.status(503).json({ code: "MAIL_NOT_CONFIGURED", error: "L'envoi des e-mails n'est pas configuré. L'inscription n'a pas été effectuée ; réessayez lorsque le service sera disponible." });
       }
     }
     if (mail?.preview) {
@@ -229,7 +229,7 @@ export function createRegistration({
       const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(req.hostname);
       if (!localAddress || !localHost || req.get("forwarded") || req.get("x-forwarded-for") ||
           req.get("x-forwarded-host") || req.get("x-forwarded-proto") || req.get("x-real-ip")) {
-        return res.status(403).json({ error: "Le mode aperÃ§u est rÃ©servÃ© aux requÃªtes locales directes." });
+        return res.status(403).json({ error: "Le mode aperçu est réservé aux requêtes locales directes." });
       }
     }
     let client;
@@ -252,16 +252,16 @@ export function createRegistration({
         const user = existing.rows[0];
         if (user.email_verified_at) {
           await client.query("ROLLBACK");
-          return res.status(409).json({ error: "Cet identifiant est dÃ©jÃ  utilisÃ©." });
+          return res.status(409).json({ error: "Cet identifiant est déjà utilisé." });
         }
         if (user.unverified_demo) {
           if (!(await verifyPassword(password, user.password_hash))) {
             await client.query("ROLLBACK");
-            return res.status(409).json({ error: "Cet identifiant n'est pas une inscription valide et ne peut pas Ãªtre utilisÃ©." });
+            return res.status(409).json({ error: "Cet identifiant n'est pas une inscription valide et ne peut pas être utilisé." });
           }
           if (!mail) {
             await client.query("ROLLBACK");
-            return res.status(503).json({ error: "L'envoi des e-mails est indisponible. RÃ©essayez plus tard." });
+            return res.status(503).json({ error: "L'envoi des e-mails est indisponible. Réessayez plus tard." });
           }
           await client.query(
             "UPDATE users SET password_hash = $1, is_active = FALSE, email_verified_at = NULL, unverified_demo = FALSE WHERE id = $2",
@@ -295,7 +295,7 @@ export function createRegistration({
             const session = createAccessToken(fallbackUser.rows[0]);
             setAuthCookie(res, session.accessToken);
             return res.status(201).json({
-              message: "Compte de dÃ©monstration activÃ© hors ligne.",
+              message: "Compte de démonstration activé hors ligne.",
               unverifiedDemo: true,
               ...session,
             });
@@ -320,7 +320,7 @@ export function createRegistration({
           const session = createAccessToken(user.rows[0]);
           setAuthCookie(res, session.accessToken);
           return res.status(201).json({
-            message: "Compte de dÃ©monstration activÃ© hors ligne.",
+            message: "Compte de démonstration activé hors ligne.",
             unverifiedDemo: true,
             ...session,
           });
@@ -335,7 +335,7 @@ export function createRegistration({
       }
       if (!mail) {
         await client.query("ROLLBACK");
-        return res.status(503).json({ error: "L'envoi des e-mails est indisponible. L'inscription n'a pas Ã©tÃ© crÃ©Ã©e." });
+        return res.status(503).json({ error: "L'envoi des e-mails est indisponible. L'inscription n'a pas été créée." });
       }
       signupUserId = userId;
       await client.query(
@@ -349,9 +349,9 @@ export function createRegistration({
       transactionOpen = false;
       committed = true;
       if (mail.preview) {
-        console.warn("Inscription en mode aperÃ§u local : aucun e-mail n'a Ã©tÃ© envoyÃ©.");
+        console.warn("Inscription en mode aperçu local : aucun e-mail n'a été envoyé.");
         return res.status(201).json({
-          message: "Mode aperÃ§u local : aucun e-mail n'a Ã©tÃ© envoyÃ©.",
+          message: "Mode aperçu local : aucun e-mail n'a été envoyé.",
           preview: true,
           verificationUrl: `${mail.appUrl}/#verification=${token}`,
         });
@@ -362,7 +362,7 @@ export function createRegistration({
       } catch (error) {
         throw error;
       }
-      return res.status(201).json({ message: "VÃ©rifiez votre messagerie pour activer votre compte." });
+      return res.status(201).json({ message: "Vérifiez votre messagerie pour activer votre compte." });
     } catch (error) {
       if (client && transactionOpen) {
         try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Signup rollback failed:", rollbackError.message); }
@@ -393,7 +393,7 @@ export function createRegistration({
           const session = createAccessToken(fallbackUser.rows[0]);
           setAuthCookie(res, session.accessToken);
           return res.status(201).json({
-            message: "Compte de dÃ©monstration activÃ© hors ligne.",
+            message: "Compte de démonstration activé hors ligne.",
             unverifiedDemo: true,
             ...session,
           });
@@ -401,12 +401,12 @@ export function createRegistration({
           console.error("Signup fallback failed:", fallbackError.message);
         }
       }
-      if (error.code === "23505") return res.status(409).json({ error: "Cet identifiant est dÃ©jÃ  utilisÃ©. RÃ©essayez pour recevoir un nouveau lien." });
+      if (error.code === "23505") return res.status(409).json({ error: "Cet identifiant est déjà utilisé. Réessayez pour recevoir un nouveau lien." });
       console.error("Signup failed:", error.message);
       return res.status(committed ? 502 : 500).json({
         error: committed
-          ? "L'e-mail n'a pas pu Ãªtre envoyÃ©. RÃ©essayez l'inscription pour recevoir un nouveau lien."
-          : "Impossible de crÃ©er le compte.",
+          ? "L'e-mail n'a pas pu être envoyé. Réessayez l'inscription pour recevoir un nouveau lien."
+          : "Impossible de créer le compte.",
       });
     } finally { client?.release(); }
   });
@@ -416,9 +416,9 @@ export function createRegistration({
     const password = req.body?.password;
     if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
         typeof password !== "string" || !password || password.length > 1024) {
-      return res.status(400).json({ error: "Lien de validation invalide ou expirÃ©." });
+      return res.status(400).json({ error: "Lien de validation invalide ou expiré." });
     }
-    if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurÃ©e." });
+    if (!process.env.JWT_SECRET) return res.status(503).json({ error: "Authentification non configurée." });
     let client;
     try {
       client = await pool.connect();
@@ -432,7 +432,7 @@ export function createRegistration({
       );
       if (!verification.rowCount) {
         await client.query("ROLLBACK");
-        return res.status(400).json({ error: "Lien de validation invalide ou expirÃ©. RÃ©inscrivez-vous pour recevoir un nouveau lien." });
+        return res.status(400).json({ error: "Lien de validation invalide ou expiré. Réinscrivez-vous pour recevoir un nouveau lien." });
       }
       const record = verification.rows[0];
       if (!(await verifyPassword(password, record.password_hash))) {
@@ -464,7 +464,7 @@ export function createRegistration({
         try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Verification rollback failed:", rollbackError.message); }
       }
       console.error("Email verification failed:", error.message);
-      return res.status(500).json({ error: "Validation impossible. RÃ©essayez." });
+      return res.status(500).json({ error: "Validation impossible. Réessayez." });
     } finally { client?.release(); }
   });
 

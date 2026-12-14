@@ -304,6 +304,17 @@ export default function SuperAdmin({ api, headers, onClose, onCurrencyChanged })
       if (typeof onCurrencyChanged === "function") {
         onCurrencyChanged(association.id, nextCurrency);
       }
+      setOverview((prev) => ({
+        ...(prev || {}),
+        associations: Array.isArray(prev?.associations)
+          ? prev.associations.map((item) =>
+              item.id === association.id
+                ? { ...item, currency: nextCurrency, settings: { ...(item.settings || {}), currency: nextCurrency } }
+                : item
+            )
+          : [],
+      }));
+      setCurrencyDrafts((prev) => ({ ...prev, [association.id]: nextCurrency }));
       setNotice(`${association.name || "Association"} : devise enregistrée ${oldCurrencyLabel(result.old_currency)} → ${nextCurrency}.`);
       await load(false);
     } catch (err) {
