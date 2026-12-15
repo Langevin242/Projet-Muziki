@@ -33,9 +33,8 @@ export function formaterMontantAssocie(valeur, devise = "EUR", compact = false) 
       style: "currency",
       currency: code,
       currencyDisplay: "code",
-      ...(compact ? { notation: "compact" } : {}),
       minimumFractionDigits: 0,
-      maximumFractionDigits: compact ? 1 : 2,
+      maximumFractionDigits: ["XAF", "XOF", "EUR", "USD"].includes(code) && compact ? 0 : 2,
     }).format(montantSain(valeur));
   } catch {
     return `${montantSain(valeur).toLocaleString("fr-FR")} ${code}`;
