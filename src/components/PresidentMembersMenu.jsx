@@ -34,6 +34,7 @@ export default function PresidentMembersMenu({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const memberLoginEmail = String(profileMember?.email || "").trim().toLowerCase();
   const [profileMember, setProfileMember] = useState(null);
   const [reminderStatus, setReminderStatus] = useState({});
   const [reminderHistory, setReminderHistory] = useState({});
@@ -545,6 +546,28 @@ export default function PresidentMembersMenu({
               <ProfileField label="Adresse" value={profileMember.adresse || profileMember.address || "Non renseignée"} />
               <ProfileField label="Statut" value={Boolean(isMemberUpToDate(profileMember)) ? "À jour" : "En retard"} color={Boolean(isMemberUpToDate(profileMember)) ? "#1d4ed8" : "#b91c1c"} />
             </div>
+            <div style={{ marginTop: 10, border: "1px solid #e2e8f0", borderRadius: 9, padding: 9, background: "#f8fafc" }}>
+  <div style={{ color: "#64748b", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>
+    Identifiant de connexion
+  </div>
+  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
+    <strong style={{ color: "#0f172a", fontSize: 12, wordBreak: "break-word" }}>
+      {memberLoginEmail || "Aucun e-mail renseigné"}
+    </strong>
+    {memberLoginEmail && (
+      <button
+        type="button"
+        onClick={() => {
+          navigator.clipboard?.writeText(memberLoginEmail);
+          setConfirmationMessage(`Identifiant copié : ${memberLoginEmail}`);
+        }}
+        style={memberActionStyle("#1d4ed8", "#eff6ff", "#bfdbfe")}
+      >
+        Copier
+      </button>
+    )}
+  </div>
+</div>
 
             {reminderHistory[String(profileMember.id || "")] && (
               <div style={{ marginTop: 10, border: "1px solid #fde68a", borderRadius: 9, background: "#fffbeb", padding: 9 }}>
