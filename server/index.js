@@ -1,3 +1,4 @@
+﻿import { registerMemberPasswordResetRoute } from "./src/server/server-patch-mots-de-passe-membres.js";
 import crypto from 'node:crypto';
 import fs from "node:fs";
 import path from "node:path";
@@ -288,7 +289,7 @@ async function requireAssociation(req, res, next) {
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
     const tokenVersion = claims.session_version === undefined ? 0 : claims.session_version;
     if (!Number.isInteger(tokenVersion) || tokenVersion !== membership.rows[0].session_version) {
-      return res.status(401).json({ error: "Session expirÃƒÂ©e. Reconnectez-vous." });
+      return res.status(401).json({ error: "Session expirÃƒÆ’Ã‚Â©e. Reconnectez-vous." });
     }
 
     const subscriptionResult = await pool.query(
@@ -582,7 +583,7 @@ app.get("/api/notice-pdf", async (_req, res) => {
     return res.status(200).send(pdfBuffer);
   } catch (error) {
     console.error("Notice PDF download failed:", error.message);
-    return res.status(500).json({ error: "Impossible de générer la notice PDF." });
+    return res.status(500).json({ error: "Impossible de gÃ©nÃ©rer la notice PDF." });
   }
 });
 
@@ -652,7 +653,7 @@ app.post("/api/auth/login", async (req, res) => {
     return res.json(session);
   } catch (error) {
     console.error("Authentication login failed:", error.message);
-    return res.status(500).json({ error: "Impossible dÃ¢â‚¬â„¢ouvrir la session." });
+    return res.status(500).json({ error: "Impossible dÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ouvrir la session." });
   }
 });
 
@@ -692,14 +693,14 @@ app.use("/api", requireAssociation, enforceSubscriptionWritePolicy);
 
 function requirePresident(req, res, next) {
   if (req.auth.role !== "president") {
-    return res.status(403).json({ error: "AccÃƒÂ¨s rÃƒÂ©servÃƒÂ© au prÃƒÂ©sident." });
+    return res.status(403).json({ error: "AccÃƒÆ’Ã‚Â¨s rÃƒÆ’Ã‚Â©servÃƒÆ’Ã‚Â© au prÃƒÆ’Ã‚Â©sident." });
   }
   return next();
 }
 
 function requireTreasurer(req, res, next) {
   if (!["tresorier", "treasurer", "super_admin"].includes(String(req.auth.role || "").toLowerCase())) {
-    return res.status(403).json({ error: "Accès réservé au Trésorier." });
+    return res.status(403).json({ error: "AccÃ¨s rÃ©servÃ© au TrÃ©sorier." });
   }
   return next();
 }
@@ -707,7 +708,7 @@ function requireTreasurer(req, res, next) {
 function requirePresidentOrSuperAdmin(req, res, next) {
   const role = String(req.auth.role || "").toLowerCase();
   if (!["president", "super_admin", "superadmin"].includes(role)) {
-    return res.status(403).json({ error: "Accès réservé au Président ou au Super-Admin." });
+    return res.status(403).json({ error: "AccÃ¨s rÃ©servÃ© au PrÃ©sident ou au Super-Admin." });
   }
   return next();
 }
@@ -852,7 +853,7 @@ app.get("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
 app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, res, next) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return res.status(400).json({ error: "ParamÃƒÂ¨tres invalides." });
+    return res.status(400).json({ error: "ParamÃƒÆ’Ã‚Â¨tres invalides." });
   }
   const text = (value) => typeof value === "string" ? value.trim() : "";
   const name = text(body.name);
@@ -866,7 +867,7 @@ app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
       );
       const currentCurrency = normalizeAssociationCurrency(current.rows[0]?.settings?.currency, "");
       if (currentCurrency && requestedCurrency && currentCurrency !== requestedCurrency) {
-        return res.status(409).json({ error: "La devise a déjà été choisie et ne peut être modifiée que par le Super-Admin." });
+        return res.status(409).json({ error: "La devise a dÃ©jÃ  Ã©tÃ© choisie et ne peut Ãªtre modifiÃ©e que par le Super-Admin." });
       }
       if (currentCurrency) requestedCurrency = currentCurrency;
     } catch (error) {
@@ -891,12 +892,12 @@ app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
       settings.motto.length > 120 || settings.address.length > 500 || settings.phone.length > 100 || settings.logo.length > 500000 ||
       (settings.logo && !/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(settings.logo.slice(0, 2000000))) ||
       !accounts || typeof accounts !== "object") {
-    return res.status(400).json({ error: "ParamÃƒÂ¨tres invalides." });
+    return res.status(400).json({ error: "ParamÃƒÆ’Ã‚Â¨tres invalides." });
   }
   const changes = [];
   for (const role of ["president", "treasurer", "secretaire"]) {
     const account = accounts[role];
-    if (!account || typeof account !== "object") return res.status(400).json({ error: "AccÃƒÂ¨s du bureau invalides." });
+    if (!account || typeof account !== "object") return res.status(400).json({ error: "AccÃƒÆ’Ã‚Â¨s du bureau invalides." });
     const email = text(account.email).toLowerCase();
     const password = typeof account.password === "string" ? account.password : "";
     if ((role === "president" && !email) ||
@@ -919,11 +920,11 @@ app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
         "SELECT id, is_active FROM users WHERE association_id = $1 AND role = $2 FOR UPDATE",
         [req.associationId, account.role],
       );
-      if (current.rowCount > 1) throw new Error("Plusieurs comptes actifs pour un mÃƒÂªme rÃƒÂ´le.");
+      if (current.rowCount > 1) throw new Error("Plusieurs comptes actifs pour un mÃƒÆ’Ã‚Âªme rÃƒÆ’Ã‚Â´le.");
       if (!current.rowCount && !account.email) continue;
       if ((!current.rowCount || !current.rows[0].is_active) && !account.password && account.email) {
         await client.query("ROLLBACK");
-        return res.status(400).json({ error: "Un mot de passe est nÃƒÂ©cessaire pour crÃƒÂ©er un accÃƒÂ¨s." });
+        return res.status(400).json({ error: "Un mot de passe est nÃƒÆ’Ã‚Â©cessaire pour crÃƒÆ’Ã‚Â©er un accÃƒÆ’Ã‚Â¨s." });
       }
       if (current.rowCount && !account.email) {
         await client.query("UPDATE users SET is_active = FALSE WHERE id = $1 AND association_id = $2", [current.rows[0].id, req.associationId]);
@@ -952,7 +953,7 @@ app.put("/api/association/settings", requirePresidentOrSuperAdmin, async (req, r
     if (client) {
       try { await client.query("ROLLBACK"); } catch (rollbackError) { console.error("Settings rollback failed:", rollbackError.message); }
     }
-    if (error.code === "23505") return res.status(409).json({ error: "Cet e-mail est dÃƒÂ©jÃƒÂ  utilisÃƒÂ©." });
+    if (error.code === "23505") return res.status(409).json({ error: "Cet e-mail est dÃƒÆ’Ã‚Â©jÃƒÆ’Ã‚Â  utilisÃƒÆ’Ã‚Â©." });
     return next(error);
   } finally {
     client?.release();
@@ -1024,7 +1025,7 @@ app.get("/api/members", async (req, res) => {
 });
 
 app.post("/api/members/bulk", async (req, res) => {
-  if (req.auth?.role !== "super_admin") return res.status(403).json({ error: "RÃƒÂ©servÃƒÂ© au super administrateur." });
+  if (req.auth?.role !== "super_admin") return res.status(403).json({ error: "RÃƒÆ’Ã‚Â©servÃƒÆ’Ã‚Â© au super administrateur." });
   const raw = Array.isArray(req.body) ? req.body : req.body?.members;
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 500) {
     return res.status(400).json({ error: "A list of 1 to 500 members is required." });
@@ -1134,7 +1135,7 @@ app.post(["/api/members", "/api/membres"], async (req, res) => {
 app.put(["/api/members/:id", "/api/membres/:id"], async (req, res) => {
   const role = String(req.auth?.role || "").toLowerCase();
   if (!["president", "treasurer", "tresorier", "secretaire", "super_admin"].includes(role)) {
-    return res.status(403).json({ error: "Modification réservée au bureau de l’association." });
+    return res.status(403).json({ error: "Modification rÃ©servÃ©e au bureau de lâ€™association." });
   }
   const memberId = String(req.params.id || "").trim();
   if (!uuidPattern.test(memberId)) return res.status(400).json({ error: "Identifiant membre invalide." });
@@ -1340,7 +1341,7 @@ async function runMigrations() {
       await client.query(fs.readFileSync(file, "utf8"));
     }
     await client.query("COMMIT");
-    console.log("[DB] Migrations ÃƒÂ  jour");
+    console.log("[DB] Migrations ÃƒÆ’Ã‚Â  jour");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
@@ -1357,7 +1358,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     await runMigrations();
   } catch (error) {
-    console.error("[DB] Ãƒâ€°chec des migrations:", error.message);
+    console.error("[DB] ÃƒÆ’Ã¢â‚¬Â°chec des migrations:", error.message);
     process.exitCode = 1;
     await pool.end();
     throw error;
@@ -1380,7 +1381,7 @@ app.delete("/api/members/:id", async (req, res) => {
         [id, assocId],
       );
       if (!del.rowCount) return res.status(404).json({ error: "Membre introuvable." });
-      return res.json({ success: true, id: del.rows[0].id, message: "Membre supprimé définitivement." });
+      return res.json({ success: true, id: del.rows[0].id, message: "Membre supprimÃ© dÃ©finitivement." });
     }
 
     const upd = await pool.query(
@@ -1388,7 +1389,7 @@ app.delete("/api/members/:id", async (req, res) => {
       [id, assocId],
     );
     if (!upd.rowCount) return res.status(404).json({ error: "Membre introuvable." });
-    return res.json({ success: true, id: upd.rows[0].id, archived_at: upd.rows[0].archived_at, message: "Membre archivé." });
+    return res.json({ success: true, id: upd.rows[0].id, archived_at: upd.rows[0].archived_at, message: "Membre archivÃ©." });
   } catch (err) {
     console.error("Erreur archivage/suppression membre:", err);
     return res.status(500).json({ error: "Erreur serveur lors de l'archivage." });
@@ -1409,7 +1410,7 @@ app.post("/api/members/:id/restore", async (req, res) => {
       [id, assocId],
     );
     if (!upd.rowCount) return res.status(404).json({ error: "Membre introuvable." });
-    return res.json({ success: true, id: upd.rows[0].id, message: "Membre restauré." });
+    return res.json({ success: true, id: upd.rows[0].id, message: "Membre restaurÃ©." });
   } catch (err) {
     console.error("Erreur restauration membre:", err);
     return res.status(500).json({ error: "Erreur restauration." });
@@ -1738,7 +1739,7 @@ app.post("/api/events", async (req, res) => {
 
     const j2Date = new Date(startDate.getTime() - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
     const formattedDate = startDate.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "short" });
-    const reminderText = `Rappel J-2 (${ev.event_type}) : ${ev.title} — ${formattedDate}${ev.location ? ` (${ev.location})` : ""}.`;
+    const reminderText = `Rappel J-2 (${ev.event_type}) : ${ev.title} â€” ${formattedDate}${ev.location ? ` (${ev.location})` : ""}.`;
 
     await client.query(
       `INSERT INTO public.whatsapp_j2_reminders
@@ -1861,7 +1862,7 @@ app.post("/api/transactions", async (req, res) => {
 app.get("/api/messages/recipients", async (req, res) => {
   try {
     const actor = await resolveMessageActor(req);
-    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    if (!actor) return res.status(403).json({ error: "IdentitÃ© de messagerie introuvable." });
     const result = await pool.query(
       `SELECT identity_id AS id, role, name, member_kind
        FROM (
@@ -1923,10 +1924,10 @@ app.get("/api/messages/recipients", async (req, res) => {
     );
     return res.json(result.rows.map((row) => ({
       ...row,
-      display_name: `${row.name || "Utilisateur"} — ${{
-        president: "Président",
-        tresorier: "Trésorier",
-        secretaire: "Secrétaire",
+      display_name: `${row.name || "Utilisateur"} â€” ${{
+        president: "PrÃ©sident",
+        tresorier: "TrÃ©sorier",
+        secretaire: "SecrÃ©taire",
         member: "Membre",
       }[row.role] || "Membre"}`,
     })));
@@ -1939,7 +1940,7 @@ app.get("/api/messages/recipients", async (req, res) => {
 app.get("/api/messages", async (req, res) => {
   try {
     const actor = await resolveMessageActor(req);
-    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    if (!actor) return res.status(403).json({ error: "IdentitÃ© de messagerie introuvable." });
     const readerId = actor.id;
     const channel = ["inter_members", "inter_modules"].includes(String(req.query.channel || ""))
       ? String(req.query.channel)
@@ -2026,16 +2027,16 @@ app.post("/api/messages", async (req, res) => {
     return res.status(400).json({ error: "Destinataire invalide." });
   }
   if (!["president", "tresorier", "secretaire", "member", "super_admin"].includes(recipientRole || "")) {
-    if (recipientType === "role") return res.status(400).json({ error: "Rôle destinataire invalide." });
+    if (recipientType === "role") return res.status(400).json({ error: "RÃ´le destinataire invalide." });
   }
   try {
     const actor = await resolveMessageActor(req);
-    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    if (!actor) return res.status(403).json({ error: "IdentitÃ© de messagerie introuvable." });
     const authorId = actor.id;
     let privateRecipientRole = null;
     if (channel === "inter_members" && recipientType === "member") {
       const recipient = await findMessageRecipient(req.associationId, recipientId);
-      if (!recipient) return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+      if (!recipient) return res.status(403).json({ error: "Ce membre n'appartient pas Ã  l'association active." });
       if (recipientId === actor.id) return res.status(400).json({ error: "Choisissez un autre membre." });
       privateRecipientRole = recipient.role;
     }
@@ -2043,7 +2044,7 @@ app.post("/api/messages", async (req, res) => {
       return res.status(400).json({ error: "Le canal Inter-membres exige un destinataire membre." });
     }
     if (["member", "membre"].includes(actor.role) && channel === "inter_modules" && recipientRole !== "president") {
-      return res.status(400).json({ error: "Le membre peut contacter uniquement le bureau / Président." });
+      return res.status(400).json({ error: "Le membre peut contacter uniquement le bureau / PrÃ©sident." });
     }
     const result = await pool.query(
       `INSERT INTO association_messages
@@ -2073,7 +2074,7 @@ app.post("/api/messages", async (req, res) => {
 app.post("/api/messages/reminder", async (req, res) => {
   const role = String(req.auth?.role || "").toLowerCase();
   if (!["president", "treasurer", "tresorier", "secretaire"].includes(role)) {
-    return res.status(403).json({ error: "La relance est réservée aux rôles autorisés du bureau." });
+    return res.status(403).json({ error: "La relance est rÃ©servÃ©e aux rÃ´les autorisÃ©s du bureau." });
   }
   const recipientId = String(req.body?.recipientId || "").trim();
   if (!uuidPattern.test(recipientId)) {
@@ -2081,12 +2082,12 @@ app.post("/api/messages/reminder", async (req, res) => {
   }
   const reasonLabels = {
     cotisation_retard: "Cotisation en retard",
-    rappel_echeance: "Rappel d'échéance",
-    absence_reunion: "Absence aux réunions",
-    retard_seances: "Retard aux séances",
-    confirmation_presence: "Confirmation de présence (réunion / AG)",
+    rappel_echeance: "Rappel d'Ã©chÃ©ance",
+    absence_reunion: "Absence aux rÃ©unions",
+    retard_seances: "Retard aux sÃ©ances",
+    confirmation_presence: "Confirmation de prÃ©sence (rÃ©union / AG)",
     document_manquant: "Document manquant",
-    engagement_attente: "Engagement / tâche en attente",
+    engagement_attente: "Engagement / tÃ¢che en attente",
     reprise_contact: "Reprise de contact (membre inactif)",
   };
   const reasonCode = String(req.body?.reasonCode || "cotisation_retard").trim();
@@ -2102,10 +2103,10 @@ app.post("/api/messages/reminder", async (req, res) => {
   let body = String(req.body?.body || "").trim().slice(0, 5000);
   try {
     const actor = await resolveMessageActor(req);
-    if (!actor) return res.status(403).json({ error: "Identité de messagerie introuvable." });
+    if (!actor) return res.status(403).json({ error: "IdentitÃ© de messagerie introuvable." });
     const recipient = await findMessageRecipient(req.associationId, recipientId);
     if (!recipient || recipient.role !== "member") {
-      return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+      return res.status(403).json({ error: "Ce membre n'appartient pas Ã  l'association active." });
     }
     const client = await pool.connect();
     try {
@@ -2119,7 +2120,7 @@ app.post("/api/messages/reminder", async (req, res) => {
       );
       if (!memberResult.rowCount) {
         await client.query("ROLLBACK");
-        return res.status(403).json({ error: "Ce membre n'appartient pas à l'association active." });
+        return res.status(403).json({ error: "Ce membre n'appartient pas Ã  l'association active." });
       }
       const associationResult = await client.query(
         "SELECT name, settings FROM associations WHERE id = $1",
@@ -2134,8 +2135,8 @@ app.post("/api/messages/reminder", async (req, res) => {
       currency = normalizeAssociationCurrency(associationResult.rows[0]?.settings?.currency, currency);
       if (!body) {
         body = reasonCode === "cotisation_retard" && amount > 0
-          ? `Bonjour ${firstName},\n\nConcernant « Cotisation en retard », le bureau de ${associationName} souhaite vous rappeler que votre cotisation mensuelle de ${amount.toFixed(2)} ${currency} n'est pas à jour. Merci de régulariser cette situation dans les meilleurs délais.\n\nBien cordialement,\nLe bureau de ${associationName}`
-          : `Bonjour ${firstName},\n\nConcernant « ${reasonLabels[reasonCode]} », le bureau de ${associationName} souhaite prendre des nouvelles avec vous et vous inviter à intervenir dans les meilleurs délais.\n\nBien cordialement,\nLe bureau de ${associationName}`;
+          ? `Bonjour ${firstName},\n\nConcernant Â« Cotisation en retard Â», le bureau de ${associationName} souhaite vous rappeler que votre cotisation mensuelle de ${amount.toFixed(2)} ${currency} n'est pas Ã  jour. Merci de rÃ©gulariser cette situation dans les meilleurs dÃ©lais.\n\nBien cordialement,\nLe bureau de ${associationName}`
+          : `Bonjour ${firstName},\n\nConcernant Â« ${reasonLabels[reasonCode]} Â», le bureau de ${associationName} souhaite prendre des nouvelles avec vous et vous inviter Ã  intervenir dans les meilleurs dÃ©lais.\n\nBien cordialement,\nLe bureau de ${associationName}`;
       }
       if (body.length < 10) {
         await client.query("ROLLBACK");
@@ -2156,7 +2157,7 @@ app.post("/api/messages/reminder", async (req, res) => {
         await client.query("ROLLBACK");
         return res.status(409).json({
           duplicate: true,
-          error: "Une relance avec ce motif existe déjà pour ce membre dans les dernières 24 heures.",
+          error: "Une relance avec ce motif existe dÃ©jÃ  pour ce membre dans les derniÃ¨res 24 heures.",
         });
       }
       const result = await client.query(
@@ -2194,7 +2195,7 @@ app.post("/api/messages/reminder", async (req, res) => {
 app.get("/api/messages/reminders", async (req, res) => {
   const role = String(req.auth?.role || "").toLowerCase();
   if (!["president", "treasurer", "tresorier", "secretaire"].includes(role)) {
-    return res.status(403).json({ error: "Lecture réservée aux rôles autorisés du bureau." });
+    return res.status(403).json({ error: "Lecture rÃ©servÃ©e aux rÃ´les autorisÃ©s du bureau." });
   }
   const recipientId = String(req.query.recipientId || "").trim();
   if (recipientId && !uuidPattern.test(recipientId)) {
@@ -2326,7 +2327,7 @@ app.post("/api/messages/read", async (req, res) => {
     return res.json({ success: true });
   } catch (error) {
     console.error("Could not mark messages read:", error.message);
-    return res.status(500).json({ error: "Impossible de mettre à jour le statut de lecture." });
+    return res.status(500).json({ error: "Impossible de mettre Ã  jour le statut de lecture." });
   }
 });
 
@@ -2341,8 +2342,8 @@ async function ensureAssociationBankAccounts(db, associationId) {
     `INSERT INTO public.association_bank_accounts
        (association_id, account_code, label, currency)
      VALUES
-       ($1, 'compte_courant', 'Compte courant / chèque', $2),
-       ($1, 'compte_epargne', 'Compte épargne', $2)
+       ($1, 'compte_courant', 'Compte courant / chÃ¨que', $2),
+       ($1, 'compte_epargne', 'Compte Ã©pargne', $2)
      ON CONFLICT (association_id, account_code) DO NOTHING`,
     [associationId, currency],
   );
@@ -2430,7 +2431,7 @@ async function notifyPresidentAboutBankOperation(client, req, actor, body) {
     [
       req.associationId,
       uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
-      actor.login_id || "Trésorier",
+      actor.login_id || "TrÃ©sorier",
       actor.role || "tresorier",
       body,
     ],
@@ -2456,7 +2457,7 @@ app.put("/api/treasury/bank-accounts/:accountCode/opening-balance", requireTreas
     return res.status(400).json({ error: "Compte ou solde de reprise invalide." });
   }
   if (reason.length < 10 || reason.length > 500) {
-    return res.status(400).json({ error: "Le motif du solde de reprise doit contenir au moins 10 caractères." });
+    return res.status(400).json({ error: "Le motif du solde de reprise doit contenir au moins 10 caractÃ¨res." });
   }
 
   const client = await pool.connect();
@@ -2478,7 +2479,7 @@ app.put("/api/treasury/bank-accounts/:accountCode/opening-balance", requireTreas
     const oldAmount = Number(account.opening_balance);
     if (oldAmount === amount) {
       await client.query("ROLLBACK");
-      return res.status(409).json({ error: "Le solde de reprise n’a pas changé." });
+      return res.status(409).json({ error: "Le solde de reprise nâ€™a pas changÃ©." });
     }
     const actorResult = await client.query(
       `SELECT login_id, role
@@ -2508,7 +2509,7 @@ app.put("/api/treasury/bank-accounts/:accountCode/opening-balance", requireTreas
         req.associationId,
         accountCode,
         req.auth?.sub,
-        actor.login_id || "Trésorier",
+        actor.login_id || "TrÃ©sorier",
         actor.role || "tresorier",
         oldAmount,
         amount,
@@ -2517,7 +2518,7 @@ app.put("/api/treasury/bank-accounts/:accountCode/opening-balance", requireTreas
         JSON.stringify({ label: account.label }),
       ],
     );
-    const notification = `${account.label} — Reprise solde bancaire : ${oldAmount.toFixed(2)} ${account.currency} → ${amount.toFixed(2)} ${account.currency}. Auteur : ${actor.login_id || "Trésorier"} (${actor.role || "tresorier"}). Motif : ${reason}`;
+    const notification = `${account.label} â€” Reprise solde bancaire : ${oldAmount.toFixed(2)} ${account.currency} â†’ ${amount.toFixed(2)} ${account.currency}. Auteur : ${actor.login_id || "TrÃ©sorier"} (${actor.role || "tresorier"}). Motif : ${reason}`;
     await notifyPresidentAboutBankOperation(client, req, actor, notification);
     await client.query("COMMIT");
     return res.json({
@@ -2535,7 +2536,7 @@ app.put("/api/treasury/bank-accounts/:accountCode/opening-balance", requireTreas
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("Could not update opening bank balance:", error.message);
-    return res.status(500).json({ error: "Impossible d’enregistrer le solde de reprise." });
+    return res.status(500).json({ error: "Impossible dâ€™enregistrer le solde de reprise." });
   } finally {
     client.release();
   }
@@ -2553,7 +2554,7 @@ app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
     return res.status(400).json({ error: "Virement interne invalide." });
   }
   if (reason.length < 10 || reason.length > 500) {
-    return res.status(400).json({ error: "Le motif du virement doit contenir au moins 10 caractères." });
+    return res.status(400).json({ error: "Le motif du virement doit contenir au moins 10 caractÃ¨res." });
   }
 
   const client = await pool.connect();
@@ -2585,7 +2586,7 @@ app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
     const sourceBalance = balances.find((item) => item.accountCode === fromAccount)?.balance || 0;
     if (sourceBalance < amount) {
       await client.query("ROLLBACK");
-      return res.status(409).json({ error: "Le compte source ne dispose pas d’un solde suffisant." });
+      return res.status(409).json({ error: "Le compte source ne dispose pas dâ€™un solde suffisant." });
     }
     const transfer = await client.query(
       `INSERT INTO public.internal_bank_transfers
@@ -2601,7 +2602,7 @@ app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
         from.currency,
         reason,
         req.auth?.sub,
-        actor.login_id || "Trésorier",
+        actor.login_id || "TrÃ©sorier",
         actor.role || "tresorier",
       ],
     );
@@ -2617,7 +2618,7 @@ app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
         transfer.rows[0].id,
         toAccount,
         req.auth?.sub,
-        actor.login_id || "Trésorier",
+        actor.login_id || "TrÃ©sorier",
         actor.role || "tresorier",
         sourceBalance,
         sourceBalance - amount,
@@ -2634,7 +2635,7 @@ app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
       client,
       req,
       actor,
-      `Virement interne de ${amount.toFixed(2)} ${from.currency} — ${from.label} → ${to.label}. Auteur : ${actor.login_id || "Trésorier"} (${actor.role || "tresorier"}). Motif : ${reason}`,
+      `Virement interne de ${amount.toFixed(2)} ${from.currency} â€” ${from.label} â†’ ${to.label}. Auteur : ${actor.login_id || "TrÃ©sorier"} (${actor.role || "tresorier"}). Motif : ${reason}`,
     );
     await client.query("COMMIT");
     return res.status(201).json({
@@ -2645,7 +2646,7 @@ app.post("/api/treasury/transfers", requireTreasurer, async (req, res) => {
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("Could not save internal bank transfer:", error.message);
-    return res.status(500).json({ error: "Impossible d’enregistrer le virement interne." });
+    return res.status(500).json({ error: "Impossible dâ€™enregistrer le virement interne." });
   } finally {
     client.release();
   }
@@ -2669,7 +2670,7 @@ app.get("/api/treasury/bank-audit", async (req, res) => {
     })));
   } catch (error) {
     console.error("Could not load bank audit log:", error.message);
-    return res.status(500).json({ error: "Impossible de charger le journal d’audit bancaire." });
+    return res.status(500).json({ error: "Impossible de charger le journal dâ€™audit bancaire." });
   }
 });
 
@@ -2759,7 +2760,7 @@ app.get("/api/dashboard", async (req, res) => {
     });
   } catch (error) {
     console.error("Could not calculate treasury dashboard:", error.message);
-    return res.status(500).json({ error: "Impossible de calculer la trésorerie." });
+    return res.status(500).json({ error: "Impossible de calculer la trÃ©sorerie." });
   }
 });
 
@@ -2821,7 +2822,7 @@ app.get("/api/depenses", async (req, res) => {
     })));
   } catch (error) {
     console.error("Could not load expenses:", error.message);
-    return res.status(500).json({ error: "Impossible de charger les dépenses." });
+    return res.status(500).json({ error: "Impossible de charger les dÃ©penses." });
   }
 });
 
@@ -2834,7 +2835,7 @@ app.post("/api/depenses", requireTreasurer, async (req, res) => {
   if (!motif || motif.length > 500 || !Number.isFinite(montant) || montant <= 0 ||
       !/^[A-Z]{3}$/.test(devise) || Number.isNaN(date.getTime())
       || !validBankAccountCode(bankAccountCode)) {
-    return res.status(400).json({ error: "Dépense invalide." });
+    return res.status(400).json({ error: "DÃ©pense invalide." });
   }
   try {
     const settings = await pool.query(
@@ -2859,7 +2860,7 @@ app.post("/api/depenses", requireTreasurer, async (req, res) => {
     });
   } catch (error) {
     console.error("Could not save expense:", error.message);
-    return res.status(500).json({ error: "Impossible d'enregistrer la dépense." });
+    return res.status(500).json({ error: "Impossible d'enregistrer la dÃ©pense." });
   }
 });
 
@@ -2991,7 +2992,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
     reason.length > 500 ||
     !/^[A-Z]{3}$/.test(currency)
   ) {
-    return res.status(400).json({ error: "Rectification invalide : membre, valeur et motif d’au moins 10 caractères requis." });
+    return res.status(400).json({ error: "Rectification invalide : membre, valeur et motif dâ€™au moins 10 caractÃ¨res requis." });
   }
 
   const client = await pool.connect();
@@ -3031,11 +3032,11 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       );
       if (!contribution.rowCount) {
         await client.query("ROLLBACK");
-        return res.status(404).json({ error: "Entrée financière introuvable dans cette association." });
+        return res.status(404).json({ error: "EntrÃ©e financiÃ¨re introuvable dans cette association." });
       }
       if (contribution.rows[0].settlement_status === "rejected") {
         await client.query("ROLLBACK");
-        return res.status(409).json({ error: "Une entrée rejetée ou impayée ne peut pas être rectifiée." });
+        return res.status(409).json({ error: "Une entrÃ©e rejetÃ©e ou impayÃ©e ne peut pas Ãªtre rectifiÃ©e." });
       }
       const typeMatch = String(contribution.rows[0].payment_method || "").match(/^type:([^;]+)/);
       category = typeMatch?.[1] || "mensuelle";
@@ -3065,15 +3066,15 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
     const adjustment = afterAmount - beforeAmount;
     if (!Number.isFinite(adjustment) || adjustment === 0) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "La nouvelle valeur doit être différente de la valeur actuelle." });
+      return res.status(400).json({ error: "La nouvelle valeur doit Ãªtre diffÃ©rente de la valeur actuelle." });
     }
     if (Math.abs(adjustment) > 999999999999.99) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "Le montant de la rectification est trop élevé." });
+      return res.status(400).json({ error: "Le montant de la rectification est trop Ã©levÃ©." });
     }
     if (afterAmount < 0) {
       await client.query("ROLLBACK");
-      return res.status(400).json({ error: "La rectification rendrait le solde négatif." });
+      return res.status(400).json({ error: "La rectification rendrait le solde nÃ©gatif." });
     }
 
     const memberName = [member.rows[0].first_name, member.rows[0].last_name].filter(Boolean).join(" ") || "Membre";
@@ -3088,7 +3089,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
       await client.query("ROLLBACK");
       return res.status(403).json({ error: "Auteur de la rectification introuvable." });
     }
-    const correctedByName = String(correctorRow.login_id || "Trésorier").trim();
+    const correctedByName = String(correctorRow.login_id || "TrÃ©sorier").trim();
     const correction = await client.query(
       `INSERT INTO treasury_corrections
          (association_id, member_id, contribution_id, target_type, member_name,
@@ -3116,7 +3117,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
 
     const signedAdjustment = `${adjustment >= 0 ? "+" : ""}${adjustment.toFixed(2)} ${currency}`;
     const operationLabel = targetType === "financial_entry"
-      ? "Rectification d'une entrée financière"
+      ? "Rectification d'une entrÃ©e financiÃ¨re"
       : "Rectification du solde membre";
     await client.query(
       `INSERT INTO association_messages
@@ -3128,7 +3129,7 @@ app.post("/api/treasury/corrections", requireTreasurer, async (req, res) => {
         uuidPattern.test(String(req.auth?.sub || "")) ? req.auth.sub : null,
         correctedByName,
         correctorRow.role || "tresorier",
-        `${operationLabel} — ${memberName}. Avant : ${beforeAmount.toFixed(2)} ${currency}; ajustement : ${signedAdjustment}; après : ${afterAmount.toFixed(2)} ${currency}. Motif : ${reason}`,
+        `${operationLabel} â€” ${memberName}. Avant : ${beforeAmount.toFixed(2)} ${currency}; ajustement : ${signedAdjustment}; aprÃ¨s : ${afterAmount.toFixed(2)} ${currency}. Motif : ${reason}`,
       ],
     );
     await client.query(
@@ -3205,10 +3206,10 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
   const acceptedContexts = [
     "Cotisation mensuelle",
     "Cotisation exceptionnelle",
-    "Caisse d'activité / Événement",
-    "Remboursement prêt / dette",
-    "Adhésion / Droit d'entrée",
-    "Autre (préciser)",
+    "Caisse d'activitÃ© / Ã‰vÃ©nement",
+    "Remboursement prÃªt / dette",
+    "AdhÃ©sion / Droit d'entrÃ©e",
+    "Autre (prÃ©ciser)",
   ];
   if (
     !uuidPattern.test(memberId) ||
@@ -3216,7 +3217,7 @@ app.post("/api/cotisations", requireTreasurer, async (req, res) => {
     !/^[A-Z]{3}$/.test(currency) ||
     !acceptedModes.includes(mode) ||
     !acceptedContexts.includes(paymentContext) ||
-    (paymentContext === "Autre (préciser)" && !paymentContextDetail) ||
+    (paymentContext === "Autre (prÃ©ciser)" && !paymentContextDetail) ||
     !Number.isInteger(contributionYear) ||
     contributionYear < 2000 ||
     contributionYear > 2100 ||
@@ -3321,7 +3322,7 @@ app.post("/api/cotisations/:id/deposit", requireTreasurer, async (req, res) => {
       [contributionId, req.associationId, depositedAt, reference],
     );
     if (!result.rowCount) {
-      return res.status(409).json({ error: "Ce règlement n’est pas en attente de remise dans cette association." });
+      return res.status(409).json({ error: "Ce rÃ¨glement nâ€™est pas en attente de remise dans cette association." });
     }
     return res.json({
       id: result.rows[0].id,
@@ -3354,7 +3355,7 @@ app.post("/api/cotisations/:id/reject", requireTreasurer, async (req, res) => {
       [contributionId, req.associationId, reason],
     );
     if (!result.rowCount) {
-      return res.status(409).json({ error: "Seul un chèque en portefeuille peut être déclaré impayé." });
+      return res.status(409).json({ error: "Seul un chÃ¨que en portefeuille peut Ãªtre dÃ©clarÃ© impayÃ©." });
     }
     return res.json({
       id: result.rows[0].id,
@@ -3364,7 +3365,7 @@ app.post("/api/cotisations/:id/reject", requireTreasurer, async (req, res) => {
     });
   } catch (error) {
     console.error("Could not reject cheque:", error.message);
-    return res.status(500).json({ error: "Impossible de signaler le chèque impayé." });
+    return res.status(500).json({ error: "Impossible de signaler le chÃ¨que impayÃ©." });
   }
 });
 
@@ -3396,7 +3397,7 @@ app.post("/api/prets", async (req, res) => {
     return res.status(201).json(item);
   } catch (error) {
     console.error("Could not save loan:", error.message);
-    return res.status(500).json({ error: "Impossible d'enregistrer le prêt ou la dette." });
+    return res.status(500).json({ error: "Impossible d'enregistrer le prÃªt ou la dette." });
   }
 });
 
@@ -3414,3 +3415,6 @@ app.post("/api/absences", async (req, res) => {
   scoped.bucket.absences.unshift(item);
   return res.status(201).json(item);
 });
+
+registerMemberPasswordResetRoute(app, pool, requireAssociation);
+
