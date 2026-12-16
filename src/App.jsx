@@ -4088,7 +4088,7 @@ export default function App() {
                     ))}
                   </select>
                   <MemberPasswordCard
-  member={membreSelectionne || members?.find((m) => String(m.id) === String(roleAssignmentDraft?.memberId)) || null}
+  member={membreSelectionne || (typeof members !== "undefined" && Array.isArray(members) ? members : []).find((m) => String(m.id) === String(roleAssignmentDraft?.memberId)) || null}
   apiBaseUrl={import.meta.env.VITE_API_URL || ""}
   onToast={showToast}
   onResetSuccess={({ memberId, password }) => {
@@ -4832,7 +4832,7 @@ export default function App() {
                       Mot de passe initial du membre
                     </label>
                     <MemberPasswordCard
-  member={membreSelectionne || members?.find((m) => String(m.id) === String(roleAssignmentDraft?.memberId)) || null}
+  member={membreSelectionne || (typeof members !== "undefined" && Array.isArray(members) ? members : []).find((m) => String(m.id) === String(roleAssignmentDraft?.memberId)) || null}
   apiBaseUrl={import.meta.env.VITE_API_URL || ""}
   onToast={showToast}
   onResetSuccess={({ memberId, password }) => {
