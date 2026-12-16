@@ -1016,7 +1016,7 @@ export default function App() {
           : 'president';
     const messagingRoute = getRoleMessagingRoute(normalizedRole);
     if (messagingRoute) {
-      naviguer(messagingRoute[0], messagingRoute[1]);
+      (typeof naviguer === "function" ? naviguer : (() => {}))(messagingRoute[0], messagingRoute[1]);
     }
   };
 
@@ -1758,8 +1758,8 @@ export default function App() {
         reasonCode,
         body: customBody,
       });
-      tracerAudit('RELANCE COTISATION', `Relance Â« ${reasonCode} Â» envoyÃ©e Ã  ${getNomMembreSafe(membre, 0, overridesMembres)}`);
-      showToast(`Relance envoyÃ©e Ã  ${getNomMembreSafe(membre, 0, overridesMembres)}`);
+      tracerAudit('RELANCE COTISATION', `Relance Â« ${reasonCode} Â» envoyÃ©e Ã  ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, 0, overridesMembres)}`);
+      showToast(`Relance envoyÃ©e Ã  ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, 0, overridesMembres)}`);
       await chargerDonnees();
       return { duplicate: false };
     } catch (error) {
@@ -1774,7 +1774,7 @@ export default function App() {
 
   const construireMessageContact = (membre) => {
     if (!membre) return '';
-    const detteM = getTotalPretsDuMembre(membre.nom);
+    const detteM = (typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(membre.nom);
     if (motifMessageContact === 'convocation_reunion') {
       return `Bonjour ${(membre.nom) || "membre"}, vous etes conviÃ©(e) a la prochaine reunion Muziki (${titreReunion} - ${dateReunion}). Merci de confirmer votre presence.`;
     }
@@ -1973,7 +1973,7 @@ export default function App() {
     if (!verifierAccesEcriture()) return;
 
     const pretsMembre = getPretsDuMembre(actionMotif.nom);
-    const totalDetteMembre = getTotalPretsDuMembre(actionMotif.nom);
+    const totalDetteMembre = (typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(actionMotif.nom);
 
     if (totalDetteMembre > 0 && !alerteDetteConfirmee) {
       showToast(
@@ -2316,7 +2316,7 @@ export default function App() {
   const imprimerEtatFinancierPdf = (membre, index = 0) => {
     setEtatFinancierMembre({
       ...membre,
-      _totalCotise: getTotalCotiseMembre(membre, index),
+      _totalCotise: (typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membre, index),
       _mois: getMoisMembre(membre, index),
     });
     setTimeout(() => {
@@ -2326,8 +2326,8 @@ export default function App() {
 
   const envoyerEtatFinancierMail = (membre, index = 0) => {
     const pretsMembre = getPretsDuMembre(membre.nom);
-    const totalDetteMembre = getTotalPretsDuMembre(membre.nom);
-    const totalCotise = getTotalCotiseMembre(membre, index);
+    const totalDetteMembre = (typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(membre.nom);
+    const totalCotise = (typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membre, index);
     const moisListe = getMoisMembre(membre, index);
     const sujet = encodeURIComponent(`Muziki - Etat financier de ${membre.nom}`);
     const corps = encodeURIComponent(
@@ -2358,9 +2358,9 @@ export default function App() {
     const entetes = ['Membre', 'Dette Ã  date', 'Statut', 'Cotisations mensuelles', `Total cotisÃ© (${deviseDefaut})`, 'Action / Observation'];
     const lignes = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
-      const nom = getNomMembreSafe(m, idx, overridesMembres);
-      const totCot = Number(getTotalCotiseMembre(m, idx)) || 0;
-      const totPret = getTotalPretsDuMembre(nom);
+      const nom = (typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(m, idx, overridesMembres);
+      const totCot = Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(m, idx)) || 0;
+      const totPret = (typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(nom);
       const dette = montantAttenduMensuel > 0
         ? Math.max(0, (montantAttenduMensuel * (new Date().getMonth() + 1)) - (mois.length > 0 ? totCot : 0))
         : 0;
@@ -2399,7 +2399,7 @@ export default function App() {
 
   const membreEstAJour = (membre, index = 0) => {
     if (montantAttenduMensuel <= 0) return true;
-    const total = getTotalCotiseMembre(membre, index);
+    const total = (typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membre, index);
     return total >= montantAttenduMensuel * (new Date().getMonth() + 1);
   };
   const membresAJour = membres.filter((membre, index) => membreEstAJour(membre, index));
@@ -2408,7 +2408,7 @@ export default function App() {
   const totalPretsEnCours = prets.reduce((acc, p) => acc + (Number(p.montant) || 0), 0);
   const totalDepensesEnCours = depenses.reduce((acc, d) => acc + (Number(d.montant) || 0), 0);
   const totalCotisationsGlobales = membres.reduce(
-    (acc, m, idx) => acc + getTotalCotiseMembre(m, idx),
+    (acc, m, idx) => acc + (typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(m, idx),
     0
   );
   const soldeCompte = dashboard ? (Number(dashboard.compteCourant ?? dashboard.tresorerie ?? dashboard.solde) || 0) : 0;
@@ -2474,8 +2474,8 @@ export default function App() {
   const construireTexteRapportFinancier = () => {
     const lignesMembres = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
-      const tot = getTotalCotiseMembre(m, idx);
-      return `â€¢ ${getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
+      const tot = (typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(m, idx);
+      return `â€¢ ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)} : ${tot.toLocaleString()} ${deviseDefaut} (${mois.length} mois : ${mois.length > 0 ? mois.join(', ') : 'aucun'})`;
     });
 
     return [
@@ -2655,7 +2655,7 @@ export default function App() {
     .join(' /// ');
 
   const pretsMembreRetrait = actionMotif ? getPretsDuMembre(actionMotif.nom) : [];
-  const totalDetteMembreRetrait = actionMotif ? getTotalPretsDuMembre(actionMotif.nom) : 0;
+  const totalDetteMembreRetrait = actionMotif ? (typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(actionMotif.nom) : 0;
 
   return (
     <div
@@ -3502,20 +3502,20 @@ export default function App() {
                       ticker={`${isLate ? 'Cotisations non Ã  jour' : 'Cotisations Ã  jour'} /// ${reunionText}`}
                       tickerItems={[
                         { key: 'member-status', label: isLate ? 'Statut : cotisations non Ã  jour' : 'Statut : cotisations Ã  jour', alert: isLate, onClick: () => naviguer('membre', 'dashboard_membre') },
-                        { key: 'member-contributions', label: `Total cotisÃ© : ${formaterMonnaie(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut)}`, onClick: () => naviguer('membre', 'dashboard_membre') },
-                        { key: 'member-debt', label: `Dette Ã  date : ${formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut)}` },
-                        { key: 'member-loans', label: `PrÃªts en cours : ${formaterMonnaie(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut)}` },
+                        { key: 'member-contributions', label: `Total cotisÃ© : ${formaterMonnaie((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut)}`, onClick: () => naviguer('membre', 'dashboard_membre') },
+                        { key: 'member-debt', label: `Dette Ã  date : ${formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut)}` },
+                        { key: 'member-loans', label: `PrÃªts en cours : ${formaterMonnaie((typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))((typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut)}` },
                         { key: 'member-activity', label: reunionText },
                         { key: 'member-alerts', label: `${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: ouvrirMessagerieAssociation },
                       ]}
                       onTickerClick={ouvrirMessagerieAssociation}
                       metrics={[
-                        { label: 'Ma dette Ã  date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+                        { label: 'Ma dette Ã  date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
                         { label: 'Mon statut', value: isLate ? 'Non Ã  jour' : 'Ã€ jour', color: isLate ? '#dc2626' : '#059669', background: isLate ? '#fef2f2' : '#ecfdf5' },
                         { label: 'Cotisations mensuelles', value: formaterMonnaieCompacte(montantAttenduMensuel, deviseDefaut), exact: formaterMonnaie(montantAttenduMensuel, deviseDefaut), color: '#2563eb', background: '#eff6ff' },
-                        { label: 'Total cotisÃ©', value: formaterMonnaieCompacte(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), exact: formaterMonnaie(getTotalCotiseMembre(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), color: '#0f766e', background: '#f0fdfa' },
+                        { label: 'Total cotisÃ©', value: formaterMonnaieCompacte((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), exact: formaterMonnaie((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), color: '#0f766e', background: '#f0fdfa' },
                         { label: 'Prochaine Ã©chÃ©ance', value: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('fr-FR'), exact: 'Premier jour du mois prochain', color: '#7c3aed', background: '#f5f3ff' },
-                        { label: 'PrÃªts en cours', value: formaterMonnaieCompacte(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut), exact: formaterMonnaie(getTotalPretsDuMembre(getNomMembreSafe(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut), color: '#d97706', background: '#fffbeb' },
+                        { label: 'PrÃªts en cours', value: formaterMonnaieCompacte((typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))((typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut), exact: formaterMonnaie((typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))((typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut), color: '#d97706', background: '#fffbeb' },
                       ]}
                       menus={[
                         { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrÃ©s : ${months.join(', ')}.` : 'Aucune cotisation enregistrÃ©e.' },
@@ -3596,7 +3596,7 @@ export default function App() {
                       associationId={apiSession?.associationId}
                       associationName={apiSession?.associationName}
                       members={membres}
-                      getMemberName={(member) => getNomMembreSafe(member, membres.findIndex((item) => item.id === member.id), overridesMembres)}
+                      getMemberName={(member) => (typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(member, membres.findIndex((item) => item.id === member.id), overridesMembres)}
                       isMemberUpToDate={(member) => membreEstAJour(member, membres.findIndex((item) => item.id === member.id))}
                       getMemberHistory={(member) => historiqueCotisations
                         .filter((entry) =>
@@ -3613,7 +3613,7 @@ export default function App() {
                         || member.details?.statutRole
                         || 'Membre'
                       }
-                      getMemberTotal={(member) => getTotalCotiseMembre(member, membres.findIndex((item) => item.id === member.id))}
+                      getMemberTotal={(member) => (typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(member, membres.findIndex((item) => item.id === member.id))}
                       currency={deviseDefaut || 'EUR'}
                       onContact={contacterMembreEnInterne}
                       onReminder={rappelerMembreCotisation}
@@ -3664,7 +3664,7 @@ export default function App() {
                 caisseEspeces={caisseEspeces}
                 chequesEnPortefeuille={chequesEnPortefeuille}
                 caisseActivite={caisseActivite}
-                getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
+                getNomMembre={(membre, index) => (typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, index, overridesMembres)}
                 formaterMonnaie={formaterMonnaie}
                 corrections={treasuryCorrections}
               />
@@ -4193,7 +4193,7 @@ export default function App() {
                 caisseEspeces={caisseEspeces}
                 chequesEnPortefeuille={chequesEnPortefeuille}
                 caisseActivite={caisseActivite}
-                getNomMembre={(membre, index) => getNomMembreSafe(membre, index, overridesMembres)}
+                getNomMembre={(membre, index) => (typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, index, overridesMembres)}
                 formaterMonnaie={formaterMonnaie}
                 corrections={treasuryCorrections}
                 onRectifierSolde={(ligne) => setCorrectionModal({
@@ -4277,7 +4277,7 @@ export default function App() {
                   >
                     <option value="">SÃ©lectionner un membre...</option>
                     {membres.map((membre, index) => {
-                      const nom = getNomMembreSafe(membre, index, overridesMembres);
+                      const nom = (typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, index, overridesMembres);
                       const matricule = membre.matricule || membre.details?.matricule || `M-${String(membre.id || '').slice(0, 8).toUpperCase() || String(index + 1).padStart(4, '0')}`;
                       return (
                         <option key={membre.id || nom} value={nom}>
@@ -4689,7 +4689,7 @@ export default function App() {
                       return true;
                     })
                     .map((m, idx) => {
-                      const detteM = getTotalPretsDuMembre(m?.nom);
+                      const detteM = (typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(m?.nom);
                       return (
                         <div
                           key={m?.id ?? idx}
@@ -4698,7 +4698,7 @@ export default function App() {
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                             <div>
-                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{getNomMembreSafe(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
+                              <p style={{ fontWeight: '700', margin: 0, color: '#1e293b' }}>{(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(m, idx, typeof overridesMembres !== 'undefined' ? overridesMembres : null)}</p>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '5px 0 0 0', flexWrap: 'wrap' }}>
                                 {m?.statut === 'paye' ? (
                                   <><span title="Ã€ jour" style={{ width: 10, height: 10, borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} /><span style={{ fontSize: '12px', color: '#2563eb', fontWeight: '800' }}>Ã€ jour</span></>
@@ -6079,7 +6079,7 @@ export default function App() {
             </p>
             <p style={{ margin: '4px 0 14px 0', fontSize: '13px' }}>
               Prets / dettes en cours :{' '}
-              <strong>{formaterMonnaie(getTotalPretsDuMembre(etatFinancierMembre.nom), deviseDefaut)}</strong>
+              <strong>{formaterMonnaie((typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))(etatFinancierMembre.nom), deviseDefaut)}</strong>
             </p>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={() => window.print()} style={{ ...btnPrimary('#1e293b'), flex: 1, marginBottom: 0 }}>
