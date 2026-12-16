@@ -1,5 +1,4 @@
 ﻿import LangevincomButton from "./components/LangevincomButton";
-import MemberPasswordCard from "./components/MemberPasswordCard";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (dÃ©sactivÃ© pour diagnostic) */
 /* MUZIKI_ZERO_STATE (dÃ©sactivÃ© pour diagnostic) */
 /* MUZIKI_API_SAFEGUARD (dÃ©sactivÃ© pour diagnostic) */
@@ -8,7 +7,6 @@ import { CoucheInstallationMuziki } from "./muzikiFeatures";
 import { canOpenApiModule } from "./auth/moduleAccess";
 import { PasswordInput } from "./auth/PasswordInput";
 import {
-import MemberPasswordCard from "./components/MemberPasswordCard";
   getAuthenticatedDashboardRoute,
   getRoleRoute,
   getRoleMessagingRoute,
@@ -18,7 +16,6 @@ import MemberPasswordCard from "./components/MemberPasswordCard";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig";
 import { readSignupResponse } from "./auth/signupResponse";
 import {
-import MemberPasswordCard from "./components/MemberPasswordCard";
   clearApiSession,
   readApiSession,
   readActiveModule,
@@ -34,14 +31,12 @@ import PresidentMembersMenu from "./components/PresidentMembersMenu";
 import MentionsConfidentialiteModal from "./components/MentionsConfidentialiteModal";
 import { MUZIKI_LEGAL_INFORMATION } from "./legalInformation";
 import {
-import MemberPasswordCard from "./components/MemberPasswordCard";
   applyMuzikiTheme,
   MUZIKI_APP_THEMES,
   normalizeMuzikiTheme,
   readMuzikiTheme,
 } from "./muzikiThemes";
 import {
-import MemberPasswordCard from "./components/MemberPasswordCard";
   ecrireDeviseAssociation,
   formaterMontantAssocie,
   lireDeviseAssociation,
