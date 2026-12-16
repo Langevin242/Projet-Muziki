@@ -942,7 +942,7 @@ export default function App() {
       ecrireCacheApi('association-settings', { ...actuel, contribution: montant });
       showToast('Montant attendu enregistré et synchronisé.');
     } catch {
-      showToast('Échec de lâ€™enregistrement du montant attendu dans lâ€™API.');
+      showToast('Échec de ’enregistrement du montant attendu dans ’API.');
     }
   };
 
@@ -988,9 +988,9 @@ export default function App() {
       setDeviseInscription(currencyAppliquee);
       ecrireDeviseAssociation(apiSession, currencyAppliquee, localStorage);
       setDeviseVerrouillee(true);
-      showToast('Paramètres de lâ€™association active enregistrés');
+      showToast('Paramètres de ’association active enregistrés');
     } catch {
-      showToast('Impossible dâ€™enregistrer les paramètres. Une devise verrouillée ne peut être changée que par le Super-Admin.');
+      showToast('Impossible d’enregistrer les paramètres. Une devise verrouillée ne peut être changée que par le Super-Admin.');
     }
   };
 
@@ -1655,13 +1655,13 @@ export default function App() {
       setTreasuryCorrections((current) => [response.data, ...current.filter((item) => item.id !== response.data.id)]);
       tracerAudit(
         'RECTIFICATION TRESORERIE',
-        `${correctionModal.memberName} : ${adjustment >= 0 ? '+' : ''}${adjustment.toLocaleString('fr-FR')} ${deviseDefaut} â€” ${reason}`,
+        `${correctionModal.memberName} : ${adjustment >= 0 ? '+' : ''}${adjustment.toLocaleString('fr-FR')} ${deviseDefaut} — ${reason}`,
       );
       setCorrectionModal(null);
       await chargerDonnees();
       showToast('Rectification enregistrée et Président notifié.');
     } catch (error) {
-      showToast(error?.response?.data?.error || 'Impossible dâ€™enregistrer la rectification.');
+      showToast(error?.response?.data?.error || 'Impossible d’enregistrer la rectification.');
     }
   };
 
@@ -1736,7 +1736,7 @@ export default function App() {
 
   const contacterMembreEnInterne = (membre) => {
     if (!membre?.id) {
-      showToast('Ce membre doit être enregistré dans lâ€™API.');
+      showToast('Ce membre doit être enregistré dans ’API.');
       return;
     }
     setMessageAlertTarget({
@@ -1767,7 +1767,7 @@ export default function App() {
         showToast('Une relance récente existe déjà  pour ce membre');
         return { duplicate: true };
       }
-      notifierErreurApi(error, 'Impossible dâ€™envoyer la relance', showToast);
+      notifierErreurApi(error, 'Impossible d’envoyer la relance', showToast);
       throw error;
     }
   };
@@ -1853,7 +1853,7 @@ export default function App() {
     const datePaiement = new Date();
     const identifiantDistant = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''));
     if (!identifiantDistant) {
-      showToast('Le membre doit être enregistré dans lâ€™API avant un paiement.');
+      showToast('Le membre doit être enregistré dans ’API avant un paiement.');
       return false;
     }
     try {
@@ -1889,7 +1889,7 @@ export default function App() {
       await chargerDonnees();
       return true;
     } catch (error) {
-      notifierErreurApi(error, 'Impossible dâ€™enregistrer la cotisation', showToast);
+      notifierErreurApi(error, 'Impossible d’enregistrer la cotisation', showToast);
       return false;
     }
   };
@@ -1906,7 +1906,7 @@ export default function App() {
       await chargerDonnees();
       showToast('Remise en banque enregistrée. Le compte courant a été crédité.');
     } catch (error) {
-      notifierErreurApi(error, 'Impossible dâ€™enregistrer la remise', showToast);
+      notifierErreurApi(error, 'Impossible d’enregistrer la remise', showToast);
     }
   };
 
@@ -1935,7 +1935,7 @@ export default function App() {
     fenetre.opener = null;
     const documentRecu = fenetre.document;
     const titre = documentRecu.createElement('h1');
-    titre.textContent = 'Reçu dâ€™encaissement Muziki';
+    titre.textContent = 'Reçu d’encaissement Muziki';
     documentRecu.body.appendChild(titre);
     const lignes = [
       `Référence : ${paiement.receiptReference || 'Non attribuée'}`,
@@ -1988,7 +1988,7 @@ export default function App() {
         ? ` [ALERTE DETTE: ${totalDetteMembre.toLocaleString()} ${deviseDefaut} sur ${pretsMembre.length} pret(s)]`
         : '';
     const justificationTexte = detailRetrait.trim()
-      ? `${motifObj.label} â€” ${detailRetrait.trim()}${mentionDette}`
+      ? `${motifObj.label} — ${detailRetrait.trim()}${mentionDette}`
       : `${motifObj.label}${mentionDette}`;
 
     try {
@@ -3522,7 +3522,7 @@ export default function App() {
                         { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
                         { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
                         { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non à  jour' : 'à  jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
-                        { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres ou contacter le bureau dans cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
+                        { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres ou contacter le bureau dans cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
                       ]}
                       onExport={() => exporterDonneesModule('Membre')}
                       onArchive={() => archiverModule('Membre')}
@@ -3533,7 +3533,7 @@ export default function App() {
                         style={{ marginTop: 10, border: '1px solid #d946ef', borderRadius: 10, background: 'linear-gradient(135deg, #fdf2f8 0%, #f5f3ff 100%)', padding: 10 }}
                       >
                         <h3 style={{ margin: '0 0 5px', color: '#a21caf', fontSize: 16 }}>
-                          Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
+                          Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
                         </h3>
                         <p style={{ margin: '5px 0 8px', color: '#701a75', fontSize: 11 }}>
                           Échanges privés : seuls les participants au message dans cette association peuvent le consulter.
@@ -3562,7 +3562,7 @@ export default function App() {
             <RoleModuleOverview
               role="Président"
               accent={colors.president.primary}
-              title="Pilotage de lâ€™association"
+              title="Pilotage de ’association"
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               tickerItems={[
@@ -3583,9 +3583,9 @@ export default function App() {
               ]}
               menus={[
                 { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Votes, ordres du jour, procès-verbaux et décisions de réunion.', actionLabel: 'Consulter Ordre du jour et procès-verbal', onClick: () => naviguer('president', 'odj_pv') },
-                { key: 'settings', title: 'Paramètres de lâ€™association', description: 'Logo PNG, configuration de lâ€™association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
+                { key: 'settings', title: 'Paramètres de ’association', description: 'Logo PNG, configuration de ’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
                 { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, dépenses et situation financière complète.', actionLabel: 'Ouvrir le suivi financier', onClick: () => naviguer('president', 'finance') },
-                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}`, description: 'Coordonner les rôles et échanger avec les membres de cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
+                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Coordonner les rôles et échanger avec les membres de cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
                 {
                   key: 'membres',
                   title: 'Membres',
@@ -3630,7 +3630,7 @@ export default function App() {
             {sousPage === 'messagerie' && (
               <div style={{ ...cardStyle, borderLeft: '4px solid #0f766e' }}>
                 <h3 style={{ margin: '0 0 4px', color: '#0f766e', fontSize: 16 }}>
-                  Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
+                  Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
                 </h3>
                 <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
                   Conversations réservées à  l'association active et aux rôles autorisés.
@@ -3735,7 +3735,7 @@ export default function App() {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#475569' }}>
                     <span>
-                      Total : <strong>{totalVotes}</strong> vote(s) â€” Pour <strong>{pctPour}%</strong> â€¢ Contre{' '}
+                      Total : <strong>{totalVotes}</strong> vote(s) — Pour <strong>{pctPour}%</strong> â€¢ Contre{' '}
                       <strong>{pctContre}%</strong> â€¢ Abst. <strong>{pctAbstention}%</strong>
                     </span>
                     <button
@@ -3844,10 +3844,10 @@ export default function App() {
             {sousPage === 'parametres' && (
               <>
                 <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
-                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Identité et exercice de lâ€™association</h3>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Identité et exercice de ’association</h3>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                     <label style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>
-                      Nom de lâ€™association
+                      Nom de ’association
                       <input
                         value={associationSettingsDraft.name}
                         onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, name: event.target.value }))}
@@ -3861,7 +3861,7 @@ export default function App() {
                         value={deviseDefaut}
                         onChange={(event) => setDeviseDefaut(normaliserDeviseMonetaire(event.target.value, "EUR"))}
                         disabled={deviseVerrouillee && String(apiSession?.role || '').toLowerCase() !== 'super_admin'}
-                        title={deviseVerrouillee ? 'Devise verrouillée : seule une modification demandée au Super-Admin est possible.' : 'Choisir la devise de lâ€™association'}
+                        title={deviseVerrouillee ? 'Devise verrouillée : seule une modification demandée au Super-Admin est possible.' : 'Choisir la devise de ’association'}
                         style={{ ...inputStyle, opacity: deviseVerrouillee ? 0.72 : 1 }}
                       >
                         <option value="">Sélectionner</option>
@@ -3944,9 +3944,9 @@ export default function App() {
                 </div>
 
                 <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
-                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Paramètres de lâ€™association</h3>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Paramètres de ’association</h3>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: '800', color: '#334155', marginBottom: '8px' }}>
-                    Logo PNG de lâ€™association
+                    Logo PNG de ’association
                     <input
                       type="file"
                       accept="image/png"
@@ -4014,7 +4014,7 @@ export default function App() {
                 <div style={{ ...cardStyle, borderTop: '6px solid #334155' }}>
                   <h3 style={{ margin: '0 0 10px 0', color: '#334155' }}>Archivage et export des données</h3>
                   <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
-                    Les opérations concernent uniquement lâ€™association actuellement active.
+                    Les opérations concernent uniquement ’association actuellement active.
                   </p>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button type="button" onClick={() => archiverExporterPresident()} style={{ ...btnPrimary('#334155'), width: 'auto', marginBottom: 0 }}>
@@ -4068,7 +4068,7 @@ export default function App() {
                     <div style={{ marginTop: '8px', fontSize: '12px', color: '#334155' }}>
                       {Object.entries(roleAssignments).map(([id, role]) => (
                         <div key={id} style={{ padding: '6px 0', borderTop: '1px solid #e2e8f0' }}>
-                          <strong>{membres.find((m) => String(m.id || m.nom) === id)?.nom || id}</strong> â€” {role}
+                          <strong>{membres.find((m) => String(m.id || m.nom) === id)?.nom || id}</strong> — {role}
                         </div>
                       ))}
                     </div>
@@ -4141,7 +4141,7 @@ export default function App() {
                 {
                   key: 'comptes_bancaires',
                   title: 'Comptes bancaires & paramètres',
-                  description: 'Soldes de reprise, virements internes et journal dâ€™audit bancaire de lâ€™association.',
+                  description: 'Soldes de reprise, virements internes et journal d’audit bancaire de ’association.',
                   color: '#16a34a',
                   content: (
                     <BankAccountsPanel
@@ -4153,7 +4153,7 @@ export default function App() {
                     />
                   ),
                 },
-                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}`, description: 'Communiquer avec les membres et les autres rôles du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
+                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Communiquer avec les membres et les autres rôles du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
               onOpenSettings={() => naviguer('tresorier', 'dashboard_tresorier')}
               resetKey={sousPage}
@@ -4161,7 +4161,7 @@ export default function App() {
               {sousPage === 'messagerie' && (
                 <div style={{ ...cardStyle, borderLeft: '4px solid #16a34a' }}>
                   <h3 style={{ margin: '0 0 4px', color: '#15803d', fontSize: 16 }}>
-                    Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
+                    Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
                   </h3>
                   <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
                     Conversations réservées à  l'association active et aux rôles autorisés.
@@ -4243,7 +4243,7 @@ export default function App() {
             {sousPage === 'prets' && (
               <>
                 <h3 style={{ fontSize: '15px', color: '#1e293b', margin: '0 0 8px 0' }}>
-                  Prets et dettes en cours ({prets.length}) â€” Total : {formaterMonnaie(totalPretsEnCours, deviseDefaut)}
+                  Prets et dettes en cours ({prets.length}) — Total : {formaterMonnaie(totalPretsEnCours, deviseDefaut)}
                 </h3>
                 {prets.length === 0 ? (
                   <div style={cardStyle}>
@@ -4281,7 +4281,7 @@ export default function App() {
                       const matricule = membre.matricule || membre.details?.matricule || `M-${String(membre.id || '').slice(0, 8).toUpperCase() || String(index + 1).padStart(4, '0')}`;
                       return (
                         <option key={membre.id || nom} value={nom}>
-                          {nom} â€” {matricule}
+                          {nom} — {matricule}
                         </option>
                       );
                     })}
@@ -4467,7 +4467,7 @@ export default function App() {
                 { key: 'membres', title: 'Membres et présences', description: 'Création, recherche, profils, présences, absences et archives.', actionLabel: 'Gérer les membres', onClick: () => naviguer('secretaire', 'membres') },
                 { key: 'documents', title: 'Publication de documents', description: 'Créer et diffuser les ordres du jour, procès-verbaux et activités.', actionLabel: 'Publier un document', onClick: () => naviguer('secretaire', 'docs') },
                 { key: 'agenda', title: 'Agenda et communications', description: 'Prochaine réunion, rappels, informations et coordination avec le bureau.', actionLabel: 'Ouvrir Ordre du jour et procès-verbal', onClick: () => naviguer('secretaire', 'odj_pv') },
-                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres et coordonner les communications du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
+                { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres et coordonner les communications du bureau.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
               ]}
               onExport={() => exporterDonneesModule('Secretaire')}
               onArchive={() => archiverModule('Secretaire')}
@@ -4475,7 +4475,7 @@ export default function App() {
             {sousPage === 'messagerie' && (
               <div style={{ ...cardStyle, borderLeft: '4px solid #ec4899' }}>
                 <h3 style={{ margin: '0 0 4px', color: '#be185d', fontSize: 16 }}>
-                  Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
+                  Messagerie{unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}
                 </h3>
                 <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
                   Conversations réservées à  l'association active et aux rôles autorisés.
@@ -4786,9 +4786,9 @@ export default function App() {
                             color: '#334155',
                           }}
                         >
-                          <strong>{r.nom}</strong> â€” <span>{r.motif}</span>
+                          <strong>{r.nom}</strong> — <span>{r.motif}</span>
                           {r.detail ? ` (${r.detail})` : ''}
-                          {r.detteMontant > 0 ? ` â€” Dette tracee : ${Number(r.detteMontant).toLocaleString()} ${deviseDefaut}` : ''} â€¢{' '}
+                          {r.detteMontant > 0 ? ` — Dette tracee : ${Number(r.detteMontant).toLocaleString()} ${deviseDefaut}` : ''} â€¢{' '}
                           <span style={{ color: '#64748b' }}>Retire le {r.date} (archive 2 ans)</span>
                         </div>
                       ))}
@@ -5157,7 +5157,7 @@ export default function App() {
                 }}
               >
                 <p style={{ margin: '0 0 10px', fontSize: '12px', lineHeight: 1.5, color: '#64748b' }}>
-                  Saisissez lâ€™adresse e-mail du compte. Un lien de renouvellement vous sera envoyé si le compte existe.
+                  Saisissez ’adresse e-mail du compte. Un lien de renouvellement vous sera envoyé si le compte existe.
                 </p>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
                   Adresse e-mail
@@ -5222,7 +5222,7 @@ export default function App() {
                       setLoginFeedback(error.message);
                       return;
                     }
-                    setLoginFeedback('API momentanément indisponible. Aucune inscription locale nâ€™a été créée.');
+                    setLoginFeedback('API momentanément indisponible. Aucune inscription locale n’a été créée.');
                   }
                 }}
               >
@@ -5310,8 +5310,8 @@ export default function App() {
                     }
                     setLoginFeedback(
                       API
-                        ? `API indisponible sur ${API}. Connexion impossible ; aucune session locale nâ€™est disponible.`
-                        : 'VITE_API_URL est absent du build. Connexion impossible ; aucune session locale nâ€™est disponible.',
+                        ? `API indisponible sur ${API}. Connexion impossible ; aucune session locale n’est disponible.`
+                        : 'VITE_API_URL est absent du build. Connexion impossible ; aucune session locale n’est disponible.',
                     );
                   }
                 }}
@@ -5329,7 +5329,7 @@ export default function App() {
                   onClick={() => { setModeAcces('oubli'); setLoginFeedback(''); }}
                   style={{ border: 0, background: 'transparent', color: '#0f766e', fontWeight: '700', padding: 0, margin: '0 0 12px', cursor: 'pointer' }}
                 >
-                  Jâ€™ai oublié mon mot de passe
+                  J’ai oublié mon mot de passe
                 </button>
                 {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
                 <button type="submit" style={btnPrimary('#0f766e')}>Se connecter</button>
@@ -5660,7 +5660,7 @@ export default function App() {
               overflowY: 'auto',
             }}
           >
-            <h2 style={{ margin: '0 0 8px 0', fontSize: '17px' }}>Rapport financier â€” {titreReunion}</h2>
+            <h2 style={{ margin: '0 0 8px 0', fontSize: '17px' }}>Rapport financier — {titreReunion}</h2>
             <pre
               style={{
                 whiteSpace: 'pre-wrap',
@@ -6060,7 +6060,7 @@ export default function App() {
           }}
         >
           <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: '100%', maxWidth: '380px' }}>
-            <h2 style={{ margin: '0 0 6px 0', fontSize: '18px' }}>Muziki â€” Etat financier</h2>
+            <h2 style={{ margin: '0 0 6px 0', fontSize: '18px' }}>Muziki — Etat financier</h2>
             <p style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: '700' }}>{etatFinancierMembre.nom}</p>
             <p style={{ margin: '4px 0', fontSize: '13px' }}>
               Statut : <strong>{etatFinancierMembre.statut === 'paye' ? 'A JOUR' : 'NON A JOUR'}</strong>
@@ -6122,7 +6122,7 @@ export default function App() {
         >
           <div style={{ backgroundColor: 'white', borderRadius: '14px', padding: '22px', width: '100%', maxWidth: '380px' }}>
             <p style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#64748b' }}>
-              MUZIKI â€” {(docApercuImpression.type_doc || '').toUpperCase()}
+              MUZIKI — {(docApercuImpression.type_doc || '').toUpperCase()}
             </p>
             <h2 style={{ margin: '0 0 8px 0', fontSize: '18px' }}>{docApercuImpression.titre}</h2>
             {docApercuImpression.date_evenement && (
@@ -6201,7 +6201,7 @@ export default function App() {
                 </p>
                 {pretsMembreRetrait.map((p, idxP) => (
                   <p key={p.id || idxP} style={{ margin: '0 0 4px 0', fontSize: '11px', fontWeight: '700', color: '#991b1b' }}>
-                    â€¢ {formaterMonnaie(p.montant, deviseDefaut)} â€” {p.motif || 'Pret / dette'}
+                    â€¢ {formaterMonnaie(p.montant, deviseDefaut)} — {p.motif || 'Pret / dette'}
                   </p>
                 ))}
                 <label
@@ -7897,14 +7897,14 @@ export default function App() {
       const enfantsResume =
         currentProfile.nbEnfants || currentProfile.nomsEnfants
           ? (currentProfile.nbEnfants ? currentProfile.nbEnfants + " enfant(s)" : "") +
-            (currentProfile.nbEnfants && currentProfile.nomsEnfants ? " â€” " : "") +
+            (currentProfile.nbEnfants && currentProfile.nomsEnfants ? " — " : "") +
             (currentProfile.nomsEnfants || "")
           : "Non renseign\u00e9";
 
       const freresResume =
         currentProfile.nbFreresSoeurs || currentProfile.nomsFreresSoeurs
           ? (currentProfile.nbFreresSoeurs ? currentProfile.nbFreresSoeurs + " fr\u00e8re(s) / s\u0153ur(s)" : "") +
-            (currentProfile.nbFreresSoeurs && currentProfile.nomsFreresSoeurs ? " â€” " : "") +
+            (currentProfile.nbFreresSoeurs && currentProfile.nomsFreresSoeurs ? " — " : "") +
             (currentProfile.nomsFreresSoeurs || "")
           : "Non renseign\u00e9";
 
