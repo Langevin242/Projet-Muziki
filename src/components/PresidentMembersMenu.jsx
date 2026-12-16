@@ -34,8 +34,8 @@ export default function PresidentMembersMenu({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
-  const memberLoginEmail = String(profileMember?.email || "").trim().toLowerCase();
   const [profileMember, setProfileMember] = useState(null);
+  const memberLoginEmail = String(profileMember?.email || "").trim().toLowerCase();
   const [reminderStatus, setReminderStatus] = useState({});
   const [reminderHistory, setReminderHistory] = useState({});
   const [reminderModal, setReminderModal] = useState(null);
