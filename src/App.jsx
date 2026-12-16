@@ -46,7 +46,6 @@ import {
 const membreSelectionne = null;
 import { useState, useEffect, useLayoutEffect } from 'react';
 import axios from 'axios';
-import MemberPasswordCard from "./components/MemberPasswordCard";
 
 const API_CONFIG =
   typeof window !== 'undefined'
@@ -4087,16 +4086,6 @@ export default function App() {
                       <option key={m.id || m.nom} value={String(m.id || m.nom)}>{m.nom}</option>
                     ))}
                   </select>
-                  <MemberPasswordCard
-  member={membreSelectionne || (typeof members !== "undefined" && Array.isArray(members) ? members : []).find((m) => String(m.id) === String(roleAssignmentDraft?.memberId)) || null}
-  apiBaseUrl={import.meta.env.VITE_API_URL || ""}
-  onToast={showToast}
-  onResetSuccess={({ memberId, password }) => {
-    const key = String(memberId).trim().toLowerCase();
-    const next = { ...memberCredentials, [key]: { password, changed: false } };
-    setMemberCredentials(next);
-  }}
-/>
                 </div>
               </>
             )}
@@ -4831,16 +4820,6 @@ export default function App() {
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: '800', color: '#be185d', marginBottom: '6px' }}>
                       Mot de passe initial du membre
                     </label>
-                    <MemberPasswordCard
-  member={membreSelectionne || (typeof members !== "undefined" && Array.isArray(members) ? members : []).find((m) => String(m.id) === String(roleAssignmentDraft?.memberId)) || null}
-  apiBaseUrl={import.meta.env.VITE_API_URL || ""}
-  onToast={showToast}
-  onResetSuccess={({ memberId, password }) => {
-    const key = String(memberId).trim().toLowerCase();
-    const next = { ...memberCredentials, [key]: { password, changed: false } };
-    setMemberCredentials(next);
-  }}
-/>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
                     <button

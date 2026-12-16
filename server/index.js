@@ -1,4 +1,3 @@
-﻿import { registerMemberPasswordResetRoute } from "./src/server/server-patch-mots-de-passe-membres.js";
 import crypto from 'node:crypto';
 import fs from "node:fs";
 import path from "node:path";
@@ -3415,6 +3414,4 @@ app.post("/api/absences", async (req, res) => {
   scoped.bucket.absences.unshift(item);
   return res.status(201).json(item);
 });
-
-registerMemberPasswordResetRoute(app, pool, requireAssociation);
 
