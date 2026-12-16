@@ -75,3 +75,7 @@ dist/
 .muziki_backups/
 
 artifacts/e2e-argn/identifiants-muziki-argn.json
+
+src/*.backup*
+src/*.casse_backup
+src/*.old
