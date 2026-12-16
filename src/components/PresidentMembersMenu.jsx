@@ -30,9 +30,25 @@ export default function PresidentMembersMenu({
   currency = "EUR",
   onContact,
   onReminder,
+  onAddMember,
 }) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const [addFeedback, setAddFeedback] = useState(null);
+  const [newMemberForm, setNewMemberForm] = useState({
+    nomComplet: "",
+    matricule: "",
+    telephone: "",
+    email: "",
+    adresse: "",
+    conjoint: "",
+    enfants: "",
+    pere: "",
+    mere: "",
+  });
+const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [profileMember, setProfileMember] = useState(null);
   const memberLoginEmail = String(profileMember?.email || "").trim().toLowerCase();
@@ -251,6 +267,88 @@ export default function PresidentMembersMenu({
         </div>
       )}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+          <button
+            type="button"
+            onClick={() => { setAddFeedback(null); setShowAddForm((prev) => !prev); }}
+            style={{
+              border: "1px solid #1d4ed8",
+              borderRadius: 10,
+              background: showAddForm ? "#eff6ff" : "#1d4ed8",
+              color: showAddForm ? "#1d4ed8" : "#ffffff",
+              padding: "8px 14px",
+              fontSize: 13,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            {showAddForm ? "Fermer" : "+ Ajouter un membre"}
+          </button>
+        </div>
+        {addFeedback && (
+          <div style={{ marginBottom: 10, padding: "8px 12px", borderRadius: 8, fontSize: 13, background: addFeedback.ok ? "#ecfdf5" : "#fef2f2", color: addFeedback.ok ? "#065f46" : "#991b1b", border: `1px solid ${addFeedback.ok ? "#a7f3d0" : "#fecaca"}` }}>
+            {addFeedback.message}
+          </div>
+        )}
+        {showAddForm && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const nomComplet = String(newMemberForm.nomComplet || "").trim();
+              if (!nomComplet) {
+                setAddFeedback({ ok: false, message: "Le nom complet est obligatoire." });
+                return;
+              }
+              setAddSubmitting(true);
+              setAddFeedback(null);
+              const payload = {
+                nom: nomComplet,
+                nom_complet: nomComplet,
+                matricule: String(newMemberForm.matricule || "").trim(),
+                telephone: String(newMemberForm.telephone || "").trim(),
+                email: String(newMemberForm.email || "").trim(),
+                adresse: String(newMemberForm.adresse || "").trim(),
+                conjoint: String(newMemberForm.conjoint || "").trim(),
+                enfants: String(newMemberForm.enfants || "").trim(),
+                pere: String(newMemberForm.pere || "").trim(),
+                mere: String(newMemberForm.mere || "").trim(),
+              };
+              try {
+                if (typeof onAddMember === "function") {
+                  await onAddMember(payload);
+                } else if (apiUrl) {
+                  await axios.post(`${apiUrl}/api/members`, payload, associationId ? { params: { associationId } } : undefined);
+                }
+                setAddFeedback({ ok: true, message: `Membre "${nomComplet}" ajouté.` });
+                setNewMemberForm({ nomComplet: "", matricule: "", telephone: "", email: "", adresse: "", conjoint: "", enfants: "", pere: "", mere: "" });
+                setShowAddForm(false);
+              } catch (err) {
+                setAddFeedback({ ok: false, message: err?.response?.data?.message || err?.message || "Erreur lors de l'ajout du membre." });
+              } finally {
+                setAddSubmitting(false);
+              }
+            }}
+            style={{ border: "1px solid #cbd5e1", borderRadius: 14, background: "#ffffff", padding: 18, marginBottom: 14, display: "grid", gap: 10 }}
+          >
+            <div style={{ fontSize: 16, fontWeight: 800, color: "#312e81" }}>Ajouter un membre</div>
+            <input type="text" placeholder="Nom complet *" value={newMemberForm.nomComplet} onChange={(e) => setNewMemberForm((p) => ({ ...p, nomComplet: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 }} />
+            <input type="text" placeholder="Matricule" value={newMemberForm.matricule} onChange={(e) => setNewMemberForm((p) => ({ ...p, matricule: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 }} />
+            <input type="text" placeholder="Telephone" value={newMemberForm.telephone} onChange={(e) => setNewMemberForm((p) => ({ ...p, telephone: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 }} />
+            <input type="email" placeholder="Email" value={newMemberForm.email} onChange={(e) => setNewMemberForm((p) => ({ ...p, email: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 }} />
+            <input type="text" placeholder="Adresse" value={newMemberForm.adresse} onChange={(e) => setNewMemberForm((p) => ({ ...p, adresse: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", fontSize: 14 }} />
+            <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 12, display: "grid", gap: 10, background: "#f8fafc" }}>
+              <input type="text" placeholder="Nom du conjoint" value={newMemberForm.conjoint} onChange={(e) => setNewMemberForm((p) => ({ ...p, conjoint: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#ffffff", fontSize: 14 }} />
+              <input type="text" placeholder="Noms des enfants (virgules)" value={newMemberForm.enfants} onChange={(e) => setNewMemberForm((p) => ({ ...p, enfants: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#ffffff", fontSize: 14 }} />
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+                <input type="text" placeholder="Nom du pere" value={newMemberForm.pere} onChange={(e) => setNewMemberForm((p) => ({ ...p, pere: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#ffffff", fontSize: 14 }} />
+                <input type="text" placeholder="Nom de la mere" value={newMemberForm.mere} onChange={(e) => setNewMemberForm((p) => ({ ...p, mere: e.target.value }))} style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", borderRadius: 8, border: "1px solid #cbd5e1", background: "#ffffff", fontSize: 14 }} />
+              </div>
+            </div>
+            <button type="submit" disabled={addSubmitting} style={{ width: "100%", border: "none", borderRadius: 10, background: "#1e293b", color: "#ffffff", padding: "12px 16px", fontSize: 14, fontWeight: 700, cursor: addSubmitting ? "wait" : "pointer" }}>
+              {addSubmitting ? "Enregistrement..." : "Enregistrer"}
+            </button>
+          </form>
+        )}
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
