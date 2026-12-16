@@ -949,7 +949,7 @@ export default function App() {
   const sauvegarderParametresAssociation = async () => {
     const settingsKey = associationSettingsStorageKey(apiSession);
     if (!settingsKey) {
-      showToast('Aucune association active À  configurer');
+      showToast('Aucune association active à  configurer');
       return;
     }
     const payload = {
@@ -1257,7 +1257,7 @@ export default function App() {
     if (indexHist > 0) {
       const cible = historique[indexHist - 1];
       if (!cible || (cible.vue !== 'hub' && !canOpenApiModule(apiSession, cible.vue))) {
-        showToast('Accès refusé À  ce module pour le compte connecté.');
+        showToast('Accès refusé à  ce module pour le compte connecté.');
         return;
       }
       setIndexHist(indexHist - 1);
@@ -1275,7 +1275,7 @@ export default function App() {
     if (indexHist < historique.length - 1) {
       const cible = historique[indexHist + 1];
       if (cible && cible.vue !== 'hub' && !canOpenApiModule(apiSession, cible.vue)) {
-        showToast('Accès refusé À  ce module pour le compte connecté.');
+        showToast('Accès refusé à  ce module pour le compte connecté.');
         return;
       }
       setIndexHist(indexHist + 1);
@@ -1758,13 +1758,13 @@ export default function App() {
         reasonCode,
         body: customBody,
       });
-      tracerAudit('RELANCE COTISATION', `Relance « ${reasonCode} » envoyée À  ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, 0, overridesMembres)}`);
-      showToast(`Relance envoyée À  ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, 0, overridesMembres)}`);
+      tracerAudit('RELANCE COTISATION', `Relance « ${reasonCode} » envoyée à  ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, 0, overridesMembres)}`);
+      showToast(`Relance envoyée à  ${(typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membre, 0, overridesMembres)}`);
       await chargerDonnees();
       return { duplicate: false };
     } catch (error) {
       if (error?.response?.status === 409 || error?.response?.data?.duplicate) {
-        showToast('Une relance récente existe déjÀ  pour ce membre');
+        showToast('Une relance récente existe déjà  pour ce membre');
         return { duplicate: true };
       }
       notifierErreurApi(error, 'Impossible dâ€™envoyer la relance', showToast);
@@ -2119,7 +2119,7 @@ export default function App() {
         ecrireCacheApi('prets', maj);
         return maj;
       });
-      showToast('Prêt enregistré localement. Synchronisation API À  la reprise.');
+      showToast('Prêt enregistré localement. Synchronisation API à  la reprise.');
     }
   };
 
@@ -2355,7 +2355,7 @@ export default function App() {
   };
 
   const exporterCsvTransparence = () => {
-    const entetes = ['Membre', 'Dette À  date', 'Statut', 'Cotisations mensuelles', `Total cotisé (${deviseDefaut})`, 'Action / Observation'];
+    const entetes = ['Membre', 'Dette à  date', 'Statut', 'Cotisations mensuelles', `Total cotisé (${deviseDefaut})`, 'Action / Observation'];
     const lignes = membres.map((m, idx) => {
       const mois = getMoisMembre(m, idx);
       const nom = (typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(m, idx, overridesMembres);
@@ -2632,10 +2632,10 @@ export default function App() {
   const texteNonAJour = membres.length === 0
     ? 'Aucun membre inscrit pour le moment'
     : membresNonAJour.length > 0
-      ? `Membres non À  jour (${membresNonAJour.length}) : ${membresNonAJour
+      ? `Membres non à  jour (${membresNonAJour.length}) : ${membresNonAJour
         .map((m, idx) => resoudreNomMembreTransparent(m, idx, overridesMembres))
         .join(', ')}`
-      : 'Tous les membres sont À  jour';
+      : 'Tous les membres sont à  jour';
 
   const texteAbsencesDeux =
     absencesRepetees.length > 0
@@ -2990,7 +2990,7 @@ export default function App() {
                 <div style={{ borderRadius: '12px', border: '1px solid #fecaca', background: '#fef2f2', padding: '14px' }}>
                   <strong style={{ color: '#991b1b', fontSize: '13px' }}>Avant</strong>
                   <p style={{ margin: '8px 0 0', color: '#7f1d1d', fontSize: '12px', lineHeight: 1.55 }}>
-                    Suivis dispersés, fichiers difficiles À  comparer et informations comptables peu accessibles.
+                    Suivis dispersés, fichiers difficiles à  comparer et informations comptables peu accessibles.
                   </p>
                 </div>
                 <div style={{ borderRadius: '12px', border: '1px solid #a7f3d0', background: '#ecfdf5', padding: '14px' }}>
@@ -3346,7 +3346,7 @@ export default function App() {
               {apiSession?.role ? <> · Rôle : <strong>{libelleRoleSession}</strong></> : ''}
             </p>
             <p style={{ margin: '-4px 0 12px', maxWidth: '980px', color: '#475569', fontSize: '13px', lineHeight: 1.55 }}>
-              Muziki est une plateforme web qui aide les associations À  gérer en toute transparence leurs cotisations, leur trésorerie, leurs réunions et leurs échanges entre membres et bureaux selon les rôles.
+              Muziki est une plateforme web qui aide les associations à  gérer en toute transparence leurs cotisations, leur trésorerie, leurs réunions et leurs échanges entre membres et bureaux selon les rôles.
             </p>
             {String(apiSession?.role || '').toLowerCase() === 'super_admin' && (
               <label style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', marginBottom: '12px', fontSize: '12px', fontWeight: '700' }}>
@@ -3491,27 +3491,27 @@ export default function App() {
                 let reunion = null;
                 try { reunion = JSON.parse(localStorage.getItem('muziki_prochaine_reunion') || 'null'); } catch {}
                 const reunionText = reunion?.dateReunion
-                  ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` À  ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` - ${reunion.lieuAutre}` : ''}`
-                  : `Prochaine activité : ${dateReunion || 'À  confirmer'}`;
+                  ? `Prochaine réunion : ${reunion.dateReunion}${reunion.heureReunion ? ` à  ${reunion.heureReunion}` : ''}${reunion.lieuAutre ? ` - ${reunion.lieuAutre}` : ''}`
+                  : `Prochaine activité : ${dateReunion || 'à  confirmer'}`;
                 return (
                   <>
                     <RoleModuleOverview
                       role="Membre"
                       accent={colors.membre.primary}
                       title={`Espace de ${sessionMembreActive.nom}`}
-                      ticker={`${isLate ? 'Cotisations non À  jour' : 'Cotisations À  jour'} /// ${reunionText}`}
+                      ticker={`${isLate ? 'Cotisations non à  jour' : 'Cotisations à  jour'} /// ${reunionText}`}
                       tickerItems={[
-                        { key: 'member-status', label: isLate ? 'Statut : cotisations non À  jour' : 'Statut : cotisations À  jour', alert: isLate, onClick: () => naviguer('membre', 'dashboard_membre') },
+                        { key: 'member-status', label: isLate ? 'Statut : cotisations non à  jour' : 'Statut : cotisations à  jour', alert: isLate, onClick: () => naviguer('membre', 'dashboard_membre') },
                         { key: 'member-contributions', label: `Total cotisé : ${formaterMonnaie((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut)}`, onClick: () => naviguer('membre', 'dashboard_membre') },
-                        { key: 'member-debt', label: `Dette À  date : ${formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut)}` },
+                        { key: 'member-debt', label: `Dette à  date : ${formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut)}` },
                         { key: 'member-loans', label: `Prêts en cours : ${formaterMonnaie((typeof getTotalPretsDuMembre === "function" ? getTotalPretsDuMembre : (() => 0))((typeof getNomMembreSafe === "function" ? getNomMembreSafe : (() => 0))(membreConnecte, idx >= 0 ? idx : 0, overridesMembres)), deviseDefaut)}` },
                         { key: 'member-activity', label: reunionText },
                         { key: 'member-alerts', label: `${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: ouvrirMessagerieAssociation },
                       ]}
                       onTickerClick={ouvrirMessagerieAssociation}
                       metrics={[
-                        { label: 'Ma dette À  date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
-                        { label: 'Mon statut', value: isLate ? 'Non À  jour' : 'À€ jour', color: isLate ? '#dc2626' : '#059669', background: isLate ? '#fef2f2' : '#ecfdf5' },
+                        { label: 'Ma dette à  date', value: formaterMonnaieCompacte(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), exact: formaterMonnaie(Math.max(0, (Number(montantAttenduMensuel) || 0) * (new Date().getMonth() + 1) - (Number((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0)) || 0)), deviseDefaut), color: '#dc2626', background: '#fef2f2' },
+                        { label: 'Mon statut', value: isLate ? 'Non à  jour' : 'À€ jour', color: isLate ? '#dc2626' : '#059669', background: isLate ? '#fef2f2' : '#ecfdf5' },
                         { label: 'Cotisations mensuelles', value: formaterMonnaieCompacte(montantAttenduMensuel, deviseDefaut), exact: formaterMonnaie(montantAttenduMensuel, deviseDefaut), color: '#2563eb', background: '#eff6ff' },
                         { label: 'Total cotisé', value: formaterMonnaieCompacte((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), exact: formaterMonnaie((typeof getTotalCotiseMembre === "function" ? getTotalCotiseMembre : (() => 0))(membreConnecte, idx >= 0 ? idx : 0), deviseDefaut), color: '#0f766e', background: '#f0fdfa' },
                         { label: 'Prochaine échéance', value: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toLocaleDateString('fr-FR'), exact: 'Premier jour du mois prochain', color: '#7c3aed', background: '#f5f3ff' },
@@ -3521,7 +3521,7 @@ export default function App() {
                         { key: 'cotisations', title: 'Mes cotisations', description: months.length > 0 ? `Mois enregistrés : ${months.join(', ')}.` : 'Aucune cotisation enregistrée.' },
                         { key: 'presences', title: 'Mes présences', description: memberAbsences.length > 0 ? `${memberAbsences.length} absence(s) enregistrée(s).` : 'Aucune absence enregistrée.' },
                         { key: 'reunions', title: 'Réunions et procès-verbaux', description: `${reunionText}. ${comptesRendus[0] ? comptesRendus[0].titre : 'Aucun procès-verbal publié.'}` },
-                        { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non À  jour' : 'À  jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
+                        { key: 'profil', title: 'Mon profil et mes demandes', description: `Membre : ${sessionMembreActive.nom}. Statut : ${isLate ? 'non à  jour' : 'à  jour'}.`, actionLabel: 'Contacter le bureau', onClick: () => { window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Demande de ${sessionMembreActive.nom}`)}`; } },
                         { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}`, description: 'Échanger avec les membres ou contacter le bureau dans cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
                       ]}
                       onExport={() => exporterDonneesModule('Membre')}
@@ -3568,7 +3568,7 @@ export default function App() {
               tickerItems={[
                 { key: 'treasury-summary', label: `Trésorerie · ${formaterMonnaie(soldeCompte, deviseDefaut)} · recouvrement ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
                 { key: 'savings-summary', label: `Compte épargne · ${formaterMonnaie(soldeEpargne, deviseDefaut)}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'members-summary', label: `Membres · ${membres.length} inscrits · ${membresAJour.length} À  jour · ${membresNonAJour.length} en retard`, onClick: () => naviguer('president', 'dashboard') },
+                { key: 'members-summary', label: `Membres · ${membres.length} inscrits · ${membresAJour.length} à  jour · ${membresNonAJour.length} en retard`, onClick: () => naviguer('president', 'dashboard') },
                 { key: 'governance-summary', label: `Gouvernance / ODJ & PV · ${ordresDuJour.length} ODJ · ${comptesRendus.length} PV`, onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'documents-summary', label: `Documents / Validations · ${docs.length} document(s) · ${unreadMessages.length} validation(s)`, onClick: () => naviguer('president', 'odj_pv') },
                 { key: 'messages-summary', label: `Messagerie · ${unreadMessages.length} message(s) non lu(s)`, alert: unreadMessages.length > 0, onClick: ouvrirMessagerieAssociation },
@@ -3576,7 +3576,7 @@ export default function App() {
               metrics={[
                 { label: 'Solde du compte', value: formaterMonnaieCompacte(soldeCompte, deviseDefaut), exact: formaterMonnaie(soldeCompte, deviseDefaut), color: colors.president.text, background: colors.president.bg },
                 { label: 'Membres inscrits', value: membres.length, color: '#2563eb', background: '#eff6ff' },
-                { label: 'Membres À  jour', value: membres.length > 0 ? membresAJour.length : 'Aucun membre', color: '#059669', background: '#ecfdf5' },
+                { label: 'Membres à  jour', value: membres.length > 0 ? membresAJour.length : 'Aucun membre', color: '#059669', background: '#ecfdf5' },
                 { label: 'Projection 30 jours', value: activiteFinanciereDisponible ? formaterMonnaieCompacte(projection30j, deviseDefaut) : 'Aucune donnée', exact: indicateurProjection, color: '#7c3aed', background: '#f5f3ff' },
                 { label: 'Taux de recouvrement', value: indicateurRecouvrement, color: '#0f766e', background: '#f0fdfa' },
                 { label: 'Documents / Validations', value: `${docs.length} / ${unreadMessages.length}`, exact: `${docs.length} document(s) · ${unreadMessages.length} validation(s) ou alerte(s)`, color: '#dc2626', background: '#fef2f2' },
@@ -3589,7 +3589,7 @@ export default function App() {
                 {
                   key: 'membres',
                   title: 'Membres',
-                  description: `${membres.length} membre(s) actif(s) · ${membresAJour.length} À  jour · ${membresNonAJour.length} en retard`,
+                  description: `${membres.length} membre(s) actif(s) · ${membresAJour.length} à  jour · ${membresNonAJour.length} en retard`,
                   content: (
                     <PresidentMembersMenu
                       apiUrl={API}
@@ -3633,7 +3633,7 @@ export default function App() {
                   Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
                 </h3>
                 <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
-                  Conversations réservées À  l'association active et aux rôles autorisés.
+                  Conversations réservées à  l'association active et aux rôles autorisés.
                 </p>
                 <AssociationMessaging
                   apiUrl={API}
@@ -3940,7 +3940,7 @@ export default function App() {
                       Enregistrer le montant
                     </button>
                   </div>
-                  <p style={{ margin: 0, color: '#64748b', fontSize: 11 }}>Ce montant pilote la dette À  date et le pourcentage de dette du tableau Trésorerie.</p>
+                  <p style={{ margin: 0, color: '#64748b', fontSize: 11 }}>Ce montant pilote la dette à  date et le pourcentage de dette du tableau Trésorerie.</p>
                 </div>
 
                 <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
@@ -4114,7 +4114,7 @@ export default function App() {
                 { label: 'Recouvrement', value: indicateurRecouvrement, color: '#2563eb', background: '#eff6ff' },
                 { label: 'Compte épargne', value: formaterMonnaieCompacte(soldeEpargne, deviseDefaut), exact: formaterMonnaie(soldeEpargne, deviseDefaut), color: '#7c3aed', background: '#f5f3ff' },
                 { label: 'Dépenses', value: formaterMonnaieCompacte(totalDepensesEnCours, deviseDefaut), exact: formaterMonnaie(totalDepensesEnCours, deviseDefaut), color: '#dc2626', background: '#fef2f2' },
-                { label: 'Membres À  jour', value: `${membresAJour.length} / ${membres.length}`, exact: `${membresAJour.length} membre(s) À  jour sur ${membres.length}`, color: '#059669', background: '#ecfdf5' },
+                { label: 'Membres à  jour', value: `${membresAJour.length} / ${membres.length}`, exact: `${membresAJour.length} membre(s) à  jour sur ${membres.length}`, color: '#059669', background: '#ecfdf5' },
                 { label: 'Prêts actifs', value: prets.length, exact: `${prets.length} prêt(s) · ${formaterMonnaie(totalPretsEnCours, deviseDefaut)}`, color: '#d97706', background: '#fffbeb' },
               ]}
               menus={[
@@ -4164,7 +4164,7 @@ export default function App() {
                     Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
                   </h3>
                   <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
-                    Conversations réservées À  l'association active et aux rôles autorisés.
+                    Conversations réservées à  l'association active et aux rôles autorisés.
                   </p>
                   <AssociationMessaging
                     apiUrl={API}
@@ -4449,9 +4449,9 @@ export default function App() {
                 { key: 'secretariat-documents', label: `Secrétariat · Documents : ${docs.length}`, onClick: () => naviguer('secretaire', 'docs') },
                 { key: 'secretariat-meeting', label: `Prochaine réunion : ${dateReunion}`, onClick: () => naviguer('secretaire', 'odj_pv') },
                 { key: 'secretariat-presence', label: `Présences / absences suivies : ${absences.length}`, onClick: () => naviguer('secretaire', 'membres') },
-                { key: 'secretariat-members', label: `Membres · ${membres.length} actifs · ${membresAJour.length} À  jour`, onClick: () => naviguer('secretaire', 'membres') },
+                { key: 'secretariat-members', label: `Membres · ${membres.length} actifs · ${membresAJour.length} à  jour`, onClick: () => naviguer('secretaire', 'membres') },
                 { key: 'secretariat-treasury', label: `Trésorerie · ${formaterMonnaieCompacte(soldeCompte, deviseDefaut)} · recouvrement ${indicateurRecouvrement}`, onClick: () => naviguer('president', 'finance') },
-                { key: 'secretariat-messages', label: `${unreadMessages.length} message(s) À  traiter`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : undefined },
+                { key: 'secretariat-messages', label: `${unreadMessages.length} message(s) à  traiter`, alert: unreadMessages.length > 0, onClick: unreadMessages.length ? ouvrirMessagerieAssociation : undefined },
               ]}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               metrics={[
@@ -4478,7 +4478,7 @@ export default function App() {
                   Messagerie{unreadMessages.length ? ` â€” ${unreadMessages.length} non lu(s)` : ''}
                 </h3>
                 <p style={{ margin: '0 0 8px', color: '#64748b', fontSize: 12 }}>
-                  Conversations réservées À  l'association active et aux rôles autorisés.
+                  Conversations réservées à  l'association active et aux rôles autorisés.
                 </p>
                 <AssociationMessaging
                   apiUrl={API}
@@ -4670,7 +4670,7 @@ export default function App() {
                     >
                       <option value="tous">Tous les statuts</option>
                       <option value="paye">À€ jour</option>
-                      <option value="retard">Non À  jour</option>
+                      <option value="retard">Non à  jour</option>
                     </select>
                   </div>
 
@@ -4703,7 +4703,7 @@ export default function App() {
                                 {m?.statut === 'paye' ? (
                                   <><span title="À€ jour" style={{ width: 10, height: 10, borderRadius: '50%', background: '#2563eb', display: 'inline-block' }} /><span style={{ fontSize: '12px', color: '#2563eb', fontWeight: '800' }}>À€ jour</span></>
                                 ) : (
-                                  <span style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 999, padding: '2px 7px', fontSize: '11px', fontWeight: '900' }}>Alerte - non À  jour</span>
+                                  <span style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: 999, padding: '2px 7px', fontSize: '11px', fontWeight: '900' }}>Alerte - non à  jour</span>
                                 )}
                                 {detteM > 0 ? <span style={{ fontSize: '11px', color: '#ea580c', fontWeight: '700' }}>Dette : {detteM.toLocaleString()} {deviseDefaut}</span> : null}
                               </div>
@@ -5046,7 +5046,7 @@ export default function App() {
 
               <p style={{ margin: '0 0 16px', color: '#475569', fontSize: '13px', lineHeight: 1.55 }}>
                 Fin de la gratuité : <strong>{new Date(finEssaiMs).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Paris' })} (Europe/Paris)</strong>.
-                {' '}À€ J+1, une période de grâce de 7 jours s'applique jusqu'À  J+7 ; au-delÀ , l'espace passe en mode consultation jusqu'À  régularisation.
+                {' '}À€ J+1, une période de grâce de 7 jours s'applique jusqu'à  J+7 ; au-delà , l'espace passe en mode consultation jusqu'à  régularisation.
                 {' '}<strong>{MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel}</strong>.
                 Ce panneau est un guide de consultation : il n'insère, ne simule et ne pré-remplit aucune donnée dans Muziki ni dans la base.
               </p>
@@ -5134,7 +5134,7 @@ export default function App() {
             {modeAcces === 'inscription' && (
               <div style={{ marginBottom: '12px', padding: '10px', borderRadius: '8px', border: '1px solid #a7f3d0', background: '#f0fdf4', color: '#065f46', fontSize: '12px', lineHeight: 1.45 }}>
                 <strong>30 jours d'essai gratuit.</strong> Puis <strong>{MUZIKI_LEGAL_INFORMATION.subscriptionPriceLabel}</strong>.
-                {' '}Période de grâce de J+1 À  J+7, puis mode consultation au-delÀ  jusqu'À  régularisation.
+                {' '}Période de grâce de J+1 à  J+7, puis mode consultation au-delà  jusqu'à  régularisation.
                 {' '}<strong>{MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel}</strong>.
               </div>
             )}
@@ -5165,7 +5165,7 @@ export default function App() {
                 </label>
                 {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
                 <button type="submit" style={btnPrimary('#0f766e')}>Envoyer le lien de réinitialisation</button>
-                <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary('#e2e8f0'), color: '#334155' }}>Retour À  la connexion</button>
+                <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary('#e2e8f0'), color: '#334155' }}>Retour à  la connexion</button>
               </form>
             ) : modeAcces === 'inscription' ? (
               <form
@@ -5205,7 +5205,7 @@ export default function App() {
                       }
                       setModalAcces(null);
                       nettoyerParametresEntreeAuth();
-                      showToast(normalizedSession.associationName ? `Compte créé et connecté À  ${normalizedSession.associationName}` : 'Compte créé. Session ouverte.');
+                      showToast(normalizedSession.associationName ? `Compte créé et connecté à  ${normalizedSession.associationName}` : 'Compte créé. Session ouverte.');
                       return;
                     }
                     setLoginFeedback('Inscription créée. Vérifiez votre e-mail si une validation est demandée.');
@@ -5297,7 +5297,7 @@ export default function App() {
                     nettoyerParametresEntreeAuth();
                     setDestinationConnexion(null);
                     setModalAcces(null);
-                    showToast(normalizedSession.associationName ? `Connecté À  ${normalizedSession.associationName}` : 'Connexion réussie.');
+                    showToast(normalizedSession.associationName ? `Connecté à  ${normalizedSession.associationName}` : 'Connexion réussie.');
                     return;
                   } catch (error) {
                     if (error.status === 401) {
@@ -6395,7 +6395,7 @@ export default function App() {
               </button>
             </div>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#334155', marginBottom: 4 }}>
-              Montant À  {correctionModal.operation === 'remove' ? 'retirer' : 'ajouter'} ({deviseDefaut})
+              Montant à  {correctionModal.operation === 'remove' ? 'retirer' : 'ajouter'} ({deviseDefaut})
             </label>
             <input
               type="number"
