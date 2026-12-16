@@ -1,4 +1,4 @@
-﻿import LangevincomButton from "./components/LangevincomButton";
+import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (dÃ©sactivÃ© pour diagnostic) */
 /* MUZIKI_ZERO_STATE (dÃ©sactivÃ© pour diagnostic) */
 /* MUZIKI_API_SAFEGUARD (dÃ©sactivÃ© pour diagnostic) */
@@ -44,7 +44,7 @@ import {
 } from "./utils/currency";
 
 const membreSelectionne = null;
-ï»¿import { useState, useEffect, useLayoutEffect } from 'react';
+import { useState, useEffect, useLayoutEffect } from 'react';
 import axios from 'axios';
 import MemberPasswordCard from "./components/MemberPasswordCard";
 
