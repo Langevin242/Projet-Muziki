@@ -3171,7 +3171,7 @@ export default function App() {
                 fontWeight: '700',
               }}
             >
-              Avant â†’
+              Avant ←
             </button>
             <button
               onClick={allerAccueil}
