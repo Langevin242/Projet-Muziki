@@ -1364,6 +1364,34 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   }
   
 // --- MUZIKI SOFT DELETE & RESTORE ---
+// --- Retrait d'un membre avec motif ---
+app.patch(["/api/members/:id/statut", "/api/membres/:id/statut"], async (req, res) => {
+  const role = String(req.auth?.role || "").toLowerCase();
+  if (!["president", "secretaire", "super_admin"].includes(role)) {
+    return res.status(403).json({ error: "Retrait réservé au bureau de l'association." });
+  }
+  const memberId = String(req.params.id || "").trim();
+  if (!uuidPattern.test(memberId)) return res.status(400).json({ error: "Identifiant membre invalide." });
+  const statut = String(req.body?.statut || "").trim().slice(0, 50);
+  const motif = String(req.body?.motif || "").trim().slice(0, 500);
+  if (!statut || !motif) return res.status(400).json({ error: "Statut et motif obligatoires." });
+  try {
+    const result = await pool.query(
+      `UPDATE members
+       SET archived_at = COALESCE(archived_at, NOW()),
+           details = COALESCE(details, '{}'::jsonb) || $1::jsonb
+       WHERE id = $2 AND association_id = $3
+       RETURNING id, archived_at`,
+      [JSON.stringify({ statut_retrait: statut, motif_retrait: motif }), memberId, req.associationId],
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Membre introuvable." });
+    return res.json({ success: true, id: result.rows[0].id, archived_at: result.rows[0].archived_at });
+  } catch (error) {
+    console.error("Retrait membre impossible:", error.message);
+    return res.status(500).json({ error: "Erreur serveur lors du retrait." });
+  }
+});
+
 app.delete("/api/members/:id", async (req, res) => {
   const { id } = req.params;
   const hard = req.query.hard === "true";

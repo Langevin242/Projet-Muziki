@@ -3622,6 +3622,8 @@ export default function App() {
                       currency={deviseDefaut || 'EUR'}
                       onContact={contacterMembreEnInterne}
                       onReminder={rappelerMembreCotisation}
+                      onEditMember={ouvrirModaleEditionMembre}
+                      onRemoveMember={ouvrirModaleRetrait}
                     />
                   ),
                 },
@@ -8261,7 +8263,7 @@ else {
       );
 
       allBtns.forEach((btn) => {
-        if (/^Modifier$/i.test((btn.textContent || "").trim())) {
+        if (!btn.dataset.muzikiKeep && /^Modifier$/i.test((btn.textContent || "").trim())) {
           btn.remove();
         }
       });
