@@ -942,7 +942,7 @@ export default function App() {
       ecrireCacheApi('association-settings', { ...actuel, contribution: montant });
       showToast('Montant attendu enregistré et synchronisé.');
     } catch {
-      showToast('Échec de ’enregistrement du montant attendu dans ’API.');
+      showToast('Échec de l’enregistrement du montant attendu dans l’API.');
     }
   };
 
@@ -1736,7 +1736,7 @@ export default function App() {
 
   const contacterMembreEnInterne = (membre) => {
     if (!membre?.id) {
-      showToast('Ce membre doit être enregistré dans ’API.');
+      showToast('Ce membre doit être enregistré dans l’API.');
       return;
     }
     setMessageAlertTarget({
@@ -1853,7 +1853,7 @@ export default function App() {
     const datePaiement = new Date();
     const identifiantDistant = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(id || ''));
     if (!identifiantDistant) {
-      showToast('Le membre doit être enregistré dans ’API avant un paiement.');
+      showToast('Le membre doit être enregistré dans l’API avant un paiement.');
       return false;
     }
     try {
@@ -4014,7 +4014,7 @@ export default function App() {
                 <div style={{ ...cardStyle, borderTop: '6px solid #334155' }}>
                   <h3 style={{ margin: '0 0 10px 0', color: '#334155' }}>Archivage et export des données</h3>
                   <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
-                    Les opérations concernent uniquement ’association actuellement active.
+                    Les opérations concernent uniquement l’association actuellement active.
                   </p>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     <button type="button" onClick={() => archiverExporterPresident()} style={{ ...btnPrimary('#334155'), width: 'auto', marginBottom: 0 }}>
