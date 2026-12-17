@@ -635,6 +635,7 @@ export default function App() {
     return initialEntryIntent.mode === 'signup' ? 'inscription' : 'connexion';
   });
   const [resetToken, setResetToken] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
   const [apiSession, setApiSession] = useState(() => lireSessionApi());
   const [destinationConnexion, setDestinationConnexion] = useState(
     initialEntryIntent.role ? [initialEntryIntent.role] : null,
