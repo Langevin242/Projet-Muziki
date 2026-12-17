@@ -4750,48 +4750,95 @@ export default function App() {
                               </button>
                               <button onClick={() => {
   const motifs = [
-    "Démission volontaire",
-    "Radiation / décision du bureau",
+    "Démission",
+    "Radiation",
+    "Décès",
+    "Suspension",
     "Départ / déménagement",
     "Doublon de fiche",
     "Non-renouvellement / inactivité",
     "Autre motif (saisie libre)"
   ];
-  const choix = window.prompt(
-    "Choisissez un motif de retrait (entrez le numéro de 1 à " + motifs.length + ") :\n" +
-    motifs.map((label, i) => (i + 1) + ". " + label).join("\n")
-  );
-  if (!choix) return;
-  const index = Number.parseInt(choix.trim(), 10) - 1;
-  let motifFinal = "";
-  if (Number.isInteger(index) && index >= 0 && index < motifs.length) {
-    if (index === motifs.length - 1) {
+
+  const overlay = document.createElement("div");
+  overlay.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;z-index:10060;padding:16px;";
+
+  const box = document.createElement("div");
+  box.style.cssText = "width:100%;max-width:400px;background:#fff;border-radius:14px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.25);font-family:inherit;";
+
+  const title = document.createElement("h3");
+  title.textContent = "Motif du retrait";
+  title.style.cssText = "margin:0 0 6px;font-size:17px;color:#0f172a;";
+
+  const subtitle = document.createElement("p");
+  subtitle.textContent = "Faites défiler et sélectionnez un motif :";
+  subtitle.style.cssText = "margin:0 0 12px;font-size:13px;color:#475569;";
+
+  const list = document.createElement("div");
+  list.style.cssText = "max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;border:1px solid #e2e8f0;border-radius:10px;padding:8px;margin-bottom:12px;";
+
+  let selected = motifs[0];
+  const rows = [];
+
+  motifs.forEach((label, idx) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = label;
+    const active = idx === 0;
+    item.style.cssText = active
+      ? "text-align:left;padding:9px 12px;border-radius:8px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;font-weight:600;cursor:pointer;"
+      : "text-align:left;padding:9px 12px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;color:#1e293b;font-weight:500;cursor:pointer;";
+    item.addEventListener("click", () => {
+      selected = label;
+      rows.forEach((r) => {
+        r.style.border = "1px solid #e2e8f0";
+        r.style.background = "#fff";
+        r.style.color = "#1e293b";
+        r.style.fontWeight = "500";
+      });
+      item.style.border = "1px solid #fca5a5";
+      item.style.background = "#fef2f2";
+      item.style.color = "#b91c1c";
+      item.style.fontWeight = "600";
+    });
+    rows.push(item);
+    list.appendChild(item);
+  });
+
+  const actions = document.createElement("div");
+  actions.style.cssText = "display:flex;justify-content:flex-end;gap:8px;";
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.textContent = "Annuler";
+  cancelBtn.style.cssText = "padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;cursor:pointer;";
+  cancelBtn.addEventListener("click", () => overlay.remove());
+
+  const confirmBtn = document.createElement("button");
+  confirmBtn.type = "button";
+  confirmBtn.textContent = "Valider le retrait";
+  confirmBtn.style.cssText = "padding:8px 14px;border-radius:8px;border:none;background:#dc2626;color:#fff;font-weight:600;cursor:pointer;";
+  confirmBtn.addEventListener("click", () => {
+    let motifFinal = selected;
+    if (selected === "Autre motif (saisie libre)") {
       const libre = window.prompt("Précisez le motif du retrait (obligatoire) :");
       if (!libre || !libre.trim()) return;
       motifFinal = libre.trim();
-    } else {
-      motifFinal = motifs[index];
     }
-  } else {
-    if (!choix.trim()) return;
-    motifFinal = choix.trim();
-  }
-  if (typeof onRemoveMember === "function") onRemoveMember(x, motifFinal);
-  else if (typeof onRetirerMembre === "function") onRetirerMembre(x, motifFinal);
-}}
-                                type="button"
-                                onClick={(e) => ouvrirModaleRetrait(m, e)}
-                                style={{
-                                  padding: '6px 9px',
-                                  borderRadius: '8px',
-                                  backgroundColor: '#fef2f2',
-                                  color: '#dc2626',
-                                  border: '1px solid #fecaca',
-                                  fontSize: '11px',
-                                  fontWeight: '700',
-                                  cursor: 'pointer',
-                                }}
-                              >
+    overlay.remove();
+    if (typeof onRemoveMember === "function") onRemoveMember(x, motifFinal);
+    else if (typeof onRetirerMembre === "function") onRetirerMembre(x, motifFinal);
+  });
+
+  actions.appendChild(cancelBtn);
+  actions.appendChild(confirmBtn);
+  box.appendChild(title);
+  box.appendChild(subtitle);
+  box.appendChild(list);
+  box.appendChild(actions);
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+}}>
                                 Retirer (motif)
                               </button>
                             </div>
