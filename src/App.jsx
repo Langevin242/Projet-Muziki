@@ -988,7 +988,7 @@ export default function App() {
       setDeviseInscription(currencyAppliquee);
       ecrireDeviseAssociation(apiSession, currencyAppliquee, localStorage);
       setDeviseVerrouillee(true);
-      showToast('Paramètres de ’association active enregistrés');
+      showToast('Paramètres de l’association active enregistrés');
     } catch {
       showToast('Impossible d’enregistrer les paramètres. Une devise verrouillée ne peut être changée que par le Super-Admin.');
     }
@@ -3562,7 +3562,7 @@ export default function App() {
             <RoleModuleOverview
               role="Président"
               accent={colors.president.primary}
-              title="Pilotage de ’association"
+              title="Pilotage de l’association"
               ticker={`${unreadMessages.length ? `Alerte : ${unreadMessages.length} message(s) non lu(s) /// ${apercuMessagesNonLus} /// ` : ''}${bandeauMessage} /// Documents : ${docs.length} /// Santé financière : ${indicateurSante}`}
               onTickerClick={unreadMessages.length ? ouvrirMessagerieAssociation : undefined}
               tickerItems={[
@@ -3583,7 +3583,7 @@ export default function App() {
               ]}
               menus={[
                 { key: 'reunions', title: 'Ordre du jour et procès-verbal', description: 'Votes, ordres du jour, procès-verbaux et décisions de réunion.', actionLabel: 'Consulter Ordre du jour et procès-verbal', onClick: () => naviguer('president', 'odj_pv') },
-                { key: 'settings', title: 'Paramètres de ’association', description: 'Logo PNG, configuration de ’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
+                { key: 'settings', title: 'Paramètres de l’association', description: 'Logo PNG, configuration de l’association, rôles et mots de passe.', actionLabel: 'Ouvrir les paramètres', onClick: () => naviguer('president', 'parametres') },
                 { key: 'finance', title: 'Suivi financier', description: 'Recouvrement, prêts, dépenses et situation financière complète.', actionLabel: 'Ouvrir le suivi financier', onClick: () => naviguer('president', 'finance') },
                 { key: 'messagerie', title: `Messagerie${unreadMessages.length ? ` — ${unreadMessages.length} non lu(s)` : ''}`, description: 'Coordonner les rôles et échanger avec les membres de cette association.', actionLabel: 'Ouvrir la Messagerie', onClick: ouvrirMessagerieAssociation },
                 {
@@ -3844,10 +3844,10 @@ export default function App() {
             {sousPage === 'parametres' && (
               <>
                 <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
-                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Identité et exercice de ’association</h3>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Identité et exercice de l’association</h3>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
                     <label style={{ fontSize: 12, fontWeight: 800, color: '#334155' }}>
-                      Nom de ’association
+                      Nom de l’association
                       <input
                         value={associationSettingsDraft.name}
                         onChange={(event) => setAssociationSettingsDraft((previous) => ({ ...previous, name: event.target.value }))}
@@ -3861,7 +3861,7 @@ export default function App() {
                         value={deviseDefaut}
                         onChange={(event) => setDeviseDefaut(normaliserDeviseMonetaire(event.target.value, "EUR"))}
                         disabled={deviseVerrouillee && String(apiSession?.role || '').toLowerCase() !== 'super_admin'}
-                        title={deviseVerrouillee ? 'Devise verrouillée : seule une modification demandée au Super-Admin est possible.' : 'Choisir la devise de ’association'}
+                        title={deviseVerrouillee ? 'Devise verrouillée : seule une modification demandée au Super-Admin est possible.' : 'Choisir la devise de l’association'}
                         style={{ ...inputStyle, opacity: deviseVerrouillee ? 0.72 : 1 }}
                       >
                         <option value="">Sélectionner</option>
@@ -3944,9 +3944,9 @@ export default function App() {
                 </div>
 
                 <div style={{ ...cardStyle, borderTop: '6px solid #7c3aed' }}>
-                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Paramètres de ’association</h3>
+                  <h3 style={{ margin: '0 0 10px 0', color: '#6d28d9' }}>Paramètres de l’association</h3>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: '800', color: '#334155', marginBottom: '8px' }}>
-                    Logo PNG de ’association
+                    Logo PNG de l’association
                     <input
                       type="file"
                       accept="image/png"
@@ -4141,7 +4141,7 @@ export default function App() {
                 {
                   key: 'comptes_bancaires',
                   title: 'Comptes bancaires & paramètres',
-                  description: 'Soldes de reprise, virements internes et journal d’audit bancaire de ’association.',
+                  description: 'Soldes de reprise, virements internes et journal d’audit bancaire de l’association.',
                   color: '#16a34a',
                   content: (
                     <BankAccountsPanel
