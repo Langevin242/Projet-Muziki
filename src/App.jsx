@@ -4831,7 +4831,10 @@ export default function App() {
     }
     overlay.remove();
     if (typeof onRemoveMember === "function") onRemoveMember(x, motifFinal);
-    else if (typeof onRetirerMembre === "function") onRetirerMembre(x, motifFinal);
+else if (typeof onRetirerMembre === "function") onRetirerMembre(x, motifFinal);
+else {
+  if (typeof archiverModule === "function") { archiverModule(x, motifFinal); }
+}
   });
 
   actions.appendChild(cancelBtn);
