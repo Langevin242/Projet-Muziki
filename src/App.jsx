@@ -630,11 +630,11 @@ export default function App() {
   const [demoOuvert, setDemoOuvert] = useState(false);
   const [demoAgrandie, setDemoAgrandie] = useState(false);
   const [statutAbonnement, setStatutAbonnement] = useState(null);
-  const [modeAcces, setModeAcces] = useState(()
-  const [resetToken, setResetToken] = useState(''); => {
+  const [modeAcces, setModeAcces] = useState(() => {
     if (typeof window !== 'undefined' && extractResetTokenFromLocation(window.location)) return 'renouvellement';
     return initialEntryIntent.mode === 'signup' ? 'inscription' : 'connexion';
   });
+  const [resetToken, setResetToken] = useState('');
   const [apiSession, setApiSession] = useState(() => lireSessionApi());
   const [destinationConnexion, setDestinationConnexion] = useState(
     initialEntryIntent.role ? [initialEntryIntent.role] : null,
