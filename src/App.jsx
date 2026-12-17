@@ -630,7 +630,8 @@ export default function App() {
   const [demoOuvert, setDemoOuvert] = useState(false);
   const [demoAgrandie, setDemoAgrandie] = useState(false);
   const [statutAbonnement, setStatutAbonnement] = useState(null);
-  const [modeAcces, setModeAcces] = useState(() => {
+  const [modeAcces, setModeAcces] = useState(()
+  const [resetToken, setResetToken] = useState(''); => {
     if (typeof window !== 'undefined' && extractResetTokenFromLocation(window.location)) return 'renouvellement';
     return initialEntryIntent.mode === 'signup' ? 'inscription' : 'connexion';
   });
@@ -8452,6 +8453,7 @@ else {
   ((fn, ms) => { console.debug('interval skipped'); return 0; })(tick, 2500);
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
+
 
 
 
