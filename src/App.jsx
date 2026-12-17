@@ -28,6 +28,7 @@ import TreasuryExcelTable from "./components/TreasuryExcelTable";
 import BankAccountsPanel from "./components/BankAccountsPanel";
 import AssociationMessaging from "./components/AssociationMessaging";
 import PresidentMembersMenu from "./components/PresidentMembersMenu";
+import MemberPasswordCard from './components/MemberPasswordCard';
 import MentionsConfidentialiteModal from "./components/MentionsConfidentialiteModal";
 import { MUZIKI_LEGAL_INFORMATION } from "./legalInformation";
 import {
@@ -4081,19 +4082,13 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <div style={{ ...cardStyle, borderTop: '6px solid #ec4899' }}>
-                  <h3 style={{ margin: '0 0 10px 0', color: '#be185d' }}>Mot de passe des membres</h3>
-                  <select
-                    value={roleAssignmentDraft.memberId}
-                    onChange={(e) => setRoleAssignmentDraft((prev) => ({ ...prev, memberId: e.target.value }))}
-                    style={inputStyle}
-                  >
-                    <option value="">Choisir un membre</option>
-                    {membres.map((m) => (
-                      <option key={m.id || m.nom} value={String(m.id || m.nom)}>{m.nom}</option>
-                    ))}
-                  </select>
-                </div>
+                <MemberPasswordCard
+                  members={membres}
+                  selectedMemberId={roleAssignmentDraft.memberId}
+                  onSelectMemberId={(memberId) => setRoleAssignmentDraft((prev) => ({ ...prev, memberId }))}
+                  cardStyle={cardStyle}
+                  inputStyle={inputStyle}
+                />
               </>
             )}
           </>
