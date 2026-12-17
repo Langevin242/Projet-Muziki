@@ -464,47 +464,6 @@ const [filter, setFilter] = useState("all");
                   <button type="button" onClick={() => setProfileMember(member)} style={memberActionStyle("#1d4ed8", "#eff6ff", "#bfdbfe")}>
                     Fiche
                   </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof onEditMember === "function") onEditMember(membre);
-                  else if (typeof onModifierMembre === "function") onModifierMembre(membre);
-                  else if (typeof onOuvrirFiche === "function") onOuvrirFiche(membre);
-                }}
-                style={{
-                  padding: "6px 12px",
-                  borderRadius: 10,
-                  border: "1px solid #bfdbfe",
-                  background: "#eff6ff",
-                  color: "#3b5bdb",
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: "pointer"
-                }}
-              >
-                Modifier
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const motif = window.prompt("Motif du retrait du membre (obligatoire) :");
-                  if (!motif || !motif.trim()) return;
-                  if (typeof onRemoveMember === "function") onRemoveMember(membre, motif.trim());
-                  else if (typeof onRetirerMembre === "function") onRetirerMembre(membre, motif.trim());
-                }}
-                style={{
-                  padding: "6px 12px",
-                  borderRadius: 10,
-                  border: "1px solid #fecaca",
-                  background: "#fef2f2",
-                  color: "#dc2626",
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: "pointer"
-                }}
-              >
-                Retirer (motif)
-              </button>
                 </div>
               </div>
             );

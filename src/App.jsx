@@ -2830,37 +2830,18 @@ export default function App() {
               <button
                 type="button"
                 aria-label="Ouvrir Muziki"
-                onClick={() => {
-  const motifs = [
-    "Démission volontaire",
-    "Radiation / décision du bureau",
-    "Départ / déménagement",
-    "Doublon de fiche",
-    "Non-renouvellement / inactivité",
-    "Autre motif (saisie libre)"
-  ];
-  const choix = window.prompt(
-    "Choisissez un motif de retrait (entrez le numéro de 1 à " + motifs.length + ") :\n" +
-    motifs.map((label, i) => (i + 1) + ". " + label).join("\n")
-  );
-  if (!choix) return;
-  const index = Number.parseInt(choix.trim(), 10) - 1;
-  let motifFinal = "";
-  if (Number.isInteger(index) && index >= 0 && index < motifs.length) {
-    if (index === motifs.length - 1) {
-      const libre = window.prompt("Précisez le motif du retrait (obligatoire) :");
-      if (!libre || !libre.trim()) return;
-      motifFinal = libre.trim();
-    } else {
-      motifFinal = motifs[index];
-    }
-  } else {
-    if (!choix.trim()) return;
-    motifFinal = choix.trim();
-  }
-  if (typeof onRemoveMember === "function") onRemoveMember(m, motifFinal);
-  else if (typeof onRetirerMembre === "function") onRetirerMembre(m, motifFinal);
-}}>
+                onClick={() => ouvrirAccesCentral(null, 'connexion')}
+                style={{
+                  border: '1px solid #0f766e',
+                  background: '#ffffff',
+                  color: '#0f766e',
+                  borderRadius: '10px',
+                  padding: '9px 12px',
+                  fontSize: '12px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                }}
+              >
                 Connexion
               </button>
               <button
@@ -4767,7 +4748,37 @@ export default function App() {
                               >
                                 Contacter
                               </button>
-                              <button
+                              <button onClick={() => {
+  const motifs = [
+    "Démission volontaire",
+    "Radiation / décision du bureau",
+    "Départ / déménagement",
+    "Doublon de fiche",
+    "Non-renouvellement / inactivité",
+    "Autre motif (saisie libre)"
+  ];
+  const choix = window.prompt(
+    "Choisissez un motif de retrait (entrez le numéro de 1 à " + motifs.length + ") :\n" +
+    motifs.map((label, i) => (i + 1) + ". " + label).join("\n")
+  );
+  if (!choix) return;
+  const index = Number.parseInt(choix.trim(), 10) - 1;
+  let motifFinal = "";
+  if (Number.isInteger(index) && index >= 0 && index < motifs.length) {
+    if (index === motifs.length - 1) {
+      const libre = window.prompt("Précisez le motif du retrait (obligatoire) :");
+      if (!libre || !libre.trim()) return;
+      motifFinal = libre.trim();
+    } else {
+      motifFinal = motifs[index];
+    }
+  } else {
+    if (!choix.trim()) return;
+    motifFinal = choix.trim();
+  }
+  if (typeof onRemoveMember === "function") onRemoveMember(x, motifFinal);
+  else if (typeof onRetirerMembre === "function") onRetirerMembre(x, motifFinal);
+}}
                                 type="button"
                                 onClick={(e) => ouvrirModaleRetrait(m, e)}
                                 style={{
