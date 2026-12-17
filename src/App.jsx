@@ -4722,7 +4722,24 @@ export default function App() {
                             <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                               <button
                                 type="button"
-                                onClick={(e) => ouvrirModaleEditionMembre(m, e)}
+                                onClick={(e) => {
+  /* muziki-modifier-membre-v2 */
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const cible = typeof m !== "undefined" ? m : null;
+  if (!cible) return;
+  const courant = cible.nom || cible.name || [cible.prenom, cible.nomFamille].filter(Boolean).join(" ") || "Membre";
+  const saisi = window.prompt("Modifier le membre :", String(courant));
+  if (!saisi || !saisi.trim()) return;
+  const propre = saisi.trim();
+  if (typeof setMembres === "function") {
+    setMembres((prev) => Array.isArray(prev) ? prev.map((item) => item === cible || (item && cible.id && item.id === cible.id) ? { ...item, nom: propre, name: propre } : item) : prev);
+  }
+  if (typeof setMembreSelectionne === "function") {
+    setMembreSelectionne((prev) => prev && (prev === cible || (cible.id && prev.id === cible.id)) ? { ...prev, nom: propre, name: propre } : prev);
+  }
+  if (typeof showToast === "function") showToast("Membre mis à jour : " + propre);
+}}
                                 style={{
                                   padding: '6px 9px',
                                   borderRadius: '8px',
@@ -4908,7 +4925,24 @@ else {
                   <div style={{ display: 'flex', gap: '8px', marginTop: '14px' }}>
                     <button
                       type="button"
-                      onClick={(e) => ouvrirModaleEditionMembre(membreSelectionne, e)}
+                      onClick={(e) => {
+  /* muziki-modifier-membre-v2 */
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  const cible = typeof r !== "undefined" ? r : null;
+  if (!cible) return;
+  const courant = cible.nom || cible.name || [cible.prenom, cible.nomFamille].filter(Boolean).join(" ") || "Membre";
+  const saisi = window.prompt("Modifier le membre :", String(courant));
+  if (!saisi || !saisi.trim()) return;
+  const propre = saisi.trim();
+  if (typeof setMembres === "function") {
+    setMembres((prev) => Array.isArray(prev) ? prev.map((item) => item === cible || (item && cible.id && item.id === cible.id) ? { ...item, nom: propre, name: propre } : item) : prev);
+  }
+  if (typeof setMembreSelectionne === "function") {
+    setMembreSelectionne((prev) => prev && (prev === cible || (cible.id && prev.id === cible.id)) ? { ...prev, nom: propre, name: propre } : prev);
+  }
+  if (typeof showToast === "function") showToast("Membre mis à jour : " + propre);
+}}
                       style={{
                         flex: 1,
                         padding: '10px',
