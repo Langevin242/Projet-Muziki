@@ -1,4 +1,4 @@
-import LangevincomButton from "./components/LangevincomButton";
+﻿import LangevincomButton from "./components/LangevincomButton";
 /* MUZIKI_MEMBERS_AND_PAYMENT_TIME (désactivé pour diagnostic) */
 /* MUZIKI_ZERO_STATE (désactivé pour diagnostic) */
 /* MUZIKI_API_SAFEGUARD (désactivé pour diagnostic) */
@@ -12,6 +12,7 @@ import {
   getRoleMessagingRoute,
   parseAppEntryParams,
   stripAuthEntryParams,
+  extractResetTokenFromLocation,
 } from "./auth/entryRouting";
 import { resolveRuntimeApiConfig } from "./auth/apiConfig";
 import { readSignupResponse } from "./auth/signupResponse";
@@ -629,9 +630,10 @@ export default function App() {
   const [demoOuvert, setDemoOuvert] = useState(false);
   const [demoAgrandie, setDemoAgrandie] = useState(false);
   const [statutAbonnement, setStatutAbonnement] = useState(null);
-  const [modeAcces, setModeAcces] = useState(
-    initialEntryIntent.mode === 'signup' ? 'inscription' : 'connexion',
-  );
+  const [modeAcces, setModeAcces] = useState(() => {
+    if (typeof window !== 'undefined' && extractResetTokenFromLocation(window.location)) return 'renouvellement';
+    return initialEntryIntent.mode === 'signup' ? 'inscription' : 'connexion';
+  });
   const [apiSession, setApiSession] = useState(() => lireSessionApi());
   const [destinationConnexion, setDestinationConnexion] = useState(
     initialEntryIntent.role ? [initialEntryIntent.role] : null,
@@ -1068,6 +1070,30 @@ export default function App() {
 
   useEffect(() => {
     const appliquerEntreeUrl = () => {
+      const tokenFromUrl = typeof window !== 'undefined'
+        ? extractResetTokenFromLocation(window.location)
+        : '';
+      if (tokenFromUrl) {
+        try {
+          if (typeof effacerSessionApi === 'function') effacerSessionApi();
+          localStorage.removeItem('muziki_api_session');
+          sessionStorage.removeItem('muziki_api_session');
+        } catch {}
+        setApiSession(null);
+        setDestinationConnexion(null);
+        setResetToken(tokenFromUrl);
+        setModeAcces('renouvellement');
+        setModalAcces('accueil');
+        setLoginFeedback('');
+        const cleanHash = String(window.location.hash || '')
+          .replace(/^#/, '')
+          .split('&')
+          .filter((p) => p && !p.startsWith('reset='))
+          .join('&');
+        const nextUrl = `${window.location.pathname}${window.location.search}${cleanHash ? `#${cleanHash}` : ''}`;
+        window.history.replaceState(window.history.state, '', nextUrl);
+        return;
+      }
       const intent = typeof window !== 'undefined'
         ? parseAppEntryParams(window.location)
         : { mode: null, role: null };
@@ -5220,7 +5246,60 @@ else {
                 {' '}<strong>{MUZIKI_LEGAL_INFORMATION.bankPartnerPackLabel}</strong>.
               </div>
             )}
-            {modeAcces === 'oubli' ? (
+            {modeAcces === 'renouvellement' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!resetToken) {
+                    setLoginFeedback('Lien de renouvellement invalide ou expiré.');
+                    return;
+                  }
+                  if (loginPassword.length < 8 || !/[A-Z]/.test(loginPassword) || !/[a-z]/.test(loginPassword) || !/[0-9]/.test(loginPassword)) {
+                    setLoginFeedback('8 caractères minimum avec majuscule, minuscule et chiffre.');
+                    return;
+                  }
+                  if (loginPassword !== resetPasswordConfirm) {
+                    setLoginFeedback('Les deux mots de passe ne correspondent pas.');
+                    return;
+                  }
+                  setLoginFeedback('Mise à jour du mot de passe…');
+                  try {
+                    const res = await fetch('/api/auth/reset-password', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ token: resetToken, password: loginPassword }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      setLoginFeedback(data.message || 'Lien invalide ou expiré.');
+                      return;
+                    }
+                    setResetToken('');
+                    setLoginPassword('');
+                    setResetPasswordConfirm('');
+                    setModeAcces('connexion');
+                    setLoginFeedback(data.message || 'Mot de passe mis à jour. Vous pouvez vous connecter.');
+                  } catch (error) {
+                    setLoginFeedback(error.message || 'Erreur réseau lors du renouvellement.');
+                  }
+                }}
+              >
+                <p style={{ margin: '0 0 10px', fontSize: '12px', lineHeight: 1.5, color: '#64748b' }}>
+                  Choisissez votre nouveau mot de passe pour le compte Muziki.
+                </p>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Nouveau mot de passe
+                  <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required style={inputStyle} />
+                </label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', marginBottom: '8px' }}>
+                  Confirmer le mot de passe
+                  <input type="password" value={resetPasswordConfirm} onChange={(e) => setResetPasswordConfirm(e.target.value)} required style={inputStyle} />
+                </label>
+                {loginFeedback && <p style={{ fontSize: '12px', color: '#334155' }}>{loginFeedback}</p>}
+                <button type="submit" style={btnPrimary('#0f766e')}>Enregistrer le nouveau mot de passe</button>
+                <button type="button" onClick={() => { setModeAcces('connexion'); setLoginFeedback(''); }} style={{ ...btnPrimary('#e2e8f0'), color: '#334155' }}>Retour à la connexion</button>
+              </form>
+            ) : modeAcces === 'oubli' ? (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -8373,6 +8452,9 @@ else {
   ((fn, ms) => { console.debug('interval skipped'); return 0; })(tick, 2500);
 })();
 /* MUZIKI_PROFIL_MEMBRE_END */
+
+
+
 
 
 

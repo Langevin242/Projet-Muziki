@@ -1,4 +1,4 @@
-export const ROLE_ROUTES = Object.freeze({
+﻿export const ROLE_ROUTES = Object.freeze({
   president: ["president", "dashboard"],
   tresorier: ["tresorier", "dashboard_tresorier"],
   secretaire: ["secretaire", "odj_pv"],
@@ -88,4 +88,21 @@ export function stripAuthEntryParams(locationLike) {
   }
 
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export function extractResetTokenFromLocation(locationLike) {
+  if (!locationLike) return "";
+  const hashText = String(locationLike.hash || "").replace(/^#/, "");
+  if (hashText) {
+    const hashParams = new URLSearchParams(hashText);
+    const fromHash = String(hashParams.get("reset") || "").trim();
+    if (/^[A-Za-z0-9_-]{43}$/.test(fromHash)) return fromHash;
+  }
+  const searchText = String(locationLike.search || "").replace(/^\?/, "");
+  if (searchText) {
+    const searchParams = new URLSearchParams(searchText);
+    const fromSearch = String(searchParams.get("reset") || "").trim();
+    if (/^[A-Za-z0-9_-]{43}$/.test(fromSearch)) return fromSearch;
+  }
+  return "";
 }
