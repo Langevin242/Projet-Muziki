@@ -742,6 +742,10 @@ export default function App() {
   const [logoValide, setLogoValide] = useState(true);
 
   const [membresRetires, setMembresRetires] = useState(() => chargerArchivesDepuisStorage(apiSession));
+
+  const [motifModalMember, setMotifModalMember] = useState(null);
+  const [motifChoisi, setMotifChoisi] = useState("Démission");
+  const [motifAutreTexte, setMotifAutreTexte] = useState("");
   const [motifRetraitChoisi, setMotifRetraitChoisi] = useState('demission');
   const [detailRetrait, setDetailRetrait] = useState('');
   const [alerteDetteConfirmee, setAlerteDetteConfirmee] = useState(false);
@@ -6083,6 +6087,153 @@ export default function App() {
                         backgroundColor: ouvert ? '#f8fafc' : '#ffffff',
                       }}
                     >
+      {/* muziki-modal-motifs-react */}
+      {motifModalMember && (
+        <div
+          onClick={() => setMotifModalMember(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 2147483647,
+            padding: 16
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 420,
+              background: "#ffffff",
+              borderRadius: 14,
+              padding: 18,
+              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.35)"
+            }}
+          >
+            <h3 style={{ margin: "0 0 6px", fontSize: 17, color: "#0f172a" }}>
+              Motif du retrait
+            </h3>
+            <p style={{ margin: "0 0 12px", fontSize: 13, color: "#475569" }}>
+              Membre : <strong>{motifModalMember.nom || motifModalMember.name || [motifModalMember.prenom, motifModalMember.nomFamille].filter(Boolean).join(" ") || "Membre"}</strong> — faites défiler et choisissez un motif :
+            </p>
+            <div
+              style={{
+                maxHeight: 195,
+                overflowY: "auto",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+                border: "1px solid #e2e8f0",
+                borderRadius: 10,
+                padding: 8,
+                marginBottom: 12
+              }}
+            >
+              {[
+                "Démission",
+                "Radiation",
+                "Décès",
+                "Suspension",
+                "Départ / déménagement",
+                "Doublon de fiche",
+                "Non-renouvellement / inactivité",
+                "Autre motif (saisie libre)"
+              ].map((mLabel) => {
+                const actif = motifChoisi === mLabel;
+                return (
+                  <button
+                    key={mLabel}
+                    type="button"
+                    onClick={() => setMotifChoisi(mLabel)}
+                    style={{
+                      textAlign: "left",
+                      padding: "9px 12px",
+                      borderRadius: 8,
+                      border: actif ? "1px solid #fca5a5" : "1px solid #e2e8f0",
+                      background: actif ? "#fef2f2" : "#ffffff",
+                      color: actif ? "#b91c1c" : "#1e293b",
+                      fontWeight: actif ? 700 : 500,
+                      cursor: "pointer"
+                    }}
+                  >
+                    {mLabel}
+                  </button>
+                );
+              })}
+            </div>
+            {motifChoisi === "Autre motif (saisie libre)" && (
+              <input
+                type="text"
+                value={motifAutreTexte}
+                onChange={(e) => setMotifAutreTexte(e.target.value)}
+                placeholder="Précisez le motif du retrait..."
+                style={{
+                  width: "100%",
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  marginBottom: 12,
+                  boxSizing: "border-box"
+                }}
+              />
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setMotifModalMember(null)}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  background: "#f8fafc",
+                  color: "#334155",
+                  cursor: "pointer"
+                }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const finalMotif = motifChoisi === "Autre motif (saisie libre)"
+                    ? motifAutreTexte.trim()
+                    : motifChoisi;
+                  if (!finalMotif) return;
+                  const cible = motifModalMember;
+                  setMotifModalMember(null);
+                  const archiveEntry = {
+                    ...cible,
+                    motifRetrait: finalMotif,
+                    dateRetrait: new Date().toISOString()
+                  };
+                  if (typeof setMembresRetires === "function") {
+                    setMembresRetires((prev) => Array.isArray(prev) ? [archiveEntry, ...prev] : [archiveEntry]);
+                  }
+                  if (typeof setMembres === "function") {
+                    setMembres((prev) => Array.isArray(prev) ? prev.filter((item) => !(item === cible || (item && cible.id && item.id === cible.id))) : prev);
+                  }
+                  if (typeof showToast === "function") showToast("Membre retiré (" + finalMotif + ")");
+                }}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 8,
+                  border: "none",
+                  background: "#dc2626",
+                  color: "#ffffff",
+                  fontWeight: 600,
+                  cursor: "pointer"
+                }}
+              >
+                Valider le retrait
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
                       <button
                         type="button"
                         onClick={() => setFaqOuverte(ouvert ? -1 : index)}
