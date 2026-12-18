@@ -1,15 +1,32 @@
 ﻿import React, { useEffect, useMemo, useState } from "react";
-import { generateMemberPassword } from "../utils/generateMemberPassword";
+
+const ROLE_OPTIONS = [
+  { value: "tresorier", label: "Trésorier" },
+  { value: "secretaire", label: "Secrétaire" },
+];
+
+function normalizeRole(role) {
+  const value = String(role || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (value === "tresorier") return "tresorier";
+  if (value === "secretaire") return "secretaire";
+  return "";
+}
 
 export default function MemberPasswordCard({
   members = [],
   selectedMemberId = "",
   onSelectMemberId,
+  defaultRole = "",
   cardStyle = {},
   inputStyle = {},
 }) {
-  const [password, setPassword] = useState("");
-  const [copied, setCopied] = useState("");
+  const [role, setRole] = useState("tresorier");
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   const selectedMember = useMemo(() => {
     if (!selectedMemberId) return null;
@@ -22,29 +39,60 @@ export default function MemberPasswordCard({
   const loginEmail = String(selectedMember?.email || "").trim().toLowerCase();
 
   useEffect(() => {
-    setCopied("");
-    if (selectedMember && loginEmail) {
-      setPassword(generateMemberPassword(12));
-    } else {
-      setPassword("");
-    }
-  }, [selectedMemberId, selectedMember, loginEmail]);
+    setFeedback(null);
+    const normalized = normalizeRole(defaultRole);
+    setRole(normalized || "tresorier");
+  }, [selectedMemberId, defaultRole]);
 
-  const copyText = async (text, label) => {
-    if (!text) return;
+  const handleSendInvite = async () => {
+    if (!selectedMember || !loginEmail || loading) return;
+    const roleLabel =
+      ROLE_OPTIONS.find((opt) => opt.value === role)?.label || role;
+    const confirmed = window.confirm(
+      `Envoyer un lien d'activation à ${loginEmail} pour le rôle ${roleLabel} ?\nLe lien sera valable 60 minutes.`
+    );
+    if (!confirmed) return;
+
+    setLoading(true);
+    setFeedback(null);
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(label);
-      setTimeout(() => setCopied(""), 2500);
-    } catch {
-      window.prompt("Copiez manuellement :", text);
+      const response = await fetch("/api/auth/invite-bureau", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          memberId: selectedMember.id || selectedMember.nom,
+          email: loginEmail,
+          nom: selectedMember.nom || "",
+          role,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          data.error || data.message || `Erreur serveur (HTTP ${response.status}).`
+        );
+      }
+      setFeedback({
+        ok: true,
+        message:
+          data.message ||
+          `Lien d'activation envoyé à ${loginEmail} (valable 60 minutes).`,
+      });
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        message: err.message || "Erreur réseau lors de l'envoi de l'invitation.",
+      });
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
     <div style={{ ...cardStyle, borderTop: "6px solid #ec4899" }}>
       <h3 style={{ margin: "0 0 10px 0", color: "#be185d" }}>
-        Mot de passe des membres
+        Accès des membres du bureau
       </h3>
 
       <select
@@ -74,7 +122,7 @@ export default function MemberPasswordCard({
           }}
         >
           Ce membre n'a pas d'adresse e-mail renseignée. Ajoutez son e-mail dans
-          sa fiche pour générer ses identifiants de connexion.
+          sa fiche pour pouvoir lui envoyer un lien d'activation.
         </div>
       )}
 
@@ -82,99 +130,66 @@ export default function MemberPasswordCard({
         <div style={{ marginTop: 12, display: "grid", gap: 10 }}>
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 4 }}>
-              Identifiant (adresse e-mail)
+              Adresse e-mail du membre
             </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input
-                type="text"
-                readOnly
-                value={loginEmail}
-                style={{ ...inputStyle, marginBottom: 0, flex: 1, background: "#f8fafc" }}
-              />
-              <button
-                type="button"
-                onClick={() => copyText(loginEmail, "email")}
-                style={{
-                  padding: "9px 12px",
-                  borderRadius: 8,
-                  border: "1px solid #cbd5e1",
-                  background: "#fff",
-                  color: "#334155",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {copied === "email" ? "Copié" : "Copier"}
-              </button>
-            </div>
+            <input
+              type="text"
+              readOnly
+              value={loginEmail}
+              style={{ ...inputStyle, marginBottom: 0, background: "#f8fafc" }}
+            />
           </div>
 
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 4 }}>
-              Mot de passe généré automatiquement
+              Rôle à attribuer
             </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <input
-                type="text"
-                readOnly
-                value={password}
-                style={{
-                  ...inputStyle,
-                  marginBottom: 0,
-                  flex: 1,
-                  minWidth: 160,
-                  background: "#fdf2f8",
-                  borderColor: "#fbcfe8",
-                  fontFamily: "monospace",
-                  fontWeight: 700,
-                  color: "#9d174d",
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  setCopied("");
-                  setPassword(generateMemberPassword(12));
-                }}
-                style={{
-                  padding: "9px 12px",
-                  borderRadius: 8,
-                  border: "1px solid #f472b6",
-                  background: "#fff",
-                  color: "#be185d",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                Régénérer
-              </button>
-            </div>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              disabled={loading}
+              style={{ ...inputStyle, marginBottom: 0 }}
+            >
+              {ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <button
             type="button"
-            onClick={() =>
-              copyText(
-                `Identifiant : ${loginEmail}\nMot de passe : ${password}`,
-                "all"
-              )
-            }
+            onClick={handleSendInvite}
+            disabled={loading}
             style={{
               padding: "10px 14px",
               borderRadius: 8,
               border: "none",
-              background: "#be185d",
+              background: loading ? "#f472b6" : "#be185d",
               color: "#fff",
               fontWeight: 700,
-              cursor: "pointer",
+              cursor: loading ? "wait" : "pointer",
             }}
           >
-            {copied === "all"
-              ? "Identifiant et mot de passe copiés !"
-              : "Copier identifiant + mot de passe"}
+            {loading ? "Envoi en cours..." : "Envoyer un lien d'activation"}
           </button>
+
+          {feedback && (
+            <div
+              style={{
+                padding: "9px 12px",
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                background: feedback.ok ? "#ecfdf5" : "#fef2f2",
+                border: `1px solid ${feedback.ok ? "#a7f3d0" : "#fecaca"}`,
+                color: feedback.ok ? "#065f46" : "#991b1b",
+              }}
+            >
+              {feedback.message}
+            </div>
+          )}
         </div>
       )}
     </div>
