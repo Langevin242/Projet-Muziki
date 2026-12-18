@@ -288,7 +288,7 @@ async function requireAssociation(req, res, next) {
     if (!membership.rowCount) return res.status(403).json({ error: "Association access denied." });
     const tokenVersion = claims.session_version === undefined ? 0 : claims.session_version;
     if (!Number.isInteger(tokenVersion) || tokenVersion !== membership.rows[0].session_version) {
-      return res.status(401).json({ error: "Session expirÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©e. Reconnectez-vous." });
+      return res.status(401).json({ error: "Session expirée. Reconnectez-vous." });
     }
 
     const subscriptionResult = await pool.query(
@@ -1340,7 +1340,7 @@ async function runMigrations() {
       await client.query(fs.readFileSync(file, "utf8"));
     }
     await client.query("COMMIT");
-    console.log("[DB] Migrations ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â  jour");
+    console.log("[DB] Migrations à jour");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
@@ -1357,7 +1357,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     await runMigrations();
   } catch (error) {
-    console.error("[DB] ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â°chec des migrations:", error.message);
+    console.error("[DB] Échec des migrations:", error.message);
     process.exitCode = 1;
     await pool.end();
     throw error;
@@ -1932,7 +1932,7 @@ app.post('/api/auth/set-password-from-token', async (req, res) => {
   const password = req.body && req.body.password;
   const pwErr = bureauPasswordError(password);
   if (pwErr) return res.status(400).json({ error: pwErr });
-  if (!/^[0-9a-f]{64}$/.test(token)) return res.status(400).json({ error: 'Lien invalide ou expirÃ©.' });
+  if (!/^[0-9a-f]{64}$/.test(token)) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
 
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const client = await pool.connect();
@@ -1948,7 +1948,7 @@ app.post('/api/auth/set-password-from-token', async (req, res) => {
     );
     if (!t.rows[0]) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Lien invalide ou expirÃ©.' });
+      return res.status(400).json({ error: 'Lien invalide ou expiré.' });
     }
     const newHash = await bureauHashPassword(password);
     await client.query(
