@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 const ROLE_OPTIONS = [
   { value: "tresorier", label: "Trésorier" },
@@ -67,17 +67,30 @@ export default function MemberPasswordCard({
           role,
         }),
       });
+
       const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
         throw new Error(
           data.error || data.message || `Erreur serveur (HTTP ${response.status}).`
         );
       }
+
+      // Ne jamais afficher un succès vert si le backend signale un échec ou une absence de confirmation d'envoi
+      if (data.sent === false || data.delivered === false || data.ok === false) {
+        throw new Error(
+          data.error ||
+            data.message ||
+            "Invitation enregistrée mais l'envoi d'e-mail n'a pas été confirmé par le serveur."
+        );
+      }
+
+      const statusNote = data.deliveryStatus ? ` (${data.deliveryStatus})` : "";
       setFeedback({
         ok: true,
         message:
           data.message ||
-          `Lien d'activation envoyé à ${loginEmail} (valable 60 minutes).`,
+          `Lien d'activation envoyé à ${loginEmail}${statusNote} (valable 60 minutes).`,
       });
     } catch (err) {
       setFeedback({
